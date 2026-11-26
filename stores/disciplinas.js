@@ -4,7 +4,7 @@ import { writable, derived, get } from 'svelte/store';
  * Disciplinas de Subestaciones y lo que hace cada una (GET /substation/disciplinas). El back es
  * la única fuente: la web no tiene nombres ni reglas de disciplina escritos en su código.
  * Cada disciplina: { codigo, nombre, sigla, orden, capturaMovil, conjuntos (NO | OPCIONAL |
- * OBLIGATORIO), usaElementos, usaEquipos, usaControles }.
+ * OBLIGATORIO), usaElementos, usaEquipos, usaControles, usaRepuestos }.
  */
 export const disciplinas = writable([]);
 
@@ -55,6 +55,12 @@ export const usaConjuntos = (codigo) => {
 
 /** La disciplina marca elementos en "¿Qué se intervino?". */
 export const usaElementos = (codigo) => disciplinaDe(codigo)?.usaElementos === true;
+
+/** La disciplina marca equipos (Motor 3) y tiene hoja de vida por equipo (V55). */
+export const usaEquipos = (codigo) => disciplinaDe(codigo)?.usaEquipos === true;
+
+/** La visita pregunta por repuestos cambiados y horas (hoja de vida). */
+export const usaRepuestos = (codigo) => disciplinaDe(codigo)?.usaRepuestos === true;
 
 /** Posición en el orden del back (las desconocidas al final). */
 export const ordenDisciplina = (codigo) => {

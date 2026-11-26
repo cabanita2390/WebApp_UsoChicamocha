@@ -10,6 +10,8 @@
     tipoActividadLabel,
   } from "../../config/table-definitions/substation.js";
   import { origenEjecucion } from "../../utils/ordenes.js";
+  import { cantidadTexto, horasTexto } from "../../utils/hojaVida.js";
+  import { fechaCorta } from "../../utils/cronograma.js";
   import SeguimientoHallazgo from "../views/subestaciones/ordenes/SeguimientoHallazgo.svelte";
 
   /** EjecucionResponse completo (incluye evidencias[] y ediciones[]), o null mientras carga. */
@@ -29,10 +31,17 @@
    */
   function agruparIntervenido(e) {
     const etiqueta = (m) => (m.detalle ? `${m.nombre}: ${m.detalle}` : m.nombre);
-    const grupos = (e.conjuntos ?? []).map((c) => ({
-      titulo: c.nombre,
-      items: (e.elementos ?? []).filter((m) => m.conjuntoId === c.id).map(etiqueta),
-    }));
+    // Un grupo por conjunto y, si el conjunto tiene varios equipos, por equipo («Motores › Motor eléctrico 3»).
+    const grupos = (e.conjuntos ?? []).flatMap((c) => {
+      const suyos = (e.elementos ?? []).filter((m) => m.conjuntoId === c.id);
+      if (!suyos.length) return [{ titulo: c.nombre, items: [] }];
+      const porEquipo = new Map();
+      for (const m of suyos) {
+        const k = m.equipoNombre && m.equipoNombre !== c.nombre ? m.equipoNombre : "";
+        porEquipo.set(k, [...(porEquipo.get(k) ?? []), etiqueta(m)]);
+      }
+      return [...porEquipo].map(([equipo, items]) => ({ titulo: equipo ? `${c.nombre} › ${equipo}` : c.nombre, items }));
+    });
     if (e.conjuntoOtro) grupos.push({ titulo: `Otro: ${e.conjuntoOtro}`, items: [] });
     const sueltos = [
       ...(e.elementos ?? []).filter((m) => !m.conjuntoId || !(e.conjuntos ?? []).some((c) => c.id === m.conjuntoId)).map(etiqueta),
@@ -143,6 +152,33 @@
           {:else}
             <p class="no-data">No aplica: no se marcó ningún conjunto ni elemento.</p>
           {/if}
+        {/if}
+
+        {#if ejecucion.repuestos?.length}
+          <div class="section-h">Repuestos cambiados</div>
+          <div class="intervenido">
+            {#each ejecucion.repuestos as r (r.id)}
+              <div class="dl">
+                <span class="dl-lab">{r.equipoNombre ? `${r.equipoNombre} › ` : ""}{r.elementoNombre}</span>
+                <span class="dl-val">
+                  {r.repuestoNombre} · {cantidadTexto(r.cantidad, r.unidad)}
+                  {#if r.proximoCambioFecha} · próximo cambio {fechaCorta(r.proximoCambioFecha)}{:else if r.proximoCambioHoras} · próximo cambio a las {horasTexto(r.proximoCambioHoras)}{/if}
+                  {#if r.porRevisar}<span class="badge-cell badge-yellow" title="Lo escribió el operario con «Otro»; falta revisarlo en Configuración">Por revisar</span>{/if}
+                </span>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#if ejecucion.lecturasHoras?.length}
+          <div class="section-h">Horas de funcionamiento</div>
+          <div class="intervenido">
+            {#each ejecucion.lecturasHoras as l (l.equipoId)}
+              <div class="dl">
+                <span class="dl-lab">{l.equipoNombre}</span>
+                <span class="dl-val">{horasTexto(l.horas)}{#if l.sospechosa} · <span class="sospechosa">menor que la lectura anterior, revisar</span>{/if}</span>
+              </div>
+            {/each}
+          </div>
         {/if}
 
         <SeguimientoHallazgo {ejecucion} on:cambio={(e) => ((ejecucion = e.detail), dispatch("cambio", e.detail))}
@@ -397,5 +433,9 @@
   }
   .btn-close:hover {
     background: #f5f6f8;
+  }
+  .sospechosa {
+    color: #8a5b00;
+    font-weight: 600;
   }
 </style>

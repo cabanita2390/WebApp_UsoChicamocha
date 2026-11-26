@@ -3,7 +3,8 @@
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { TIPOS_ESTACION, FRECUENCIAS } from "../../../../config/subestaciones.js";
-  import { disciplinas, usaConjuntos, usaElementos } from "../../../../stores/disciplinas.js";
+  import { disciplinas, usaConjuntos, usaElementos, usaEquipos, usaRepuestos } from "../../../../stores/disciplinas.js";
+  import { vidaUtilAValor, valorAVidaUtil } from "../../../../utils/hojaVida.js";
   import { ICONOS_CONJUNTO } from "../../../../config/iconosConjunto.js";
   import IconoConjunto from "./IconoConjunto.svelte";
   import ElementosDelConjunto from "./ElementosDelConjunto.svelte";
@@ -35,12 +36,21 @@
           nombre: registro?.nombre ?? "",
           disciplina: registro?.disciplina ?? disciplinaInicial,
           icono: registro?.icono ?? null,
-          // Lo que tiene adentro el conjunto (solo conjuntos).
+          variosEquipos: !!registro?.variosEquipos,
+          llevaHoras: !!registro?.llevaHoras,
+          // Lo que tiene adentro el conjunto (solo conjuntos), con los repuestos de cada elemento.
           elementos: (registro?.elementos ?? []).map((e) => ({
             elementoId: e.id,
             nombre: e.nombre,
             pideDetalle: !!e.pideDetalle,
             provisional: !!e.provisional,
+            repuestos: (e.repuestos ?? []).map((r) => ({
+              id: r.id,
+              nombre: r.nombre,
+              unidad: r.unidad ?? "unidad",
+              vida: vidaUtilAValor(r),
+              provisional: !!r.provisional,
+            })),
           })),
         }
       : {
@@ -79,6 +89,9 @@
   // Conjunto de una disciplina que usa elementos: sus elementos se arman aquí mismo.
   $: conElementos = tipo === "conj" && $disciplinas.length > 0 && usaElementos(f.disciplina);
   $: catalogoDisciplina = catalogoElementos.filter((e) => e.disciplina === f.disciplina);
+  // Hoja de vida: cómo nacen los equipos del conjunto y si sus elementos llevan repuestos.
+  $: conEquipos = tipo === "conj" && $disciplinas.length > 0 && usaEquipos(f.disciplina);
+  $: conRepuestos = conElementos && usaRepuestos(f.disciplina);
 
   function cerrar() {
     dispatch("close");
@@ -93,7 +106,8 @@
         ? { nombre: f.nombre, tipo: f.tipo, frecuenciaBase: f.frecuenciaBase }
         : esItem
           ? (tipo === "conj"
-              ? { nombre: f.nombre, disciplina: f.disciplina, icono: f.icono }
+              ? { nombre: f.nombre, disciplina: f.disciplina, icono: f.icono,
+                  ...(conEquipos ? { variosEquipos: f.variosEquipos, llevaHoras: f.llevaHoras } : {}) }
               : { nombre: f.nombre, disciplina: f.disciplina })
           : { ...f, nombreCorto: f.nombreCorto.trim() || null };
       if (esEst) {
@@ -104,7 +118,19 @@
         if (conElementos) {
           await substationAdmin.guardarElementosConjunto(
             editando ? registro.id : r.id,
-            f.elementos.map((e) => ({ elementoId: e.elementoId, nombre: e.nombre, pideDetalle: e.pideDetalle })),
+            f.elementos.map((e) => ({
+              elementoId: e.elementoId,
+              nombre: e.nombre,
+              pideDetalle: e.pideDetalle,
+              // Sin repuestos (undefined) el back no los toca: así una disciplina sin hoja de vida no los borra.
+              ...(conRepuestos
+                ? {
+                    repuestos: (e.repuestos ?? [])
+                      .filter((r) => r.nombre.trim())
+                      .map((r) => ({ id: r.id, nombre: r.nombre.trim(), unidad: r.unidad, ...valorAVidaUtil(r.vida) })),
+                  }
+                : {}),
+            })),
           );
         }
       }
@@ -203,8 +229,24 @@
             </div>
             <span class="sub-field-hint">Así aparece el mosaico de este conjunto en el teléfono.</span>
           </div>
+          {#if conEquipos}
+            <div class="sub-field">
+              <span>Equipos en cada estación</span>
+              <label class="check">
+                <input type="checkbox" bind:checked={f.variosEquipos} />Hay varios por estación (Motores, Gabinete de potencia)
+              </label>
+              <span class="sub-field-hint">
+                {f.variosEquipos
+                  ? "Se cargan en Configuración › Equipos y el operario elige cuál («¿Cuál motor?»)."
+                  : "Uno por estación: se crea solo la primera vez que un operario marca este conjunto allí."}
+              </span>
+              <label class="check">
+                <input type="checkbox" bind:checked={f.llevaHoras} />Sus equipos registran horas de funcionamiento
+              </label>
+            </div>
+          {/if}
           {#if conElementos}
-            <ElementosDelConjunto bind:lista={f.elementos} catalogo={catalogoDisciplina} />
+            <ElementosDelConjunto bind:lista={f.elementos} catalogo={catalogoDisciplina} {conRepuestos} />
           {/if}
         {/if}
       {:else if esEst}

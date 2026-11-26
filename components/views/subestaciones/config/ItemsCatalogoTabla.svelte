@@ -18,7 +18,9 @@
 
   const dispatch = createEventDispatcher();
   $: cols = conElementos ? "minmax(0,1.6fr) 150px 160px 120px" : "minmax(0,1.6fr) 160px 120px";
-  const porRevisar = (x) => (x.elementos ?? []).filter((e) => e.provisional).length;
+  // Elementos y repuestos que escribió un operario con «Otro» y falta revisar.
+  const porRevisar = (x) =>
+    (x.elementos ?? []).reduce((n, e) => n + (e.provisional ? 1 : 0) + (e.repuestos ?? []).filter((r) => r.provisional).length, 0);
 
   let orden = null;
   const VALORES = {

@@ -17,13 +17,17 @@
   import ItemsCatalogoTabla from "./config/ItemsCatalogoTabla.svelte";
   import ProgramacionPanel from "./config/ProgramacionPanel.svelte";
   import CatalogoModal from "./config/CatalogoModal.svelte";
+  import EquiposTabla from "./config/EquiposTabla.svelte";
+  import EquipoModal from "./config/EquipoModal.svelte";
   import EsperaDisciplinas from "./EsperaDisciplinas.svelte";
-  import { disciplinas, usaConjuntos } from "../../../stores/disciplinas.js";
+  import { disciplinas, usaConjuntos, usaEquipos } from "../../../stores/disciplinas.js";
 
-  const TABS = [
+  // «Equipos» solo si alguna disciplina tiene hoja de vida por equipo (lo dice el back).
+  $: TABS = [
     ["est", "Estaciones"],
     ["act", "Actividades"],
     ["conj", "Conjuntos y elementos"],
+    ...($disciplinas.some((d) => usaEquipos(d.codigo)) ? [["eq", "Equipos"]] : []),
     ["prog", "Programación"],
   ];
   // Lo que el operario marca en el paso «¿Qué se intervino?» del móvil: el conjunto y, adentro, sus elementos.
@@ -43,6 +47,7 @@
   let actividades = [];
   let conjuntos = [];
   let elementos = [];
+  let equipos = [];
   let anioActual = new Date().getFullYear();
   let citasOrigen = 0;
   let citasDestino = 0;
@@ -67,11 +72,12 @@
   async function cargar() {
     errorCarga = "";
     try {
-      [estaciones, actividades, conjuntos, elementos] = await Promise.all([
+      [estaciones, actividades, conjuntos, elementos, equipos] = await Promise.all([
         substationAdmin.listarEstaciones(),
         substationAdmin.listarActividades(),
         substationAdmin.listarConjuntos(),
         substationAdmin.listarElementos(),
+        substationAdmin.listarEquipos(),
         cargarCronogramas(),
       ]);
     } catch (e) {
@@ -159,13 +165,22 @@
       <ItemsCatalogoTabla items={conjuntos} textos={TEXTOS_CONJUNTOS} conIcono conElementos
         on:nueva={() => (modal = { tipo: "conj", registro: null })}
         on:editar={(e) => (modal = { tipo: "conj", registro: e.detail })} />
+    {:else if $configuracionTab === "eq"}
+      <EquiposTabla {equipos} {estaciones}
+        on:nuevo={() => (modal = { tipo: "eq", registro: null })}
+        on:editar={(e) => (modal = { tipo: "eq", registro: e.detail })} />
     {:else}
       <ProgramacionPanel {anioActual} {citasOrigen} {citasDestino} {estacionesInactivas}
         on:copiado={(e) => irAlCronograma(e.detail)}
         on:abrirCronograma={(e) => irAlCronograma(e.detail)} />
     {/if}
 
-    {#if modal}
+    {#if modal?.tipo === "eq"}
+      {#key modal}
+        <EquipoModal registro={modal.registro} {estaciones} {conjuntos}
+          on:close={() => (modal = null)} on:saved={guardado} />
+      {/key}
+    {:else if modal}
       {#key modal}
         <CatalogoModal tipo={modal.tipo} registro={modal.registro} catalogoElementos={elementos}
           disciplinaInicial={disciplinaDelModal(modal.tipo, $disciplinaFiltro)}

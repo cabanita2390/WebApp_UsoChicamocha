@@ -1,5 +1,6 @@
 <script>
-  import { usaElementos } from "../../../../stores/disciplinas.js";
+  import { usaElementos, usaEquipos } from "../../../../stores/disciplinas.js";
+  import HojaVidaEstacion from "../hojaVida/HojaVidaEstacion.svelte";
   import { createEventDispatcher, onDestroy } from "svelte";
   import { get } from "svelte/store";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -16,6 +17,11 @@
   import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
 
   export let estacionId;
+
+  // «Cumplimiento» (el detalle de siempre) o «Hoja de vida» (V55), solo en disciplinas con equipos.
+  let vista = "cumplimiento";
+  $: conHojaVida = !!$disciplinaFiltro && usaEquipos($disciplinaFiltro);
+  $: if (!conHojaVida) vista = "cumplimiento";
 
   const dispatch = createEventDispatcher();
 
@@ -262,11 +268,20 @@
         </div>
       </div>
       <div class="derecha">
+        {#if conHojaVida}
+          <div class="vistas" role="tablist" aria-label="Vista">
+            <button role="tab" aria-selected={vista === "cumplimiento"} class:on={vista === "cumplimiento"}
+              on:click={() => (vista = "cumplimiento")}>Cumplimiento</button>
+            <button role="tab" aria-selected={vista === "hv"} class:on={vista === "hv"}
+              on:click={() => (vista = "hv")}>Hoja de vida</button>
+          </div>
+        {/if}
         {#if hoy}
           <select class="anio" value={String(anio)} on:change={cambiarAnio} aria-label="Año">
             {#each opcionesAnio as y}<option value={String(y)}>{y}</option>{/each}
           </select>
         {/if}
+        {#if vista !== "hv"}
         <div class="pct-box">
           <div class="gris">Avance {anio}</div>
           <div class="pct">{avance != null ? `${avance}%` : "—"}</div>
@@ -275,8 +290,10 @@
           {/if}
           <div class="gris">{indicador ? `${indicador.cumple} de ${indicador.programado} citas` : "Sin citas"}</div>
         </div>
+        {/if}
       </div>
     </div>
+    {#if vista !== "hv"}
     <div class="kpis">
       {#each kpis as k}
         <div class="kpi">
@@ -286,8 +303,12 @@
         </div>
       {/each}
     </div>
+    {/if}
   </div>
 
+  {#if vista === "hv"}
+    <HojaVidaEstacion {estacionId} disciplina={$disciplinaFiltro} {anio} />
+  {:else}
   <div class="seccion">Año {anio} · Programado vs. ejecutado <span class="leyenda-imp" style="color:{IMPREVISTO.c};background:{IMPREVISTO.bg}">＋ imprevisto</span></div>
   <div class="sub-card scroll-x">
     <div class="card-t">Cronograma</div>
@@ -424,6 +445,7 @@
       <div class="sub-empty">Sin ejecuciones registradas en {anio}.</div>
     {/each}
   </div>
+  {/if}
   </div>
 {/if}
 
@@ -494,6 +516,33 @@
     display: flex;
     align-items: center;
     gap: 18px;
+    flex-wrap: wrap;
+  }
+  .vistas {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: #f0f0ee;
+    gap: 2px;
+  }
+  .vistas button {
+    all: unset;
+    cursor: pointer;
+    padding: 7px 16px;
+    border-radius: 999px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #3f3e3b;
+  }
+  .vistas button.on {
+    background: #fff;
+    font-weight: 700;
+    color: #0b0b0b;
+    box-shadow: 0 1px 2px rgba(11, 11, 11, 0.08);
+  }
+  .vistas button:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
   }
   .anio {
     height: 34px;

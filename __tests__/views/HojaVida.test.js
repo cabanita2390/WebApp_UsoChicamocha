@@ -1,0 +1,138 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+
+vi.mock('../../stores/substationAdmin.js', () => ({
+  substationAdmin: {
+    hojaVidaEstacion: vi.fn(),
+    hojaVidaEquipo: vi.fn(),
+    visitasDeEquipo: vi.fn(),
+    obtenerEjecucion: vi.fn(),
+  },
+}));
+// El botón de Excel tiene sus propias pruebas: aquí solo importa que esté.
+vi.mock('../../stores/reportes.js', () => ({ catalogoReportes: vi.fn(async () => []), descargarReporte: vi.fn() }));
+
+import HojaVidaEstacion from '../../components/views/subestaciones/hojaVida/HojaVidaEstacion.svelte';
+import { substationAdmin } from '../../stores/substationAdmin.js';
+
+const FILAS = [
+  { equipoId: 1, nombre: 'Transformador', conjuntoId: 7, conjuntoNombre: 'Transformador', compartido: false,
+    estado: 'HALLAZGO_ABIERTO', ultimaVisita: '2026-03-15', visitasAnio: 4,
+    proximoCambio: { repuestoNombre: 'Sílica gel', elementoNombre: 'Tarro', fecha: '2026-04-12', horas: null, vencido: true, esteMes: false }, horas: null },
+  { equipoId: 3, nombre: 'Motor eléctrico 3', conjuntoId: 8, conjuntoNombre: 'Motores', compartido: true,
+    estado: 'SIN_NOVEDAD', ultimaVisita: '2026-03-22', visitasAnio: 3,
+    proximoCambio: { repuestoNombre: 'Terminal de ojo 4/0', elementoNombre: 'Borneras', fecha: '2026-09-22', horas: null, vencido: false, esteMes: false }, horas: 1240 },
+  { equipoId: 2, nombre: 'Motor eléctrico 1', conjuntoId: 8, conjuntoNombre: 'Motores', compartido: true,
+    estado: 'SIN_VISITAS', ultimaVisita: null, visitasAnio: 0, proximoCambio: null, horas: 1100 },
+];
+const ESTACION = {
+  estacionId: 5, estacionNombre: 'Ayalas', disciplina: 'ELECTRICO', anio: 2026,
+  cifras: { equipos: 3, compartidos: 2, visitas: 7, ultimaVisita: '2026-03-22', hallazgosAbiertos: 1, repuestosVencidos: 1, repuestosEsteMes: 0 },
+  equipos: FILAS,
+};
+const MOTOR3 = {
+  equipo: { id: 3, estacionId: 5, estacionNombre: 'Ayalas', conjuntoId: 8, conjuntoNombre: 'Motores', nombre: 'Motor eléctrico 3',
+    origen: 'SCRIPT', disciplinas: ['ELECTRICO', 'ELECTROMECANICO'], llevaHoras: true, marca: 'Siemens', serie: '811812',
+    activo: true, ultimaLecturaHoras: 1240, ultimaLecturaFecha: '2026-03-22' },
+  estado: 'HALLAZGO_ABIERTO',
+  atencion: ['Hallazgo abierto desde el 15/03/2026: borne T2 recalentado. Orden OT-EB-00231 asignada a Andrés Vargas.'],
+  ultimaVisita: '2026-03-22', visitasAnio: 3, hallazgosAbiertos: 1,
+  proximoCambio: { repuestoNombre: 'Terminal de ojo 4/0', elementoNombre: 'Borneras', fecha: '2026-09-22', horas: null, vencido: false, esteMes: false },
+  elementos: [
+    { elementoId: 31, nombre: 'Borneras de potencia', vecesAnio: 3, ultimaVez: '2026-03-22', ultimaNota: 'Borne T2 recalentado',
+      repuestos: 'Terminal de ojo 4/0', historia: [
+        { fecha: '2026-03-22', ejecucionId: 90, origen: 'Orden OT-EB-00231', nota: null, repuesto: 'Terminal de ojo 4/0 · 1 unidad', responsable: 'Andrés Vargas' },
+      ] },
+    { elementoId: 32, nombre: 'Puesta a tierra', vecesAnio: 0, ultimaVez: null, ultimaNota: null, repuestos: null, historia: [] },
+  ],
+  repuestos: [
+    { fecha: '2026-03-22', ejecucionId: 90, origen: 'Orden OT-EB-00231', repuesto: 'Terminal de ojo 4/0', elemento: 'Borneras de potencia',
+      cantidad: '1 unidad', vidaUtil: '6 meses', proximoCambioFecha: '2026-09-22', proximoCambioHoras: null, estado: 'AL_DIA', porRevisar: false },
+  ],
+};
+const VISITAS = {
+  totalElements: 1, totalPages: 1,
+  content: [{ ejecucionId: 90, fecha: '2026-03-22', inicio: '2026-03-18', origen: 'Orden OT-EB-00231', disciplina: 'ELECTRICO',
+    actividad: 'Cambio de terminal', tipoActividad: 'MANTENIMIENTO', tipoMantenimiento: 'CORRECTIVO',
+    elementos: 'Borneras de potencia', resultado: 'CONFORME', observaciones: 'Se cambia terminal', seguimiento: null,
+    repuestos: 'Terminal de ojo 4/0 · 1 unidad', horas: 1240, responsable: 'Andrés Vargas' }],
+};
+
+describe('Hoja de vida de una estación', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    substationAdmin.hojaVidaEstacion.mockResolvedValue(ESTACION);
+    substationAdmin.hojaVidaEquipo.mockResolvedValue(MOTOR3);
+    substationAdmin.visitasDeEquipo.mockResolvedValue(VISITAS);
+  });
+
+  it('muestra las cifras, la tabla en el orden del servidor y la leyenda de estados', async () => {
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    expect(await screen.findByText('Transformador', { selector: '.nombre' })).toBeTruthy();
+    expect(substationAdmin.hojaVidaEstacion).toHaveBeenCalledWith(5, 'ELECTRICO', 2026);
+    const nombres = [...document.querySelectorAll('.sub-tr .nombre')].map((n) => n.firstChild.textContent.trim());
+    expect(nombres).toEqual(['Transformador', 'Motor eléctrico 3', 'Motor eléctrico 1']);
+    expect(screen.getByText('Sílica gel · 12/04/2026 (vencido)')).toBeTruthy();
+    expect(screen.getByText(/Lo que necesita atención va primero/)).toBeTruthy();
+    expect(screen.getAllByText('compartido').length).toBe(2);
+  });
+
+  it('los filtros rápidos dejan ver solo lo que necesita atención o lo que no tiene visitas', async () => {
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await screen.findByText('Transformador', { selector: '.nombre' });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Necesitan atención (1)' }));
+    expect(document.querySelectorAll('.sub-tr').length).toBe(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Sin visitas (1)' }));
+    expect(screen.getByText('Motor eléctrico 1', { selector: '.nombre' })).toBeTruthy();
+    expect(document.querySelectorAll('.sub-tr').length).toBe(1);
+  });
+
+  it('al hacer clic en un equipo abre su hoja de vida en un modal que no se cierra al hacer clic afuera', async () => {
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+
+    const modal = await screen.findByRole('dialog', { name: 'Hoja de vida · Motor eléctrico 3' });
+    expect(substationAdmin.hojaVidaEquipo).toHaveBeenCalledWith(3, 'ELECTRICO', 2026);
+    expect(screen.getByText('Necesita atención')).toBeTruthy();
+    expect(screen.getByText(/borne T2 recalentado/)).toBeTruthy();
+    expect(screen.getByText('Mismo equipo en Electromecánico')).toBeTruthy();
+    expect(screen.getByText('2 de 3')).toBeTruthy();
+
+    await fireEvent.click(document.querySelector('.fondo'));
+    expect(screen.getByRole('dialog', { name: 'Hoja de vida · Motor eléctrico 3' })).toBe(modal);
+
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('las pestañas muestran visitas, la historia de cada elemento, los repuestos y la ficha', async () => {
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await screen.findByRole('dialog');
+
+    expect(await screen.findByText('Se cambia terminal')).toBeTruthy();
+    expect(screen.getByText('Horas: 1.240 h')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'Elementos (2)' }));
+    await fireEvent.click(screen.getByRole('button', { name: /Borneras de potencia/ }));
+    expect(screen.getByText('Terminal de ojo 4/0 · 1 unidad')).toBeTruthy();
+    expect(screen.getByText('Nunca')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'Repuestos (1)' }));
+    expect(screen.getByText('6 meses')).toBeTruthy();
+    expect(screen.getByText('Al día')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'Datos y ficha' }));
+    expect(screen.getByText('Siemens')).toBeTruthy();
+    expect(screen.getByText('Carga inicial')).toBeTruthy();
+  });
+
+  it('anterior y siguiente pasan al otro equipo sin cerrar', async () => {
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('button', { name: 'Siguiente ›' }));
+    await waitFor(() => expect(substationAdmin.hojaVidaEquipo).toHaveBeenLastCalledWith(2, 'ELECTRICO', 2026));
+  });
+});

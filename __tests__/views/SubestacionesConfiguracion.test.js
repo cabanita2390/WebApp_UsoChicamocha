@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { writable, get } from 'svelte/store';
 
@@ -29,6 +29,11 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     cambiarEstadoElemento: vi.fn(),
     guardarElementosConjunto: vi.fn(),
     copiarAnio: vi.fn(),
+    listarEquipos: vi.fn(),
+    crearEquipo: vi.fn(),
+    actualizarEquipo: vi.fn(),
+    cambiarEstadoEquipo: vi.fn(),
+    unirRepuesto: vi.fn(),
   },
 }));
 
@@ -36,6 +41,8 @@ import SubestacionesConfiguracion from '../../components/views/subestaciones/Sub
 import { substationAdmin } from '../../stores/substationAdmin.js';
 import { configuracionTab, cronogramaAnioInicial, subestacionesActiveTab } from '../../stores/subestacionesFilters.js';
 import { subestacionesToast } from '../../stores/subestacionesToast.js';
+import { disciplinas } from '../../stores/disciplinas.js';
+import { DISCIPLINAS_FIXTURE } from '../__mocks__/disciplinas.js';
 
 const ESTACIONES = [
   { id: 1, nombre: 'Ayalas', tipo: 'BOMBEO', frecuenciaBase: 'TRIMESTRAL', activa: true },
@@ -76,6 +83,7 @@ describe('SubestacionesConfiguracion', () => {
     substationAdmin.listarActividades.mockResolvedValue(ACTIVIDADES);
     substationAdmin.listarConjuntos.mockResolvedValue(CONJUNTOS);
     substationAdmin.listarElementos.mockResolvedValue(ELEMENTOS);
+    substationAdmin.listarEquipos.mockResolvedValue([]);
     substationAdmin.obtenerCronograma.mockImplementation(async (anio) =>
       anio === 2027 ? cronograma(2027, []) : cronograma(anio, [
         { id: 1, estado: 'PUBLICADA' }, { id: 2, estado: 'PUBLICADA' }, { id: 3, estado: 'BORRADOR' },
@@ -395,5 +403,83 @@ describe('SubestacionesConfiguracion', () => {
     await fireEvent.click(screen.getByText('Guardar'));
     await waitFor(() => expect(substationAdmin.crearConjunto)
       .toHaveBeenCalledWith({ nombre: 'Tablero de bombas', disciplina: 'ELECTRICO', icono: null }));
+  });
+
+  // ---- Hoja de vida (V55): Eléctrico marca equipos y pregunta por repuestos ----
+  describe('hoja de vida', () => {
+    const CON_HOJA_DE_VIDA = DISCIPLINAS_FIXTURE.map((d) =>
+      d.codigo === 'ELECTRICO' ? { ...d, usaEquipos: true, usaRepuestos: true } : d);
+    const MOTORES = {
+      id: 40, nombre: 'Motores', disciplina: 'ELECTRICO', activa: true, enUso: true, icono: 'MOTOR',
+      variosEquipos: true, llevaHoras: true,
+      elementos: [{ id: 31, nombre: 'Borneras de potencia', pideDetalle: false, provisional: false, repuestos: [
+        { id: 70, nombre: 'Terminal de ojo 4/0', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null, provisional: false },
+        { id: 71, nombre: 'Terminal 4/0 grande', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: null, provisional: true },
+      ] }],
+    };
+
+    beforeEach(() => disciplinas.set(CON_HOJA_DE_VIDA));
+    afterEach(() => disciplinas.set(DISCIPLINAS_FIXTURE));
+
+    it('la pestaña Equipos lista los equipos de cada estación con su origen y sus disciplinas', async () => {
+      substationAdmin.listarEquipos.mockResolvedValue([
+        { id: 1, nombre: 'Motor eléctrico 3', estacionId: 1, estacionNombre: 'Ayalas', conjuntoId: 40, conjuntoNombre: 'Motores',
+          origen: 'SCRIPT', disciplinas: ['ELECTRICO', 'ELECTROMECANICO'], llevaHoras: true, marca: 'Siemens', serie: '811812',
+          activo: true, ultimaLecturaHoras: 1240 },
+      ]);
+      render(SubestacionesConfiguracion);
+      await screen.findByText('Ayalas');
+      await fireEvent.click(screen.getByRole('tab', { name: 'Equipos' }));
+
+      expect(await screen.findByText('Motor eléctrico 3')).toBeTruthy();
+      expect(screen.getByText('Carga inicial')).toBeTruthy();
+      expect(screen.getByText('Eléctrico · Electromecánico')).toBeTruthy();
+      expect(screen.getByText('1.240 h')).toBeTruthy();
+    });
+
+    it('sin disciplinas con equipos no aparece la pestaña Equipos', async () => {
+      disciplinas.set(DISCIPLINAS_FIXTURE);
+      render(SubestacionesConfiguracion);
+      await screen.findByText('Ayalas');
+      expect(screen.queryByRole('tab', { name: 'Equipos' })).toBeNull();
+    });
+
+    it('el conjunto guarda si tiene varios equipos y los repuestos de cada elemento con su vida útil', async () => {
+      substationAdmin.listarConjuntos.mockResolvedValue([MOTORES]);
+      substationAdmin.actualizarConjunto.mockResolvedValue({});
+      substationAdmin.guardarElementosConjunto.mockResolvedValue({});
+      render(SubestacionesConfiguracion);
+      await screen.findByText('Ayalas');
+      await fireEvent.click(screen.getByRole('tab', { name: 'Conjuntos y elementos' }));
+      await fireEvent.click(screen.getByText('Motores'));
+
+      expect(screen.getByLabelText(/Hay varios por estación/).checked).toBe(true);
+      await fireEvent.click(screen.getByRole('button', { name: /Repuestos \(2\)/ }));
+      await fireEvent.click(screen.getByText('Dejarlo como nuevo'));
+      await fireEvent.click(screen.getByText('Guardar'));
+
+      await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(40,
+        expect.objectContaining({ variosEquipos: true, llevaHoras: true })));
+      expect(substationAdmin.guardarElementosConjunto).toHaveBeenCalledWith(40, [
+        { elementoId: 31, nombre: 'Borneras de potencia', pideDetalle: false, repuestos: [
+          { id: 70, nombre: 'Terminal de ojo 4/0', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null },
+          { id: 71, nombre: 'Terminal 4/0 grande', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: null },
+        ] },
+      ]);
+    });
+
+    it('un repuesto por revisar se une al momento con «Es …»', async () => {
+      substationAdmin.listarConjuntos.mockResolvedValue([MOTORES]);
+      substationAdmin.unirRepuesto.mockResolvedValue({ id: 70, nombre: 'Terminal de ojo 4/0' });
+      render(SubestacionesConfiguracion);
+      await screen.findByText('Ayalas');
+      await fireEvent.click(screen.getByRole('tab', { name: 'Conjuntos y elementos' }));
+      await fireEvent.click(screen.getByText('Motores'));
+      await fireEvent.click(screen.getByRole('button', { name: /Repuestos \(2\)/ }));
+
+      await fireEvent.change(screen.getByLabelText('Unir con'), { target: { value: '70' } });
+      await waitFor(() => expect(substationAdmin.unirRepuesto).toHaveBeenCalledWith(71, 70));
+      await waitFor(() => expect(screen.getByRole('button', { name: /Repuestos \(1\)/ })).toBeTruthy());
+    });
   });
 });
