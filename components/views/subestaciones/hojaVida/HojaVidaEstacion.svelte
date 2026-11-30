@@ -155,7 +155,7 @@
         </div>
       {:else}
         <div class="sub-empty">
-          {#if equipos.length}Ningún equipo coincide con los filtros.{:else}Esta estación todavía no tiene equipos en esta disciplina. Los de uno por estación aparecen con la primera visita; los motores y gabinetes se cargan en Configuración › Equipos.{/if}
+          {#if equipos.length}Ningún equipo coincide con los filtros.{:else}Esta estación todavía no tiene equipos en esta disciplina. Los de uno por estación aparecen con la primera visita; los motores y gabinetes se cargan en Configuración › Conjuntos y equipos.{/if}
         </div>
       {/each}
       <div class="leyenda">

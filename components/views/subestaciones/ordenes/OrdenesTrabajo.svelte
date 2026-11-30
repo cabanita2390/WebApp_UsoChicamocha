@@ -216,6 +216,7 @@
             {sorting}
             on:sortChange={(e) => ((sorting = e.detail), (pagina = 0))}
             variant="modern"
+            filaAccion="verDetalle"
           />
         {/if}
       </div>

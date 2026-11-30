@@ -1,12 +1,12 @@
 <script>
   import DescargaExcel from "../DescargaExcel.svelte";
-  import { disciplinas, usaElementos } from "../../../../stores/disciplinas.js";
+  import { disciplinas, usaElementos, usaEquipos } from "../../../../stores/disciplinas.js";
   import { get } from "svelte/store";
   import { onDestroy } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import {
     detalleEstacionId, disciplinaFiltro, anioDetalle, cronogramaAnioInicial, cronogramaSoloAtrasadas,
-    ejecucionesFiltroInicial, subestacionesActiveTab,
+    ejecucionesFiltroInicial, subestacionesActiveTab, detalleVistaInicial,
   } from "../../../../stores/subestacionesFilters.js";
   import { alCambiarEjecuciones } from "../../../../stores/subestacionesEventos.js";
   import { tipoLabel, disciplinaLabel, MESES_LARGOS } from "../../../../config/subestaciones.js";
@@ -17,6 +17,7 @@
   import ErrorCarga from "../ErrorCarga.svelte";
   import DetalleEstacion from "./DetalleEstacion.svelte";
   import ElementosIntervenidos from "./ElementosIntervenidos.svelte";
+  import HojaVidaResumen from "./HojaVidaResumen.svelte";
   import SelectorDisciplina from "../SelectorDisciplina.svelte";
   import ThOrden from "../ThOrden.svelte";
   import { ordenarFilas } from "../../../../utils/ordenTabla.js";
@@ -31,7 +32,12 @@
   let transcurrido = null;
   let cargando = true;
   let errorCarga = "";
-  /** "anio": avance del año (sin semáforo) · "mes": mes en curso (con semáforo contra el tiempo). */
+  /** Hoja de vida de todas las estaciones (vista «Hoja de vida»), solo en disciplinas con equipos. */
+  let resumenHv = [];
+  /**
+   * "anio": avance del año (sin semáforo) · "mes": mes en curso (con semáforo contra el tiempo) ·
+   * "hv": estado de los equipos de cada estación (hoja de vida).
+   */
   let vista = "anio";
 
   // Solo se aplica la respuesta de la última carga (cambios de disciplina seguidos).
@@ -44,15 +50,18 @@
     else cargando = true;
     errorCarga = "";
     try {
-      const [r, elem, act] = await Promise.all([
+      const [r, elem, act, hv] = await Promise.all([
         substationAdmin.indicadoresPorEstacion(undefined, $disciplinaFiltro),
         // Con "Todas las disciplinas" también: los de todas las que usan elementos.
         conElementos() ? substationAdmin.elementosIntervenidos(undefined, $disciplinaFiltro || undefined) : Promise.resolve([]),
         substationAdmin.resumenPorActividad(undefined, $disciplinaFiltro || undefined).catch(() => []),
+        // null = no se pudo cargar: se dice, en vez de mostrar todo como «Sin equipos cargados».
+        conEquipos() ? substationAdmin.resumenHojaVida($disciplinaFiltro).catch(() => null) : Promise.resolve([]),
       ]);
       if (mia !== secuencia) return;
       elementos = elem ?? [];
       actividades = act ?? [];
+      resumenHv = hv;
       anio = r[0]?.anio ?? new Date().getFullYear();
       mes = r[0]?.mes ?? null;
       transcurrido = r[0]?.porcentajeMesTranscurrido != null ? Number(r[0].porcentajeMesTranscurrido) : null;
@@ -68,9 +77,10 @@
   // Llegó una ejecución del móvil (WebSocket): se recarga sin que el usuario refresque.
   onDestroy(alCambiarEjecuciones(() => $detalleEstacionId == null && cargar()));
 
-  // El Dashboard es del año actual: el detalle abre en ese año.
+  // El Dashboard es del año actual: el detalle abre en ese año (desde «Hoja de vida», en su hoja de vida).
   function abrirEstacion(id) {
     anioDetalle.set(null);
+    detalleVistaInicial.set(vista === "hv" ? "hv" : null);
     detalleEstacionId.set(id);
   }
 
@@ -110,6 +120,24 @@
     return filtro ? usaElementos(filtro) : get(disciplinas).some((d) => d.usaElementos);
   }
   $: hayElementos = ($disciplinaFiltro, $disciplinas, conElementos());
+
+  // Vista «Hoja de vida»: solo con una disciplina que usa equipos (Eléctrico); con otra, vuelve a «Año».
+  function conEquipos() {
+    const filtro = get(disciplinaFiltro);
+    return !!filtro && usaEquipos(filtro);
+  }
+  $: hayEquipos = ($disciplinaFiltro, $disciplinas, conEquipos());
+  $: if (!hayEquipos && vista === "hv") vista = "anio";
+  // Con «Todas las disciplinas» también se ofrece: al tocarla pasa a la primera disciplina con equipos.
+  $: disciplinaConEquipos = $disciplinas.find((d) => d.usaEquipos)?.codigo ?? null;
+  $: ofreceHojaVida = hayEquipos || (!$disciplinaFiltro && !!disciplinaConEquipos);
+  function verHojaVida() {
+    if (!hayEquipos) {
+      disciplinaFiltro.set(disciplinaConEquipos);
+      cargar();
+    }
+    vista = "hv";
+  }
 
   function conCalculos(i) {
     return {
@@ -187,10 +215,12 @@
   {:else}
     <div class="sub-head">
       <div class="sub-head-text">
-        <h1 class="sub-title">{vista === "mes" ? `Avance por estación · ${nombreMes} ${anio}` : `Avance por estación ${anio}`}</h1>
+        <h1 class="sub-title">{vista === "hv" ? `Hoja de vida por estación ${anio}` : vista === "mes" ? `Avance por estación · ${nombreMes} ${anio}` : `Avance por estación ${anio}`}</h1>
         <p class="sub-subtitle">
           {$disciplinaFiltro ? disciplinaLabel($disciplinaFiltro) : "Todas las disciplinas"} ·
-          {#if vista === "mes"}
+          {#if vista === "hv"}
+            cómo están los equipos de cada estación según las visitas; lo que necesita atención va primero
+          {:else if vista === "mes"}
             va el {Math.round(transcurrido ?? 0)}% del mes; el semáforo compara lo ejecutado con el tiempo que ha pasado
           {:else}
             cuánto se ha hecho en cada estación de las citas del cronograma, sumando sus actividades
@@ -198,17 +228,27 @@
         </p>
       </div>
       <div class="controles">
-        {#if hayMes}
-          <div class="sub-seg" role="group" aria-label="Periodo">
-            <button class:on={vista === "anio"} on:click={() => (vista = "anio")}>Año</button>
-            <button class:on={vista === "mes"} on:click={() => (vista = "mes")}>Mes en curso</button>
+        {#if hayMes || ofreceHojaVida}
+          <div class="sub-seg" role="group" aria-label="Vista">
+            <button class:on={vista === "anio"} aria-pressed={vista === "anio"} on:click={() => (vista = "anio")}>Año</button>
+            {#if hayMes}<button class:on={vista === "mes"} aria-pressed={vista === "mes"} on:click={() => (vista = "mes")}>Mes en curso</button>{/if}
+            {#if ofreceHojaVida}<button class:on={vista === "hv"} aria-pressed={vista === "hv"} on:click={verHojaVida}
+              title={hayEquipos ? null : `Estado de los equipos de cada estación (${disciplinaLabel(disciplinaConEquipos)})`}>Hoja de vida</button>{/if}
           </div>
         {/if}
         <SelectorDisciplina on:change={cargar} />
-        <DescargaExcel hoja="AVANCE" filtros={{ anio }} />
+        {#if vista !== "hv"}<DescargaExcel hoja="AVANCE" filtros={{ anio }} />{/if}
       </div>
     </div>
 
+    {#if vista === "hv" && resumenHv === null}
+      <ErrorCarga que="la hoja de vida de las estaciones" mensaje="" on:reintentar={cargar} />
+    {:else if vista === "hv"}
+      <div class:actualizando={recargando}>
+        <HojaVidaResumen estaciones={filas} resumen={resumenHv} {anio} disciplinaNombre={disciplinaLabel($disciplinaFiltro)}
+          on:abrir={(e) => abrirEstacion(e.detail)} />
+      </div>
+    {:else}
     <!-- Resumen de todas las estaciones: tarjetas propias de cada vista -->
     <div class="resumen" class:actualizando={recargando} style="--imp-c:{IMPREVISTO.c};--imp-bg:{IMPREVISTO.bg}">
       {#if vista === "mes"}
@@ -369,6 +409,7 @@
       {/each}
     </div>
     <p class="pie">Click en una estación para ver su detalle. Los imprevistos son registros sin cita del cronograma: no suman al avance.</p>
+    {/if}
     <div class="tops">
       <ActividadesMasEjecutadas filas={actividades} alcance="{anio} · todas las estaciones" on:ver={(e) => verActividad(e.detail)} />
       {#if hayElementos}

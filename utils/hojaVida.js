@@ -106,3 +106,50 @@ export function tipoVisitaTexto(tipoActividad, tipoMantenimiento) {
     const m = { PREVENTIVO: 'Preventivo', CORRECTIVO: 'Correctivo', PREDICTIVO: 'Predictivo' }[tipoMantenimiento] ?? '';
     return [t, m].filter(Boolean).join(' · ');
 }
+
+/**
+ * Filas del resumen de hoja de vida del Dashboard: cada estación del Dashboard con sus cifras
+ * (null si aún no tiene equipos de la disciplina), más las que tienen equipos y no salen en el
+ * Dashboard. Lo que necesita atención primero; después las de más equipos sin visitas; las que no
+ * tienen equipos, al final.
+ * @param {Array<{estacionId, estacionNombre, estacionTipo}>} estaciones filas del Dashboard
+ * @param {Array<{estacionId, estacionNombre, cifras, necesitanAtencion, sinVisitas}>} resumen del back
+ */
+export function filasResumenHojaVida(estaciones, resumen) {
+    const porId = new Map((resumen ?? []).map((r) => [r.estacionId, r]));
+    const filas = (estaciones ?? []).map((e) => {
+        const r = porId.get(e.estacionId);
+        porId.delete(e.estacionId);
+        return {
+            estacionId: e.estacionId, estacionNombre: e.estacionNombre, estacionTipo: e.estacionTipo,
+            cifras: r?.cifras ?? null, necesitanAtencion: r?.necesitanAtencion ?? 0, sinVisitas: r?.sinVisitas ?? 0,
+        };
+    });
+    for (const r of porId.values()) {
+        filas.push({ estacionId: r.estacionId, estacionNombre: r.estacionNombre, estacionTipo: null,
+            cifras: r.cifras, necesitanAtencion: r.necesitanAtencion, sinVisitas: r.sinVisitas });
+    }
+    return filas.sort((a, b) =>
+        (b.cifras ? 1 : 0) - (a.cifras ? 1 : 0)
+        || b.necesitanAtencion - a.necesitanAtencion
+        || b.sinVisitas - a.sinVisitas
+        || a.estacionNombre.localeCompare(b.estacionNombre, 'es'));
+}
+
+/** Sumas de las tarjetas del resumen (todas las estaciones). */
+export function totalesResumenHojaVida(filas) {
+    const con = filas.filter((f) => f.cifras);
+    const suma = (fn) => con.reduce((t, f) => t + fn(f), 0);
+    const ultimas = con.map((f) => f.cifras.ultimaVisita).filter(Boolean).sort();
+    return {
+        equipos: suma((f) => f.cifras.equipos),
+        estacionesConEquipos: con.length,
+        estacionesConAtencion: con.filter((f) => f.necesitanAtencion > 0).length,
+        visitas: suma((f) => f.cifras.visitas),
+        ultimaVisita: ultimas.length ? ultimas[ultimas.length - 1] : null,
+        hallazgos: suma((f) => f.cifras.hallazgosAbiertos),
+        vencidos: suma((f) => f.cifras.repuestosVencidos),
+        esteMes: suma((f) => f.cifras.repuestosEsteMes),
+        sinVisitas: suma((f) => f.sinVisitas),
+    };
+}

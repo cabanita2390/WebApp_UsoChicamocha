@@ -259,7 +259,7 @@
       <p class="subtitulo">
         {$disciplinaFiltro ? disciplinaLabel($disciplinaFiltro) : "Todas las disciplinas"} · todo lo que se registró en las
         estaciones, lo más reciente primero. Las filas en terracota son imprevistos (trabajos sin cita del cronograma).
-        "Ver detalle" muestra las fotos y el hallazgo; desde ahí se crea la orden de trabajo para corregirlo.
+        Clic en una fila para ver sus fotos y el hallazgo; desde ahí se crea la orden de trabajo para corregirlo.
       </p>
     </div>
   </div>
@@ -400,6 +400,7 @@
           {sorting}
           on:sortChange={handleSortChange}
           variant="modern"
+          filaAccion="verDetalle"
           rowClass={claseFila}
         />
       {/if}

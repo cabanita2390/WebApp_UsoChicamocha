@@ -13,5 +13,8 @@ export const RUTAS_SOLO_ADMIN = ["/users", "/subestaciones/configuracion"];
  * @returns {boolean}
  */
 export function puedeVerRuta(path, role) {
-    return !RUTAS_SOLO_ADMIN.includes(normalizeAppPath(path)) || role === "ADMIN";
+    const ruta = normalizeAppPath(path);
+    // También sus subpáginas (la página de un conjunto vive bajo /subestaciones/configuracion).
+    const soloAdmin = RUTAS_SOLO_ADMIN.some((r) => ruta === r || ruta.startsWith(`${r}/`));
+    return !soloAdmin || role === "ADMIN";
 }

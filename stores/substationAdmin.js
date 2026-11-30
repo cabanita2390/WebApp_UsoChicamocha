@@ -31,7 +31,8 @@ export const substationAdmin = {
     cambiarEstadoActividad: (id, activa) =>
         fetchWithAuth(`substation/actividades/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
 
-    // Conjuntos y elementos (Eléctrico: "¿Qué se intervino?"). body: { nombre, disciplina }
+    // Conjuntos y elementos (Eléctrico: "¿Qué se intervino?"). body: { nombre, disciplina, icono, variosEquipos, llevaHoras, version }.
+    // version: la que se vio al abrir; si otra persona guardó después, el servidor responde 409 (no se borra lo suyo).
     listarConjuntos: () => fetchWithAuth('substation/conjuntos?incluirInactivas=true'),
     crearConjunto: (body) => fetchWithAuth('substation/conjuntos', { method: 'POST', body: json(body) }),
     actualizarConjunto: (id, body) => fetchWithAuth(`substation/conjuntos/${id}`, { method: 'PUT', body: json(body) }),
@@ -41,8 +42,8 @@ export const substationAdmin = {
      * Lo que tiene adentro el conjunto, en orden: [{ elementoId | nombre, pideDetalle, repuestos? }]. Reemplaza la
      * lista. repuestos: [{ id | nombre, unidad, vidaUtilMeses, vidaUtilHoras }]; sin repuestos (undefined) no se tocan.
      */
-    guardarElementosConjunto: (id, elementos) =>
-        fetchWithAuth(`substation/conjuntos/${id}/elementos`, { method: 'PUT', body: json({ elementos }) }),
+    guardarElementosConjunto: (id, elementos, version) =>
+        fetchWithAuth(`substation/conjuntos/${id}/elementos`, { method: 'PUT', body: json({ elementos, ...(version != null ? { version } : {}) }) }),
 
     // Equipos de cada instalación (hoja de vida, V55)
     /** Configuración: todos (también los dados de baja), opcionalmente de una estación. */
@@ -57,6 +58,9 @@ export const substationAdmin = {
         fetchWithAuth(`substation/repuestos/${origenId}/unir`, { method: 'PUT', body: json({ destinoId }) }),
 
     // Hoja de vida (solo ADMIN y SUPERVISOR_OPERATIVO)
+    /** [{ estacionId, estacionNombre, cifras, necesitanAtencion, sinVisitas }]: solo estaciones con equipos de la disciplina. */
+    resumenHojaVida: (disciplina, anio) =>
+        fetchWithAuth(`substation/hoja-vida/estaciones${query({ disciplina, anio })}`),
     /** { estacionId, estacionNombre, disciplina, anio, cifras, equipos: [fila] } con lo que necesita atención primero. */
     hojaVidaEstacion: (estacionId, disciplina, anio) =>
         fetchWithAuth(`substation/hoja-vida${query({ estacionId, disciplina, anio })}`),

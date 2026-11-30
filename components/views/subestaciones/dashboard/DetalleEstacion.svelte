@@ -5,7 +5,7 @@
   import { get } from "svelte/store";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
-  import { ejecucionesFiltroInicial, subestacionesActiveTab, detalleActividadId, disciplinaFiltro, anioDetalle } from "../../../../stores/subestacionesFilters.js";
+  import { ejecucionesFiltroInicial, subestacionesActiveTab, detalleActividadId, disciplinaFiltro, anioDetalle, detalleVistaInicial } from "../../../../stores/subestacionesFilters.js";
   import { alCambiarEjecuciones } from "../../../../stores/subestacionesEventos.js";
   import { MESES, MESES_LARGOS, tipoLabel, frecuenciaLabel, disciplinaLabel } from "../../../../config/subestaciones.js";
   import { BADGE, IMPREVISTO, RESULTADO, SEGUIMIENTO, chip, fechaCorta, porcentaje, semaforoMes, aniosParaSelector } from "../../../../utils/cronograma.js";
@@ -19,7 +19,9 @@
   export let estacionId;
 
   // «Cumplimiento» (el detalle de siempre) o «Hoja de vida» (V55), solo en disciplinas con equipos.
-  let vista = "cumplimiento";
+  // Desde la vista «Hoja de vida» del Dashboard abre directo en la hoja de vida de la estación.
+  let vista = get(detalleVistaInicial) === "hv" ? "hv" : "cumplimiento";
+  detalleVistaInicial.set(null);
   $: conHojaVida = !!$disciplinaFiltro && usaEquipos($disciplinaFiltro);
   $: if (!conHojaVida) vista = "cumplimiento";
 

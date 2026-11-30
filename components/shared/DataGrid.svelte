@@ -58,6 +58,12 @@
    */
   export let manualSorting = false;
   export let sorting = [];
+  /**
+   * Opcional: tipo de acción que dispara un clic en la fila (p. ej. "verDetalle"), igual que su botón.
+   * Así nadie depende de un botón que puede quedar fuera de la vista en tablas anchas. Los clics en
+   * botones, enlaces o campos de la fila siguen haciendo lo suyo.
+   */
+  export let filaAccion = null;
 
   const dispatch = createEventDispatcher();
 
@@ -88,6 +94,11 @@
 
   function handleAction(type, rowData) {
     dispatch("action", { type, data: rowData });
+  }
+
+  function clicFila(e, rowData) {
+    if (!filaAccion || e.target.closest("button, a, input, select, textarea, label")) return;
+    handleAction(filaAccion, rowData);
   }
 
   // Presión de llantas: el detalle se abre aquí mismo (no pasa por cellContextMenu,
@@ -333,9 +344,14 @@
       </thead>
       <tbody>
         {#each $table.getRowModel().rows as row}
+          <!-- svelte-ignore a11y-no-noninteractive-tabindex a11y-no-noninteractive-element-interactions -->
           <tr
             key={row.id}
             class={rowClass?.(row.original) ?? ""}
+            class:fila-accion={!!filaAccion}
+            tabindex={filaAccion ? 0 : undefined}
+            on:click={(e) => clicFila(e, row.original)}
+            on:keydown={(e) => filaAccion && e.key === "Enter" && e.target === e.currentTarget && handleAction(filaAccion, row.original)}
             class:unexpected-row={row.original.isUnexpected}
             class:anomaly-row={row.original.isAnomaly}
             class:pending-row={row.original.order?.status?.toLowerCase() ===
@@ -1126,5 +1142,12 @@
     font-size: 11px;
     font-weight: 700;
     white-space: nowrap;
+  }
+  tr.fila-accion {
+    cursor: pointer;
+  }
+  tr.fila-accion:focus-visible {
+    outline: 2px solid #1f5fae;
+    outline-offset: -2px;
   }
 </style>
