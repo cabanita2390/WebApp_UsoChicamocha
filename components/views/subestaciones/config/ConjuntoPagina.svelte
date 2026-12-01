@@ -393,7 +393,8 @@
             <span class="sec-titulo">Elementos y repuestos</span>
             <span class="sec-ayuda">Lo que tiene <strong>cada</strong> equipo de «{conjunto.nombre}», igual en todas las estaciones. Agrega cada elemento con su nombre; repuestos y «Pedir cómo está» son opcionales.</span>
             {#key llavePartes}
-              <ElementosDelConjunto bind:lista={partes} catalogo={catalogoDisciplina} {conRepuestos} conjunto={conjunto.nombre} />
+              <ElementosDelConjunto bind:lista={partes} catalogo={catalogoDisciplina} {conRepuestos} conjunto={conjunto.nombre}
+                on:unido={(e) => (partesBase = partesBase.map((p) => ({ ...p, repuestos: (p.repuestos ?? []).filter((r) => r.id !== e.detail.repuestoId) })))} />
             {/key}
             {#if errorPartes}<div class="sub-field-error" role="alert">{errorPartes}</div>{/if}
           </div>

@@ -74,7 +74,8 @@
   $: if (!abiertoInicial && !abrirEquipoId && grupos.length && !abiertas.size)
     abiertas = new Set([(grupos.find((g) => g.activos) ?? grupos[0]).estacionId]);
 
-  const desplegada = (g) => !!q || !!filtroEstacion || abiertas.has(g.estacionId);
+  // Reactiva: la plantilla la llama con g y, si fuera una función fija, no se volvería a dibujar al cambiar «abiertas».
+  $: desplegada = (g) => !!q || !!filtroEstacion || abiertas.has(g.estacionId);
   function alternar(g) {
     const s = new Set(abiertas);
     s.has(g.estacionId) ? s.delete(g.estacionId) : s.add(g.estacionId);

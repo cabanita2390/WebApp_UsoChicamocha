@@ -9,6 +9,9 @@
   import { opcionesVidaUtil, UNIDADES } from "../../../../utils/hojaVida.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
+  import { createEventDispatcher } from "svelte";
+
+  const dispatch = createEventDispatcher();
 
   /**
    * [{ elementoId, nombre, pideDetalle, provisional, vida, repuestos }] en el orden en que los ve el operario.
@@ -24,7 +27,7 @@
   export let conjunto = "";
 
   // Lo que había al abrir: si cambia, se avisa que falta Guardar (antes no llegaba al teléfono y no se sabía).
-  const inicial = JSON.stringify(lista);
+  let inicial = JSON.stringify(lista);
   $: sinGuardar = JSON.stringify(lista) !== inicial;
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -65,6 +68,10 @@
     lista = lista;
   }
 
+  /** La lista sin ese repuesto (ya unido con otro en el servidor). */
+  const sinRepuesto = (partes, repuestoId) =>
+    partes.map((e) => ({ ...e, repuestos: (e.repuestos ?? []).filter((r) => r.id !== repuestoId) }));
+
   /** «Es "Terminal de ojo 4/0"»: se une ya (no espera a Guardar) y las visitas pasan al que queda. */
   async function unirRepuesto(i, j, destinoId) {
     const origen = lista[i].repuestos[j];
@@ -72,6 +79,9 @@
     try {
       const destino = await substationAdmin.unirRepuesto(origen.id, Number(destinoId));
       quitarRepuesto(i, j);
+      // Ya quedó guardado en el servidor: sale también de «lo guardado», para que no aparezca como cambio pendiente.
+      inicial = JSON.stringify(sinRepuesto(JSON.parse(inicial), origen.id));
+      dispatch("unido", { repuestoId: origen.id });
       flash(`«${origen.nombre}» unido con «${destino.nombre}»: las visitas quedaron con ese nombre`);
     } catch (e) {
       flash(e.message, { error: true });

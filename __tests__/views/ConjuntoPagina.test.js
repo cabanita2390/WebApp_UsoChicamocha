@@ -175,6 +175,9 @@ describe('Página de un conjunto', () => {
     await fireEvent.change(screen.getByLabelText('Unir con'), { target: { value: '70' } });
     await waitFor(() => expect(substationAdmin.unirRepuesto).toHaveBeenCalledWith(71, 70));
     await waitFor(() => expect(screen.getByRole('button', { name: /1 repuesto de Borneras de potencia/ })).toBeTruthy());
+    // Ya quedó guardado en el servidor: no aparece como cambio pendiente (prueba de punta a punta 01/12/2026).
+    expect(screen.queryByText(/Hay cambios sin guardar en los elementos/)).toBeNull();
+    expect(screen.queryByText(/Cambios sin guardar en los elementos/)).toBeNull();
   });
 
   it('los equipos van por estación y cada uno se guarda en su fila', async () => {
@@ -217,6 +220,26 @@ describe('Página de un conjunto', () => {
     await waitFor(() => expect(substationAdmin.crearEquipo).toHaveBeenCalledWith(expect.objectContaining({
       estacionId: 1, conjuntoId: 40, nombre: 'Motor eléctrico 4',
     })));
+  });
+
+  it('una estación plegada se despliega con ▸ (prueba de punta a punta 01/12/2026)', async () => {
+    abrir('40', 'seccion=equipos');
+    await screen.findByText('Equipos de cada estación');
+    // Ayalas desplegada: su Motor eléctrico 1; Cuche plegada: el suyo no se ve.
+    expect(screen.getAllByText('Motor eléctrico 1').length).toBe(1);
+    const cuche = screen.getByRole('button', { name: /Cuche/, expanded: false });
+    await fireEvent.click(cuche);
+    expect(cuche.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByText('Motor eléctrico 1').length).toBe(2);
+  });
+
+  it('«+ Agregar en …» abre el campo aunque esa estación esté plegada', async () => {
+    substationAdmin.listarEquipos.mockResolvedValue([]);
+    abrir('40', 'seccion=equipos');
+    await screen.findByText('Equipos de cada estación');
+    await fireEvent.click(screen.getByRole('button', { name: '+ Agregar en Cuche' }));
+    expect(screen.getByLabelText('Nombre del equipo nuevo')).toBeTruthy();
+    expect(screen.getByText('Nuevo en Cuche')).toBeTruthy();
   });
 
   it('un conjunto de uno por estación explica que no hay que cargarlo y muestra las estaciones que faltan', async () => {
