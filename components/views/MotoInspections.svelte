@@ -1,9 +1,9 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from 'svelte';
   import { reportMotoColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
-  import { ui, addNotification } from '../../stores/ui.js';
-  import { download } from '../../stores/api.js';
+  import { ui } from '../../stores/ui.js';
   import DataGrid from '../shared/DataGrid.svelte';
   import Loader from '../shared/Loader.svelte';
 
@@ -15,7 +15,6 @@
   $: isLoading = $data.isLoadingMotoInspections;
   $: errorMessage = $data.errorMotoInspections;
 
-  let isExporting = false;
 
   onMount(() => {
     if (!$data.motoInspections || !$data.motoInspections.data || $data.motoInspections.data.length === 0) {
@@ -35,17 +34,6 @@
     await data.fetchMotoInspections(0, event.detail, { reload: false });
   }
 
-  async function handleExport() {
-    isExporting = true;
-    try {
-      await download('moto/inspections/export', 'inspecciones_motos.xlsx');
-      addNotification({ id: Date.now(), text: 'Inspecciones de motos descargadas.' });
-    } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al descargar: ${e.message}` });
-    } finally {
-      isExporting = false;
-    }
-  }
 
   function handleCellContextMenu(event) {
     const { row, columnDef } = event.detail;
@@ -59,9 +47,7 @@
   <div class="vehicle-module-inner">
     <div class="vehicle-toolbar">
       <button type="button" class="vehicle-btn" on:click={handleRefresh}>Refrescar</button>
-      <button type="button" class="vehicle-btn vehicle-btn--export" on:click={handleExport} disabled={isExporting}>
-        {isExporting ? 'Descargando...' : 'Exportar Excel'}
-      </button>
+      <BotonExcel claves="inspecciones-motos" />
     </div>
 
     {#if isLoading}
@@ -91,3 +77,4 @@
     {/if}
   </div>
 </div>
+

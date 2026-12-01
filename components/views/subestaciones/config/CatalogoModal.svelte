@@ -2,37 +2,43 @@
   import { createEventDispatcher } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
-  import { TIPOS_ESTACION, FRECUENCIAS, DISCIPLINAS } from "../../../../config/subestaciones.js";
-  import { ICONOS_CONJUNTO } from "../../../../config/iconosConjunto.js";
-  import IconoConjunto from "./IconoConjunto.svelte";
+  import { TIPOS_ESTACION, FRECUENCIAS } from "../../../../config/subestaciones.js";
+  import { disciplinas, usaElementos } from "../../../../stores/disciplinas.js";
 
-  /** "est" | "act" | "conj" (conjunto) | "elem" (elemento) */
+  /**
+   * "est" | "act" | "elem" (elemento). Los conjuntos ya no usan este modal: tienen su propia página
+   * (ConjuntoPagina), con sus partes y sus equipos.
+   */
   export let tipo = "est";
   /** Registro a editar (EstacionResponse / ActividadResponse / ItemCatalogoResponse), o null para crear. */
   export let registro = null;
   /** Disciplina con la que arranca un registro nuevo (la del filtro de la pantalla que lo abre). */
-  export let disciplinaInicial = "CIVIL";
+  export let disciplinaInicial = "";
 
   const dispatch = createEventDispatcher();
 
   const esEst = tipo === "est";
   // Conjuntos y elementos solo tienen nombre y disciplina, y desactivarlos no toca el cronograma.
-  const esItem = tipo === "conj" || tipo === "elem";
+  const esItem = tipo === "elem";
   const editando = !!registro?.id;
+  // Conjuntos y elementos: solo las disciplinas que los usan (y la del registro, si ya no los usa).
+  const usaItem = usaElementos;
+  $: opcionesDisc = $disciplinas
+    .filter((d) => !esItem || usaItem(d.codigo) || d.codigo === registro?.disciplina)
+    .map((d) => ({ value: d.codigo, label: d.nombre }));
   let f = esEst
     ? { nombre: registro?.nombre ?? "", tipo: registro?.tipo ?? "BOMBEO", frecuenciaBase: registro?.frecuenciaBase ?? "TRIMESTRAL" }
     : esItem
-      ? { nombre: registro?.nombre ?? "", disciplina: registro?.disciplina ?? disciplinaInicial, icono: registro?.icono ?? null }
+      ? { nombre: registro?.nombre ?? "", disciplina: registro?.disciplina ?? disciplinaInicial }
       : {
           nombre: registro?.nombre ?? "",
           nombreCorto: registro?.nombreCorto ?? "",
           disciplina: registro?.disciplina ?? disciplinaInicial,
           capturaMovilHabilitada: registro?.capturaMovilHabilitada ?? true,
         };
-  const NOMBRES = { est: ["estación", "la estación"], act: ["actividad", "la actividad"], conj: ["conjunto", "el conjunto"], elem: ["elemento", "el elemento"] };
+  const NOMBRES = { est: ["estación", "la estación"], act: ["actividad", "la actividad"], elem: ["elemento", "el elemento"] };
   const API = {
     act: [substationAdmin.crearActividad, substationAdmin.actualizarActividad, substationAdmin.cambiarEstadoActividad],
-    conj: [substationAdmin.crearConjunto, substationAdmin.actualizarConjunto, substationAdmin.cambiarEstadoConjunto],
     elem: [substationAdmin.crearElemento, substationAdmin.actualizarElemento, substationAdmin.cambiarEstadoElemento],
   };
   let confirmar = false;
@@ -69,13 +75,13 @@
       const body = esEst
         ? { nombre: f.nombre, tipo: f.tipo, frecuenciaBase: f.frecuenciaBase }
         : esItem
-          ? (tipo === "conj" ? { ...f } : { nombre: f.nombre, disciplina: f.disciplina })
+          ? { nombre: f.nombre, disciplina: f.disciplina }
           : { ...f, nombreCorto: f.nombreCorto.trim() || null };
       if (esEst) {
         editando ? await substationAdmin.actualizarEstacion(registro.id, body) : await substationAdmin.crearEstacion(body);
       } else {
         const [crear, actualizar] = API[tipo];
-        editando ? await actualizar(registro.id, body) : await crear(body);
+        const r = editando ? await actualizar(registro.id, body) : await crear(body);
       }
       flash("Guardado");
       dispatch("saved");
@@ -147,7 +153,7 @@
       {#if esItem}
         <label class="sub-field">Disciplina
           <select class="sub-select" bind:value={f.disciplina} disabled={disciplinaBloqueada}>
-            {#each DISCIPLINAS as o}<option value={o.value}>{o.label}</option>{/each}
+            {#each opcionesDisc as o}<option value={o.value}>{o.label}</option>{/each}
           </select>
           <span class="sub-field-hint">
             {disciplinaBloqueada
@@ -155,24 +161,6 @@
               : "El operario lo verá al registrar una visita de esta disciplina, en «¿Qué se intervino?»."}
           </span>
         </label>
-        {#if tipo === "conj"}
-          <div class="sub-field">
-            <span id="icono-label">Ícono en el móvil</span>
-            <div class="iconos" role="radiogroup" aria-labelledby="icono-label">
-              {#each ICONOS_CONJUNTO as ic}
-                <button type="button" role="radio" aria-checked={(f.icono ?? "ENERGIA") === ic.value} class="icono-op"
-                  class:on={(f.icono ?? "ENERGIA") === ic.value}
-                  on:click={() => (f.icono = ic.value === "ENERGIA" ? null : ic.value)}>
-                  <span class="icono-caja">
-                    <IconoConjunto codigo={ic.value} size={22} color={(f.icono ?? "ENERGIA") === ic.value ? "#ffffff" : "#7a5a12"} />
-                  </span>
-                  <span class="icono-nombre">{ic.label}</span>
-                </button>
-              {/each}
-            </div>
-            <span class="sub-field-hint">Así aparece el mosaico de este conjunto en el teléfono.</span>
-          </div>
-        {/if}
       {:else if esEst}
         <div class="two">
           <label class="sub-field">Tipo
@@ -195,7 +183,7 @@
         </label>
         <label class="sub-field">Disciplina
           <select class="sub-select" bind:value={f.disciplina} disabled={disciplinaBloqueada}>
-            {#each DISCIPLINAS as o}<option value={o.value}>{o.label}</option>{/each}
+            {#each opcionesDisc as o}<option value={o.value}>{o.label}</option>{/each}
           </select>
           {#if disciplinaBloqueada}
             <span class="sub-field-hint">No se puede cambiar: la actividad ya tiene citas o ejecuciones registradas.</span>
@@ -235,48 +223,6 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
-  }
-  .iconos {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-    gap: 8px;
-  }
-  .icono-op {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 4px;
-    border: 1.5px solid #e6e1ee;
-    border-radius: 12px;
-    background: #fff;
-    font: inherit;
-    cursor: pointer;
-  }
-  .icono-op:focus-visible {
-    outline: 2px solid #2a78d6;
-    outline-offset: 2px;
-  }
-  .icono-op.on {
-    border-color: #5b3fa0;
-    background: #f7f3fc;
-  }
-  .icono-caja {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: #fdf3d8;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .icono-op.on .icono-caja {
-    background: #5b3fa0;
-  }
-  .icono-nombre {
-    font-size: 11.5px;
-    color: #3f3e3b;
-    text-align: center;
   }
   .check {
     display: flex;

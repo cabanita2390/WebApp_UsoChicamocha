@@ -22,6 +22,7 @@
   import FuelTabbed from "./components/views/FuelTabbed.svelte";
   import SubestacionesTabbed from "./components/views/SubestacionesTabbed.svelte";
   import SubestacionesConfiguracion from "./components/views/subestaciones/SubestacionesConfiguracion.svelte";
+  import ConjuntoPagina from "./components/views/subestaciones/config/ConjuntoPagina.svelte";
   import FuelHistory from "./components/views/FuelHistory.svelte";
   import FuelPerformanceHistory from "./components/views/FuelPerformanceHistory.svelte";
   import DocumentErrorModal from "./components/shared/DocumentErrorModal.svelte";
@@ -80,6 +81,7 @@
     "/fuel-performance-history/:tipoElemento/:id": FuelPerformanceHistory,
     "/subestaciones": SubestacionesTabbed,
     "/subestaciones/configuracion": soloSiPuedeVer(SubestacionesConfiguracion),
+    "/subestaciones/configuracion/conjunto/:id": soloSiPuedeVer(ConjuntoPagina),
   };
 
   function handleActivateSound() {

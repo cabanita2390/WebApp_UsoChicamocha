@@ -31,12 +31,46 @@ export const substationAdmin = {
     cambiarEstadoActividad: (id, activa) =>
         fetchWithAuth(`substation/actividades/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
 
-    // Conjuntos y elementos (Eléctrico: "¿Qué se intervino?"). body: { nombre, disciplina }
+    // Conjuntos y elementos (Eléctrico: "¿Qué se intervino?"). body: { nombre, disciplina, icono, variosEquipos, llevaHoras, version }.
+    // version: la que se vio al abrir; si otra persona guardó después, el servidor responde 409 (no se borra lo suyo).
     listarConjuntos: () => fetchWithAuth('substation/conjuntos?incluirInactivas=true'),
     crearConjunto: (body) => fetchWithAuth('substation/conjuntos', { method: 'POST', body: json(body) }),
     actualizarConjunto: (id, body) => fetchWithAuth(`substation/conjuntos/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoConjunto: (id, activa) =>
         fetchWithAuth(`substation/conjuntos/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+    /**
+     * Lo que tiene adentro el conjunto, en orden: [{ elementoId | nombre, pideDetalle, vidaUtilMeses, vidaUtilHoras, repuestos? }]. Reemplaza la
+     * lista. repuestos: [{ id | nombre, unidad, vidaUtilMeses, vidaUtilHoras }]; sin repuestos (undefined) no se tocan.
+     * vidaUtilMeses / vidaUtilHoras del elemento (cada cuánto se cambia «completo», nunca los dos): solo se toman junto con repuestos.
+     */
+    guardarElementosConjunto: (id, elementos, version) =>
+        fetchWithAuth(`substation/conjuntos/${id}/elementos`, { method: 'PUT', body: json({ elementos, ...(version != null ? { version } : {}) }) }),
+
+    // Equipos de cada instalación (hoja de vida, V55)
+    /** Configuración: todos (también los dados de baja), opcionalmente de una estación. */
+    listarEquipos: (estacionId) => fetchWithAuth(`substation/equipos/configuracion${query({ estacionId })}`),
+    /** body: { estacionId, conjuntoId, nombre, disciplinas: [], codigo, marca, modelo, potencia, serie, anioAdquisicion, tieneManual, cargoResponsable, observaciones } */
+    crearEquipo: (body) => fetchWithAuth('substation/equipos', { method: 'POST', body: json(body) }),
+    actualizarEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}`, { method: 'PUT', body: json(body) }),
+    cambiarEstadoEquipo: (id, activa) =>
+        fetchWithAuth(`substation/equipos/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+    /** «Es "Terminal de ojo 4/0"»: une un repuesto (por revisar) con otro del mismo elemento. */
+    unirRepuesto: (origenId, destinoId) =>
+        fetchWithAuth(`substation/repuestos/${origenId}/unir`, { method: 'PUT', body: json({ destinoId }) }),
+
+    // Hoja de vida (solo ADMIN y SUPERVISOR_OPERATIVO)
+    /** [{ estacionId, estacionNombre, cifras, necesitanAtencion, sinVisitas }]: solo estaciones con equipos de la disciplina. */
+    resumenHojaVida: (disciplina, anio) =>
+        fetchWithAuth(`substation/hoja-vida/estaciones${query({ disciplina, anio })}`),
+    /** { estacionId, estacionNombre, disciplina, anio, cifras, equipos: [fila] } con lo que necesita atención primero. */
+    hojaVidaEstacion: (estacionId, disciplina, anio) =>
+        fetchWithAuth(`substation/hoja-vida${query({ estacionId, disciplina, anio })}`),
+    /** { equipo, estado, atencion: [], ultimaVisita, visitasAnio, hallazgosAbiertos, proximoCambio, elementos, repuestos } */
+    hojaVidaEquipo: (equipoId, disciplina, anio) =>
+        fetchWithAuth(`substation/hoja-vida/equipos/${equipoId}${query({ disciplina, anio })}`),
+    /** Página de Spring con las visitas que tocaron el equipo, de la más reciente a la más vieja. */
+    visitasDeEquipo: (equipoId, { disciplina, anio, soloHallazgo, incluirOtras } = {}, page = 0, size = 10) =>
+        fetchWithAuth(`substation/hoja-vida/equipos/${equipoId}/visitas${query({ disciplina, anio, soloHallazgo: soloHallazgo || '', incluirOtras: incluirOtras || '', page, size })}`),
 
     listarElementos: () => fetchWithAuth('substation/elementos?incluirInactivas=true'),
     crearElemento: (body) => fetchWithAuth('substation/elementos', { method: 'POST', body: json(body) }),
@@ -101,8 +135,9 @@ export const substationAdmin = {
     /** { ejecucionOrigenId, prioridad, fechaLimite, asignadoAId, actividadId, instrucciones } */
     crearOrden: (body) => fetchWithAuth('substation/ordenes', { method: 'POST', body: json(body) }),
     /** filtros: { estado: [], estacionId, prioridad, vencidas, disciplina }; página de Spring. */
-    listarOrdenes: ({ estado = [], estacionId, prioridad, vencidas, disciplina } = {}, page = 0, size = 20) =>
-        fetchWithAuth(`substation/ordenes${query({ estado: estado.join(','), estacionId, prioridad, vencidas: vencidas || '', disciplina, page, size })}`),
+    /** sort: "campo,asc|desc" (el servidor solo acepta los campos de la tabla; sin sort, las más recientes). */
+    listarOrdenes: ({ estado = [], estacionId, prioridad, vencidas, disciplina } = {}, page = 0, size = 20, sort) =>
+        fetchWithAuth(`substation/ordenes${query({ estado: estado.join(','), estacionId, prioridad, vencidas: vencidas || '', disciplina, page, size, sort })}`),
     obtenerOrden: (id) => fetchWithAuth(`substation/ordenes/${id}`),
     editarOrden: (id, body) => fetchWithAuth(`substation/ordenes/${id}`, { method: 'PUT', body: json(body) }),
     anularOrden: (id, comentario) => fetchWithAuth(`substation/ordenes/${id}/anular`, { method: 'PUT', body: json({ comentario }) }),

@@ -660,4 +660,43 @@ describe('DataGrid', () => {
     expect(screen.getByText('Inspección')).toBeTruthy();
     expect(screen.getByText('Malo')).toBeTruthy();
   });
+
+  describe('filaAccion: clic en la fila', () => {
+    const cols = [
+      { accessorKey: 'name', header: 'Name', cell: ({ getValue }) => getValue() },
+      { id: 'det', header: '', meta: { isVerDetalleAction: true } },
+    ];
+    const montar = (props = {}) => {
+      const r = render(DataGrid, { props: { columns: cols, data: mockData, totalPages: 1, currentPage: 0, pageSize: 20, totalElements: 2, ...props } });
+      const acciones = [];
+      r.component.$on('action', (e) => acciones.push(e.detail));
+      return acciones;
+    };
+
+    it('con filaAccion, un clic en la fila dispara la misma acción que su botón', async () => {
+      const acciones = montar({ filaAccion: 'verDetalle' });
+      await fireEvent.click(screen.getByText('Item 2'));
+      expect(acciones).toEqual([{ type: 'verDetalle', data: mockData[1] }]);
+    });
+
+    it('Enter sobre la fila enfocada también la abre', async () => {
+      const acciones = montar({ filaAccion: 'verDetalle' });
+      await fireEvent.keyDown(screen.getByText('Item 1').closest('tr'), { key: 'Enter' });
+      expect(acciones.map((a) => a.data.id)).toEqual([1]);
+    });
+
+    it('sin filaAccion, la fila no hace nada (el resto de tablas no cambia)', async () => {
+      const acciones = montar();
+      await fireEvent.click(screen.getByText('Item 1'));
+      expect(acciones).toEqual([]);
+      expect(screen.getByText('Item 1').closest('tr').getAttribute('tabindex')).toBeNull();
+    });
+
+    it('el clic en un botón de la fila no se dispara dos veces', async () => {
+      const acciones = montar({ filaAccion: 'verDetalle' });
+      const boton = screen.getByText('Item 1').closest('tr').querySelector('button');
+      await fireEvent.click(boton);
+      expect(acciones.length).toBe(1);
+    });
+  });
 });

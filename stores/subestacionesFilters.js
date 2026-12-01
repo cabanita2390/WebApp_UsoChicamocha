@@ -16,6 +16,10 @@ export const cronogramaSoloAtrasadas = writable(false);
 // pestaña y volver, y viaja en los enlaces entre detalles; se limpia al volver a la tabla. null = el actual.
 export const anioDetalle = writable(null);
 
+// Con qué vista abre el detalle de una estación: "hv" (Hoja de vida) desde la vista «Hoja de vida»
+// del Dashboard; null = «Cumplimiento». El detalle la lee al abrir y la limpia.
+export const detalleVistaInicial = writable(null);
+
 // Pestaña interna de Configuración (Estaciones / Actividades / Programación).
 export const configuracionTab = writable('est');
 

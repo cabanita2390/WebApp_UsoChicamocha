@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
@@ -10,6 +10,7 @@ vi.mock('../../stores/ui.js', () => ({
 vi.mock('../../stores/substationAdmin.js', () => ({
   substationAdmin: {
     indicadoresPorEstacion: vi.fn(),
+    resumenPorActividad: vi.fn(async () => []),
     listarEstaciones: vi.fn(),
     listarActividades: vi.fn(),
     criticidad: vi.fn(),
@@ -19,6 +20,8 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     obtenerEjecucion: vi.fn(),
     ejecucionDeCita: vi.fn(),
     elementosIntervenidos: vi.fn(),
+    resumenHojaVida: vi.fn(async () => []),
+    hojaVidaEstacion: vi.fn(),
   },
 }));
 
@@ -26,9 +29,11 @@ import DashboardEstaciones from '../../components/views/subestaciones/dashboard/
 import { substationAdmin } from '../../stores/substationAdmin.js';
 import {
   detalleActividadId, detalleEstacionId, ejecucionesFiltroInicial, subestacionesActiveTab, disciplinaFiltro,
-  anioDetalle, cronogramaAnioInicial, cronogramaSoloAtrasadas,
+  anioDetalle, cronogramaAnioInicial, cronogramaSoloAtrasadas, detalleVistaInicial,
 } from '../../stores/subestacionesFilters.js';
 import { ejecucionCambio } from '../../stores/subestacionesEventos.js';
+import { disciplinas } from '../../stores/disciplinas.js';
+import { DISCIPLINAS_FIXTURE } from '../__mocks__/disciplinas.js';
 
 const ind = (id, nombre, extra = {}) => ({
   estacionId: id, estacionNombre: nombre, estacionTipo: 'BOMBEO', programado: 4, cumple: 3, noCumple: 1,
@@ -124,11 +129,13 @@ describe('DashboardEstaciones', () => {
     expect(ayalas.children[0].textContent.replace(/\s+/g, ' ').trim()).toBe('Ayalas Bombeo');
     expect(clan.children[0].textContent).toContain('Complementaria');
     expect(ayalas.children[1].textContent.replace(/\s+/g, ' ').trim()).toBe('3 de 4 75%');
-    expect(ayalas.querySelector('.sub-badge')).toBeNull(); // el año no lleva semáforo
+    expect(ayalas.querySelector('.sub-badge.estado')).toBeNull(); // el año no lleva semáforo (sí criticidad)
     expect(ayalas.children[2].textContent.trim()).toBe('1'); // atrasada: 4 vencidas, 3 ejecutadas
-    expect(ayalas.children[3].textContent.trim()).toBe('1 · 25% del total');
+    expect(ayalas.children[3].textContent.replace(/\s+/g, ' ').trim()).toBe('3 · 0 · 4'); // mantenimiento · inspección · total
+    expect(ayalas.children[4].textContent.trim()).toMatch(/^(Alto|Medio|Bajo)$/);
+    expect(ayalas.children[5].textContent.trim()).toBe('1 · 25% del total');
     expect(clan.children[1].textContent).toContain('Sin citas en 2026');
-    expect(clan.children[3].textContent.trim()).toBe('—');
+    expect(clan.children[5].textContent.trim()).toBe('—');
   });
 
   it('clic en el encabezado ordena la tabla; otro clic invierte; sin citas va siempre al final', async () => {
@@ -448,12 +455,38 @@ describe('DashboardEstaciones', () => {
     expect(get(subestacionesActiveTab)).toBe('ejecuciones');
   });
 
-  it('Civil o todas: no muestra elementos ni los pide', async () => {
+  it('Civil: no muestra elementos ni los pide', async () => {
     disciplinaFiltro.set('CIVIL');
     render(DashboardEstaciones);
     await screen.findByText(/Civil · cuánto se ha hecho en cada estación/);
     expect(screen.queryByText('Elementos más intervenidos')).toBeNull();
     expect(substationAdmin.elementosIntervenidos).not.toHaveBeenCalled();
+  });
+
+  it('todas las disciplinas: elementos de las que los usan, sin filtrar por disciplina', async () => {
+    disciplinaFiltro.set('');
+    render(DashboardEstaciones);
+
+    expect(await screen.findByText('Elementos más intervenidos')).toBeTruthy();
+    expect(substationAdmin.elementosIntervenidos).toHaveBeenCalledWith(undefined, undefined);
+  });
+
+  it('vista Año: ejecutado (mant · insp · total), criticidad, estaciones intervenidas y actividades más ejecutadas', async () => {
+    disciplinaFiltro.set('');
+    substationAdmin.resumenPorActividad.mockResolvedValueOnce([
+      { actividadId: 10, actividadNombre: 'Pintura muros', ejecutadoTotal: 7, estaciones: 3 },
+      { actividadId: 11, actividadNombre: 'Sin registros', ejecutadoTotal: 0, estaciones: 0 },
+    ]);
+    render(DashboardEstaciones);
+
+    expect(await screen.findByText('Estaciones intervenidas')).toBeTruthy();
+    expect(screen.getByText('Ejecutado')).toBeTruthy();
+    expect(screen.getByText('Criticidad')).toBeTruthy();
+    expect(screen.getByText('Actividades más ejecutadas')).toBeTruthy();
+    expect(screen.getByText('Pintura muros')).toBeTruthy();
+    expect(screen.queryByText('Sin registros')).toBeNull();
+    await fireEvent.click(screen.getByText('Pintura muros'));
+    expect(get(ejecucionesFiltroInicial)).toEqual({ actividadId: 10, fechaInicio: '2026-01-01', fechaFin: '2026-12-31' });
   });
 
   it('detalle eléctrico: elementos de esa estación y del año del detalle', async () => {
@@ -462,5 +495,106 @@ describe('DashboardEstaciones', () => {
     render(DashboardEstaciones);
     expect(await screen.findByText('Elementos más intervenidos')).toBeTruthy();
     expect(substationAdmin.elementosIntervenidos).toHaveBeenCalledWith(2026, 'ELECTRICO', 1);
+  });
+
+  describe('vista «Hoja de vida» (todas las estaciones)', () => {
+    const cifras = (extra = {}) => ({ equipos: 12, compartidos: 6, visitas: 3, ultimaVisita: '2026-09-20',
+      hallazgosAbiertos: 0, repuestosVencidos: 0, repuestosEsteMes: 0, ...extra });
+
+    // Eléctrico con hoja de vida (V55): usa equipos.
+    beforeEach(() => {
+      disciplinas.set(DISCIPLINAS_FIXTURE.map((d) => (d.codigo === 'ELECTRICO' ? { ...d, usaEquipos: true } : d)));
+      detalleVistaInicial.set(null);
+      substationAdmin.indicadoresPorEstacion.mockResolvedValue([ind(1, 'Ayalas'), ind(2, 'Duitama'), ind(3, 'CLAN')]);
+      substationAdmin.resumenHojaVida.mockResolvedValue([
+        { estacionId: 1, estacionNombre: 'Ayalas', cifras: cifras({ hallazgosAbiertos: 1, repuestosVencidos: 1, repuestosEsteMes: 2 }),
+          necesitanAtencion: 2, sinVisitas: 4 },
+        { estacionId: 2, estacionNombre: 'Duitama', cifras: cifras({ equipos: 10, visitas: 1, ultimaVisita: '2026-08-01' }),
+          necesitanAtencion: 0, sinVisitas: 9 },
+      ]);
+      substationAdmin.hojaVidaEstacion.mockResolvedValue({ estacionId: 2, estacionNombre: 'Duitama', disciplina: 'ELECTRICO',
+        anio: 2026, cifras: cifras(), equipos: [] });
+    });
+
+    afterEach(() => disciplinas.set(DISCIPLINAS_FIXTURE));
+
+    it('solo se ofrece con una disciplina que usa equipos', async () => {
+      disciplinaFiltro.set('CIVIL');
+      render(DashboardEstaciones);
+      await screen.findByText(/Civil · cuánto se ha hecho/);
+      expect(screen.queryByRole('button', { name: 'Hoja de vida' })).toBeNull();
+      expect(substationAdmin.resumenHojaVida).not.toHaveBeenCalled();
+    });
+
+    it('con «Todas las disciplinas» también se ofrece y al tocarla pasa a la disciplina con equipos', async () => {
+      disciplinaFiltro.set('');
+      render(DashboardEstaciones);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Hoja de vida' }));
+      expect(get(disciplinaFiltro)).toBe('ELECTRICO');
+      await waitFor(() => expect(substationAdmin.resumenHojaVida).toHaveBeenCalledWith('ELECTRICO'));
+      expect(await screen.findByText('Hoja de vida por estación 2026')).toBeTruthy();
+    });
+
+    it('tarjetas con las cifras de todas las estaciones y tabla con lo que necesita atención primero', async () => {
+      disciplinaFiltro.set('ELECTRICO');
+      render(DashboardEstaciones);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Hoja de vida' }));
+
+      expect(substationAdmin.resumenHojaVida).toHaveBeenCalledWith('ELECTRICO');
+      expect(screen.getByText('Hoja de vida por estación 2026')).toBeTruthy();
+      expect(screen.getByText('en 2 estaciones')).toBeTruthy();
+      expect(screen.getByText('1 vencido · 2 este mes')).toBeTruthy();
+      expect(screen.queryByText('Descargar Excel')).toBeNull();
+      const filas = [...document.querySelectorAll('.tabla .sub-tr')].map((f) => f.querySelector('.nombre').textContent.trim());
+      expect(filas).toEqual(['Ayalas', 'Duitama', 'CLAN']);
+      const clan = document.querySelectorAll('.tabla .sub-tr')[2];
+      expect(within(clan).getByText('Sin equipos cargados')).toBeTruthy();
+      expect(screen.getByText('2 equipos')).toBeTruthy();
+      expect(screen.getByText('9 de 10')).toBeTruthy();
+      // Duitama: nada pendiente y con visitas → «Sin novedad».
+      expect(within(document.querySelectorAll('.tabla .sub-tr')[1]).getByText('Sin novedad')).toBeTruthy();
+    });
+
+    it('si no se puede cargar la hoja de vida lo dice, no muestra todo como «Sin equipos cargados»', async () => {
+      substationAdmin.resumenHojaVida.mockRejectedValue(new Error('404'));
+      disciplinaFiltro.set('ELECTRICO');
+      render(DashboardEstaciones);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Hoja de vida' }));
+      expect(screen.queryByText('Sin equipos cargados')).toBeNull();
+      expect(screen.getByRole('button', { name: /Reintentar/ })).toBeTruthy();
+    });
+
+    it('filtro rápido «Necesitan atención» deja solo esas estaciones', async () => {
+      disciplinaFiltro.set('ELECTRICO');
+      render(DashboardEstaciones);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Hoja de vida' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Necesitan atención (1)' }));
+      const filas = [...document.querySelectorAll('.tabla .sub-tr')].map((f) => f.querySelector('.nombre').textContent.trim());
+      expect(filas).toEqual(['Ayalas']);
+    });
+
+    it('una estación con equipos que nadie ha visitado dice «Sin visitas», no «Sin novedad»', async () => {
+      substationAdmin.resumenHojaVida.mockResolvedValue([
+        { estacionId: 3, estacionNombre: 'CLAN', cifras: cifras({ equipos: 5, visitas: 0, ultimaVisita: null }), necesitanAtencion: 0, sinVisitas: 5 },
+      ]);
+      disciplinaFiltro.set('ELECTRICO');
+      render(DashboardEstaciones);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Hoja de vida' }));
+      const clan = [...document.querySelectorAll('.tabla .sub-tr')].find((f) => f.textContent.includes('CLAN'));
+      expect(within(clan).getByText('Sin visitas')).toBeTruthy();
+      expect(within(clan).queryByText('Sin novedad')).toBeNull();
+      expect(within(clan).getByText('Ninguna')).toBeTruthy();
+    });
+
+    it('clic en una estación abre su detalle directamente en «Hoja de vida»', async () => {
+      disciplinaFiltro.set('ELECTRICO');
+      render(DashboardEstaciones);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Hoja de vida' }));
+      await fireEvent.click(screen.getByText('Ayalas'));
+      expect(get(detalleEstacionId)).toBe(1);
+      const tab = await screen.findByRole('tab', { name: 'Hoja de vida' });
+      expect(tab.getAttribute('aria-selected')).toBe('true');
+      expect(get(detalleVistaInicial)).toBeNull();
+    });
   });
 });

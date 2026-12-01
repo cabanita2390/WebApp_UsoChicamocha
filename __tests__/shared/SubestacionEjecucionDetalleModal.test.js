@@ -169,6 +169,44 @@ describe('SubestacionEjecucionDetalleModal', () => {
     expect(screen.getByText('Otro: Celda de medida')).toBeTruthy();
   });
 
+  it('Eléctrico: un grupo por conjunto con sus elementos y el texto de los que lo piden', () => {
+    render(SubestacionEjecucionDetalleModal, { ejecucion: { ...ejecucionBase, disciplina: 'ELECTRICO',
+      conjuntos: [{ id: 7, nombre: 'Transformador' }, { id: 1, nombre: 'Subestación' }, { id: 9, nombre: 'Postes' }],
+      elementos: [
+        { id: 4, nombre: 'Fusibles', conjuntoId: 1, conjuntoNombre: 'Subestación', detalle: null },
+        { id: 4, nombre: 'Fusibles', conjuntoId: 7, conjuntoNombre: 'Transformador', detalle: null },
+        { id: 5, nombre: 'Estado físico', conjuntoId: 7, conjuntoNombre: 'Transformador', detalle: 'Con óxido' },
+      ],
+      conjuntoOtro: null, elementoOtro: null } });
+
+    expect(screen.getByText('Transformador')).toBeTruthy();
+    expect(screen.getByText('Subestación')).toBeTruthy();
+    expect(screen.getAllByText('Fusibles').length).toBe(2);
+    expect(screen.getByText('Estado físico: Con óxido')).toBeTruthy();
+    expect(screen.getByText('Sin elementos marcados')).toBeTruthy();
+    expect(screen.queryByText('Sin conjunto')).toBeNull();
+  });
+
+  it('con hallazgo resalta el elemento donde está el problema y lo que le encontraron', () => {
+    render(SubestacionEjecucionDetalleModal, { ejecucion: { ...ejecucionBase, disciplina: 'ELECTRICO', resultado: 'CON_HALLAZGOS',
+      conjuntos: [{ id: 6, nombre: 'Motores' }],
+      elementos: [
+        { id: 31, nombre: 'Borneras de potencia', conjuntoId: 6, equipoNombre: 'Motor 4', conHallazgo: true, hallazgoDetalle: 'Borne T2 recalentado' },
+        { id: 32, nombre: 'Cableado y conexiones', conjuntoId: 6, equipoNombre: 'Motor 2', conHallazgo: false },
+      ] } });
+    const conProblema = screen.getByText('Borneras de potencia', { exact: false }).closest('.chip-item');
+    expect(conProblema.classList.contains('problema')).toBe(true);
+    expect(conProblema.textContent).toContain('problema: Borne T2 recalentado');
+    expect(screen.getByText('Cableado y conexiones').closest('.chip-item').classList.contains('problema')).toBe(false);
+  });
+
+  it('muestra la disciplina con su nombre visible', () => {
+    render(SubestacionEjecucionDetalleModal, { ejecucion: { ...ejecucionBase, disciplina: 'ELECTRICO', conjuntos: [], elementos: [] } });
+
+    expect(screen.getByText('Disciplina')).toBeTruthy();
+    expect(screen.getByText('Eléctrico')).toBeTruthy();
+  });
+
   it('Eléctrico sin nada marcado dice "No aplica"; Civil no muestra la sección', () => {
     const { unmount } = render(SubestacionEjecucionDetalleModal, { ejecucion: { ...ejecucionBase, disciplina: 'ELECTRICO', conjuntos: [], elementos: [] } });
     expect(screen.getByText(/No aplica/)).toBeTruthy();

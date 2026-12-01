@@ -15,6 +15,13 @@ describe('puedeVerRuta', () => {
     expect(puedeVerRuta('#/subestaciones/configuracion', 'SUPERVISOR_OPERATIVO')).toBe(false);
   });
 
+  it('las subpáginas de una ruta solo ADMIN también quedan cerradas (la página de un conjunto)', () => {
+    expect(puedeVerRuta('/subestaciones/configuracion/conjunto/40?seccion=equipos', 'SUPERVISOR_OPERATIVO')).toBe(false);
+    expect(puedeVerRuta('/subestaciones/configuracion/conjunto/40', 'ADMIN')).toBe(true);
+    // Un prefijo que solo se parece no cuenta.
+    expect(puedeVerRuta('/subestaciones/configuracionx', 'SUPERVISOR_OPERATIVO')).toBe(true);
+  });
+
   it('el resto de rutas sigue abierto para el supervisor', () => {
     expect(puedeVerRuta('/', 'SUPERVISOR_OPERATIVO')).toBe(true);
     expect(puedeVerRuta('/subestaciones', 'SUPERVISOR_OPERATIVO')).toBe(true);

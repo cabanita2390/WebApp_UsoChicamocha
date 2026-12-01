@@ -1,4 +1,5 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { data } from "../../stores/data.js";
   import { auth } from "../../stores/auth.js";
   import DataGrid from "../shared/DataGrid.svelte";
@@ -15,7 +16,6 @@
   import { onMount, onDestroy } from 'svelte';
   import { addNotification } from '../../stores/ui.js';
   import { syncPreventiveAlertsFromServer } from '../../composables/useAlerts.js';
-  import { download } from '../../stores/api.js';
   import { formatVehiclePayload, validarPlaca } from '@/lib/textFormat.js';
   import { checkExpiringDocuments } from '@/lib/expireNotifications.js';
   import { normLower, normalizeBelongsTo, filePickLabel, locationLabel, firstOversizedDocError as firstOversizedDocErrorOf } from '@/lib/assetUtils.js';
@@ -26,7 +26,6 @@
   $: isSupervisorOperativo = $auth?.currentUser?.role === 'SUPERVISOR_OPERATIVO';
 
   let isSubmitting = false;
-  let isExporting = false;
   let errorMessage = "";
 
   // Soft-delete recovery
@@ -525,17 +524,6 @@
     }
   }
 
-  async function handleExportVehicles() {
-    isExporting = true;
-    try {
-      await download('curriculum/export/vehicles', 'vehiculos_curriculum.xlsx');
-      addNotification({ id: Date.now(), text: 'Archivo de vehículos descargado con éxito.' });
-    } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al descargar: ${e.message}` });
-    } finally {
-      isExporting = false;
-    }
-  }
 
   function handleKeydown(event) {
     if (event.key !== "Escape") return;
@@ -560,10 +548,7 @@
         <button type="button" class="vehicle-btn" on:click={() => data.fetchVehicles()}>
           Refrescar
         </button>
-        <button class="vehicle-btn vehicle-btn--export" on:click={handleExportVehicles} disabled={isExporting}>
-          {#if isExporting}<span class="spin">⟳</span>{/if}
-          {isExporting ? 'Descargando...' : 'Exportar Excel'}
-        </button>
+        <BotonExcel claves="hojas-de-vida-vehiculos" />
       </div>
 
     {#if isAdmin || isSupervisorOperativo}
@@ -911,6 +896,7 @@
     </div>
   </div>
 {/if}
+
 
 <style>
   .create-form {

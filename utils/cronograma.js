@@ -7,6 +7,7 @@
  *    "se quitará" si pendienteRetiro = true.
  */
 import { MESES_LARGOS } from '../config/subestaciones.js';
+import { disciplinaSigla } from '../stores/disciplinas.js';
 
 export const COLOR = { ok: '#006300', warn: '#c98500', bad: '#d03b3b' };
 export const BADGE = {
@@ -27,7 +28,6 @@ export const SEGUIMIENTO = {
     EN_PROCESO: { ...BADGE.warn, g: '⧗', l: 'En corrección' },
     RESUELTO: { ...BADGE.ok, g: '✓', l: 'Resuelto' },
 };
-export const DISC_TAG = { CIVIL: 'C', ELECTRICO: 'E', ELECTROMECANICO: 'M' };
 /**
  * Imprevistos (ejecuciones sin cita): terracota suave. Distinto del rojo del semáforo y de los
  * hallazgos: no es una alarma, es "ojo, esto no estaba planeado" para notar si se repite.
@@ -156,7 +156,7 @@ export function chip(cita, { anio, hoy, actividad, disciplinaFiltrada }) {
         bg: st.bg,
         bd: st.bd,
         tachada: seQuita(cita),
-        dTag: disciplinaFiltrada ? '' : (DISC_TAG[cita.disciplina] ?? ''),
+        dTag: disciplinaFiltrada ? '' : disciplinaSigla(cita.disciplina),
         short: nombreChip(actividad),
         title: `${actividad?.nombre ?? ''} · ${MESES_LARGOS[cita.mes - 1]} · ${st.t}`,
     };
@@ -353,4 +353,19 @@ export function aniosParaSelector(info, anioActual, modo, seleccionado = null) {
         : [...conDatos.filter((a) => a <= anioActual), anioActual];
     if (seleccionado != null) base.push(Number(seleccionado));
     return [...new Set(base.map(Number))].sort((a, b) => b - a);
+}
+
+/** Cortes de criticidad del Excel de indicadores: Alto ≥ 12 % de las intervenciones, Medio ≥ 6 % (igual que el back). */
+export const CRITICIDAD_ALTA = 12;
+export const CRITICIDAD_MEDIA = 6;
+
+/**
+ * Nivel de criticidad de una estación según qué parte de todas las intervenciones del año le tocó.
+ * participacion: 0-100, o null si todavía no hay intervenciones.
+ */
+export function nivelCriticidad(participacion) {
+    if (participacion == null) return { ...BADGE.neu, l: '—', orden: 0 };
+    if (participacion >= CRITICIDAD_ALTA) return { ...BADGE.bad, l: 'Alto', orden: 3 };
+    if (participacion >= CRITICIDAD_MEDIA) return { ...BADGE.warn, l: 'Medio', orden: 2 };
+    return { ...BADGE.ok, l: 'Bajo', orden: 1 };
 }

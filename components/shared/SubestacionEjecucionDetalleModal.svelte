@@ -1,4 +1,5 @@
 <script>
+  import { disciplinaLabel, usaConjuntos, usaElementos } from "../../stores/disciplinas.js";
   import { createEventDispatcher } from "svelte";
   import Loader from "./Loader.svelte";
   import { getFileUrl } from "../../stores/api.js";
@@ -9,6 +10,8 @@
     tipoActividadLabel,
   } from "../../config/table-definitions/substation.js";
   import { origenEjecucion } from "../../utils/ordenes.js";
+  import { cantidadTexto, horasTexto } from "../../utils/hojaVida.js";
+  import { fechaCorta } from "../../utils/cronograma.js";
   import SeguimientoHallazgo from "../views/subestaciones/ordenes/SeguimientoHallazgo.svelte";
 
   /** EjecucionResponse completo (incluye evidencias[] y ediciones[]), o null mientras carga. */
@@ -19,13 +22,39 @@
 
   $: badge = ejecucion ? resultadoBadge(ejecucion.resultado) : null;
   $: origen = ejecucion ? origenEjecucion(ejecucion) : null;
-  // Eléctrico: conjuntos y elementos marcados en la visita, con el texto de "Otro" al final de cada grupo.
-  $: intervenido = ejecucion
-    ? [
-        { titulo: "Conjuntos", items: [...(ejecucion.conjuntos ?? []).map((c) => c.nombre), ...(ejecucion.conjuntoOtro ? [`Otro: ${ejecucion.conjuntoOtro}`] : [])] },
-        { titulo: "Elementos", items: [...(ejecucion.elementos ?? []).map((e) => e.nombre), ...(ejecucion.elementoOtro ? [`Otro: ${ejecucion.elementoOtro}`] : [])] },
-      ].filter((g) => g.items.length)
-    : [];
+  $: intervenido = ejecucion ? agruparIntervenido(ejecucion) : [];
+
+  /**
+   * Qué se intervino, un grupo por conjunto con los elementos que se marcaron adentro (y el texto de
+   * los que lo piden, ej. "Estado físico: con óxido"). Las visitas anteriores al ajuste traen
+   * elementos sin conjunto: van en su propio grupo, al final.
+   */
+  function agruparIntervenido(e) {
+    // Con hallazgo, el elemento donde está el problema va resaltado y con lo que le encontraron (V57).
+    const etiqueta = (m) => ({
+      t: m.detalle ? `${m.nombre}: ${m.detalle}` : m.nombre,
+      problema: !!m.conHallazgo,
+      que: m.hallazgoDetalle ?? null,
+    });
+    // Un grupo por conjunto y, si el conjunto tiene varios equipos, por equipo («Motores › Motor eléctrico 3»).
+    const grupos = (e.conjuntos ?? []).flatMap((c) => {
+      const suyos = (e.elementos ?? []).filter((m) => m.conjuntoId === c.id);
+      if (!suyos.length) return [{ titulo: c.nombre, items: [] }];
+      const porEquipo = new Map();
+      for (const m of suyos) {
+        const k = m.equipoNombre && m.equipoNombre !== c.nombre ? m.equipoNombre : "";
+        porEquipo.set(k, [...(porEquipo.get(k) ?? []), etiqueta(m)]);
+      }
+      return [...porEquipo].map(([equipo, items]) => ({ titulo: equipo ? `${c.nombre} › ${equipo}` : c.nombre, items }));
+    });
+    if (e.conjuntoOtro) grupos.push({ titulo: `Otro: ${e.conjuntoOtro}`, items: [] });
+    const sueltos = [
+      ...(e.elementos ?? []).filter((m) => !m.conjuntoId || !(e.conjuntos ?? []).some((c) => c.id === m.conjuntoId)).map(etiqueta),
+      ...(e.elementoOtro ? [{ t: `Otro: ${e.elementoOtro}` }] : []),
+    ];
+    if (sueltos.length) grupos.push({ titulo: "Sin conjunto", items: sueltos });
+    return grupos;
+  }
   const ORIGEN_AYUDA = {
     cronograma: "Cronograma",
     orden: "corrige un hallazgo; no suma al avance",
@@ -101,6 +130,7 @@
 
         <div class="data-grid2">
           <div class="dl"><span class="dl-lab">Estación</span><span class="dl-val">{ejecucion.estacionNombre}</span></div>
+          <div class="dl"><span class="dl-lab">Disciplina</span><span class="dl-val">{disciplinaLabel(ejecucion.disciplina)}</span></div>
           <div class="dl"><span class="dl-lab">Mes / semana ejecución</span><span class="dl-val">{MESES[ejecucion.mesEjecucion] ?? "—"} · Semana {ejecucion.semanaEjecucion ?? "—"}</span></div>
           <div class="dl"><span class="dl-lab">Tipo de mantenimiento</span><span class="dl-val">{tipoMantenimientoLabel(ejecucion.tipoMantenimiento)}</span></div>
           <div class="dl"><span class="dl-lab">Tipo de actividad</span><span class="dl-val">{tipoActividadLabel(ejecucion.tipoActividad)}</span></div>
@@ -111,7 +141,7 @@
           <div class="dl full"><span class="dl-lab">Observaciones</span><span class="dl-val">{ejecucion.observaciones}</span></div>
         </div>
 
-        {#if ejecucion.disciplina === "ELECTRICO"}
+        {#if usaConjuntos(ejecucion.disciplina) || usaElementos(ejecucion.disciplina) || intervenido.length}
           <div class="section-h">Qué se intervino</div>
           {#if intervenido.length}
             <div class="intervenido">
@@ -119,7 +149,7 @@
                 <div class="dl">
                   <span class="dl-lab">{grupo.titulo}</span>
                   <span class="chips">
-                    {#each grupo.items as nombre}<span class="chip-item">{nombre}</span>{/each}
+                    {#each grupo.items as it}<span class="chip-item" class:problema={it.problema}>{it.t}{#if it.problema}<span class="problema-que">· problema{#if it.que}: {it.que}{/if}</span>{/if}</span>{:else}<span class="sin-elem">Sin elementos marcados</span>{/each}
                   </span>
                 </div>
               {/each}
@@ -127,6 +157,33 @@
           {:else}
             <p class="no-data">No aplica: no se marcó ningún conjunto ni elemento.</p>
           {/if}
+        {/if}
+
+        {#if ejecucion.repuestos?.length}
+          <div class="section-h">Repuestos cambiados</div>
+          <div class="intervenido">
+            {#each ejecucion.repuestos as r (r.id)}
+              <div class="dl">
+                <span class="dl-lab">{r.equipoNombre ? `${r.equipoNombre} › ` : ""}{r.elementoNombre}</span>
+                <span class="dl-val">
+                  {r.repuestoNombre} · {cantidadTexto(r.cantidad, r.unidad)}
+                  {#if r.proximoCambioFecha} · próximo cambio {fechaCorta(r.proximoCambioFecha)}{:else if r.proximoCambioHoras} · próximo cambio a las {horasTexto(r.proximoCambioHoras)}{/if}
+                  {#if r.porRevisar}<span class="badge-cell badge-yellow" title="Lo escribió el operario con «Otro»; falta revisarlo en Configuración">Por revisar</span>{/if}
+                </span>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#if ejecucion.lecturasHoras?.length}
+          <div class="section-h">Horas de funcionamiento</div>
+          <div class="intervenido">
+            {#each ejecucion.lecturasHoras as l (l.equipoId)}
+              <div class="dl">
+                <span class="dl-lab">{l.equipoNombre}</span>
+                <span class="dl-val">{horasTexto(l.horas)}{#if l.sospechosa}<span class="sospechosa">&nbsp;· no cuadra con la lectura anterior, revisar</span>{/if}</span>
+              </div>
+            {/each}
+          </div>
         {/if}
 
         <SeguimientoHallazgo {ejecucion} on:cambio={(e) => ((ejecucion = e.detail), dispatch("cambio", e.detail))}
@@ -280,6 +337,10 @@
     flex-wrap: wrap;
     gap: 6px;
   }
+  .sin-elem {
+    font-size: 12.5px;
+    color: #898781;
+  }
   .chip-item {
     padding: 4px 10px;
     border-radius: 999px;
@@ -377,5 +438,19 @@
   }
   .btn-close:hover {
     background: #f5f6f8;
+  }
+  .sospechosa {
+    color: #8a5b00;
+    font-weight: 600;
+  }
+  .chip-item.problema {
+    background: #fdecea;
+    border-color: #e9a8a2;
+    color: #8c1d18;
+  }
+  .problema-que {
+    font-weight: 600;
+    /* Svelte quita el espacio del inicio del texto: la separación va por margen. */
+    margin-left: 0.3em;
   }
 </style>

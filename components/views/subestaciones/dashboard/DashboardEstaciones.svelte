@@ -1,18 +1,23 @@
 <script>
+  import DescargaExcel from "../DescargaExcel.svelte";
+  import { disciplinas, usaElementos, usaEquipos } from "../../../../stores/disciplinas.js";
+  import { get } from "svelte/store";
   import { onDestroy } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import {
     detalleEstacionId, disciplinaFiltro, anioDetalle, cronogramaAnioInicial, cronogramaSoloAtrasadas,
-    ejecucionesFiltroInicial, subestacionesActiveTab,
+    ejecucionesFiltroInicial, subestacionesActiveTab, detalleVistaInicial,
   } from "../../../../stores/subestacionesFilters.js";
   import { alCambiarEjecuciones } from "../../../../stores/subestacionesEventos.js";
   import { tipoLabel, disciplinaLabel, MESES_LARGOS } from "../../../../config/subestaciones.js";
-  import { IMPREVISTO, porcentaje, semaforoMes } from "../../../../utils/cronograma.js";
+  import { IMPREVISTO, porcentaje, semaforoMes, nivelCriticidad } from "../../../../utils/cronograma.js";
+  import ActividadesMasEjecutadas from "./ActividadesMasEjecutadas.svelte";
   import Loader from "../../../shared/Loader.svelte";
   import SubToast from "../SubToast.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
   import DetalleEstacion from "./DetalleEstacion.svelte";
   import ElementosIntervenidos from "./ElementosIntervenidos.svelte";
+  import HojaVidaResumen from "./HojaVidaResumen.svelte";
   import SelectorDisciplina from "../SelectorDisciplina.svelte";
   import ThOrden from "../ThOrden.svelte";
   import { ordenarFilas } from "../../../../utils/ordenTabla.js";
@@ -20,12 +25,19 @@
   let filas = [];
   /** Eléctrico: elementos más intervenidos del año, todas las estaciones. */
   let elementos = [];
+  /** Resumen por actividad del año: las más ejecutadas de todas las estaciones. */
+  let actividades = [];
   let anio = null;
   let mes = null;
   let transcurrido = null;
   let cargando = true;
   let errorCarga = "";
-  /** "anio": avance del año (sin semáforo) · "mes": mes en curso (con semáforo contra el tiempo). */
+  /** Hoja de vida de todas las estaciones (vista «Hoja de vida»), solo en disciplinas con equipos. */
+  let resumenHv = [];
+  /**
+   * "anio": avance del año (sin semáforo) · "mes": mes en curso (con semáforo contra el tiempo) ·
+   * "hv": estado de los equipos de cada estación (hoja de vida).
+   */
   let vista = "anio";
 
   // Solo se aplica la respuesta de la última carga (cambios de disciplina seguidos).
@@ -38,13 +50,18 @@
     else cargando = true;
     errorCarga = "";
     try {
-      const electrico = $disciplinaFiltro === "ELECTRICO";
-      const [r, elem] = await Promise.all([
+      const [r, elem, act, hv] = await Promise.all([
         substationAdmin.indicadoresPorEstacion(undefined, $disciplinaFiltro),
-        electrico ? substationAdmin.elementosIntervenidos(undefined, "ELECTRICO") : Promise.resolve([]),
+        // Con "Todas las disciplinas" también: los de todas las que usan elementos.
+        conElementos() ? substationAdmin.elementosIntervenidos(undefined, $disciplinaFiltro || undefined) : Promise.resolve([]),
+        substationAdmin.resumenPorActividad(undefined, $disciplinaFiltro || undefined).catch(() => []),
+        // null = no se pudo cargar: se dice, en vez de mostrar todo como «Sin equipos cargados».
+        conEquipos() ? substationAdmin.resumenHojaVida($disciplinaFiltro).catch(() => null) : Promise.resolve([]),
       ]);
       if (mia !== secuencia) return;
       elementos = elem ?? [];
+      actividades = act ?? [];
+      resumenHv = hv;
       anio = r[0]?.anio ?? new Date().getFullYear();
       mes = r[0]?.mes ?? null;
       transcurrido = r[0]?.porcentajeMesTranscurrido != null ? Number(r[0].porcentajeMesTranscurrido) : null;
@@ -60,9 +77,10 @@
   // Llegó una ejecución del móvil (WebSocket): se recarga sin que el usuario refresque.
   onDestroy(alCambiarEjecuciones(() => $detalleEstacionId == null && cargar()));
 
-  // El Dashboard es del año actual: el detalle abre en ese año.
+  // El Dashboard es del año actual: el detalle abre en ese año (desde «Hoja de vida», en su hoja de vida).
   function abrirEstacion(id) {
     anioDetalle.set(null);
+    detalleVistaInicial.set(vista === "hv" ? "hv" : null);
     detalleEstacionId.set(id);
   }
 
@@ -87,6 +105,38 @@
       ? { esProgramada: false, fechaInicio: `${a}-${mm}-01`, fechaFin: `${a}-${mm}-${new Date(a, mes, 0).getDate()}` }
       : { esProgramada: false, fechaInicio: `${a}-01-01`, fechaFin: `${a}-12-31` });
     subestacionesActiveTab.set("ejecuciones");
+  }
+
+  // Las actividades de una fila del top, en Ejecuciones (todo el año).
+  function verActividad(f) {
+    ejecucionesFiltroInicial.set({ actividadId: f.actividadId, fechaInicio: `${anio}-01-01`, fechaFin: `${anio}-12-31` });
+    subestacionesActiveTab.set("ejecuciones");
+  }
+
+  // "Elementos más intervenidos": con una disciplina, si esa usa elementos; con todas, si alguna los usa.
+  // Función (no $:): cargar() corre al iniciar, antes de que Svelte calcule lo reactivo.
+  function conElementos() {
+    const filtro = get(disciplinaFiltro);
+    return filtro ? usaElementos(filtro) : get(disciplinas).some((d) => d.usaElementos);
+  }
+  $: hayElementos = ($disciplinaFiltro, $disciplinas, conElementos());
+
+  // Vista «Hoja de vida»: solo con una disciplina que usa equipos (Eléctrico); con otra, vuelve a «Año».
+  function conEquipos() {
+    const filtro = get(disciplinaFiltro);
+    return !!filtro && usaEquipos(filtro);
+  }
+  $: hayEquipos = ($disciplinaFiltro, $disciplinas, conEquipos());
+  $: if (!hayEquipos && vista === "hv") vista = "anio";
+  // Con «Todas las disciplinas» también se ofrece: al tocarla pasa a la primera disciplina con equipos.
+  $: disciplinaConEquipos = $disciplinas.find((d) => d.usaEquipos)?.codigo ?? null;
+  $: ofreceHojaVida = hayEquipos || (!$disciplinaFiltro && !!disciplinaConEquipos);
+  function verHojaVida() {
+    if (!hayEquipos) {
+      disciplinaFiltro.set(disciplinaConEquipos);
+      cargar();
+    }
+    vista = "hv";
   }
 
   function conCalculos(i) {
@@ -135,15 +185,22 @@
         nombre: (s) => s.estacionNombre,
         avance: (s) => (s.programado ? s.avanceAnio : null),
         atrasadas: (s) => s.atrasadas,
+        ejecutado: (s) => s.ejecutadoTotal ?? 0,
+        criticidad: (s) => (totalIntervenciones ? s.ejecutadoTotal ?? 0 : null),
         imp: (s) => s.ejecutadoNoProgramado ?? 0,
       };
   $: filasOrdenadas = ordenarFilas(filas, orden, valores, (s) => s.estacionNombre);
+  // Criticidad: qué parte de todas las intervenciones del año le tocó a cada estación.
+  $: totalIntervenciones = filas.reduce((t, f) => t + (f.ejecutadoTotal ?? 0), 0);
+  $: criticidad = Object.fromEntries(filas.map((f) => [f.estacionId,
+    nivelCriticidad(totalIntervenciones ? ((f.ejecutadoTotal ?? 0) * 100) / totalIntervenciones : null)]));
+  $: intervenidas = filas.filter((f) => (f.ejecutadoTotal ?? 0) > 0).length;
   const ordenar = (e) => (orden = e.detail);
 
   // Columnas que se encogen: a 1024 px la tabla cabe completa (Imprevistos incluida).
   $: cols = vista === "mes"
     ? "minmax(140px,1fr) minmax(150px,1.4fr) minmax(150px,auto) 84px minmax(120px,auto)"
-    : "minmax(150px,1fr) minmax(200px,1.6fr) 84px minmax(120px,auto)";
+    : "minmax(150px,1fr) minmax(190px,1.5fr) 84px minmax(150px,auto) 92px minmax(120px,auto)";
 </script>
 
 <div class="sub-mod">
@@ -158,10 +215,12 @@
   {:else}
     <div class="sub-head">
       <div class="sub-head-text">
-        <h1 class="sub-title">{vista === "mes" ? `Avance por estación · ${nombreMes} ${anio}` : `Avance por estación ${anio}`}</h1>
+        <h1 class="sub-title">{vista === "hv" ? `Hoja de vida por estación ${anio}` : vista === "mes" ? `Avance por estación · ${nombreMes} ${anio}` : `Avance por estación ${anio}`}</h1>
         <p class="sub-subtitle">
           {$disciplinaFiltro ? disciplinaLabel($disciplinaFiltro) : "Todas las disciplinas"} ·
-          {#if vista === "mes"}
+          {#if vista === "hv"}
+            cómo están los equipos de cada estación según las visitas; lo que necesita atención va primero
+          {:else if vista === "mes"}
             va el {Math.round(transcurrido ?? 0)}% del mes; el semáforo compara lo ejecutado con el tiempo que ha pasado
           {:else}
             cuánto se ha hecho en cada estación de las citas del cronograma, sumando sus actividades
@@ -169,16 +228,27 @@
         </p>
       </div>
       <div class="controles">
-        {#if hayMes}
-          <div class="sub-seg" role="group" aria-label="Periodo">
-            <button class:on={vista === "anio"} on:click={() => (vista = "anio")}>Año</button>
-            <button class:on={vista === "mes"} on:click={() => (vista = "mes")}>Mes en curso</button>
+        {#if hayMes || ofreceHojaVida}
+          <div class="sub-seg" role="group" aria-label="Vista">
+            <button class:on={vista === "anio"} aria-pressed={vista === "anio"} on:click={() => (vista = "anio")}>Año</button>
+            {#if hayMes}<button class:on={vista === "mes"} aria-pressed={vista === "mes"} on:click={() => (vista = "mes")}>Mes en curso</button>{/if}
+            {#if ofreceHojaVida}<button class:on={vista === "hv"} aria-pressed={vista === "hv"} on:click={verHojaVida}
+              title={hayEquipos ? null : `Estado de los equipos de cada estación (${disciplinaLabel(disciplinaConEquipos)})`}>Hoja de vida</button>{/if}
           </div>
         {/if}
         <SelectorDisciplina on:change={cargar} />
+        {#if vista !== "hv"}<DescargaExcel hoja="AVANCE" filtros={{ anio }} />{/if}
       </div>
     </div>
 
+    {#if vista === "hv" && resumenHv === null}
+      <ErrorCarga que="la hoja de vida de las estaciones" mensaje="" on:reintentar={cargar} />
+    {:else if vista === "hv"}
+      <div class:actualizando={recargando}>
+        <HojaVidaResumen estaciones={filas} resumen={resumenHv} {anio} disciplinaNombre={disciplinaLabel($disciplinaFiltro)}
+          on:abrir={(e) => abrirEstacion(e.detail)} />
+      </div>
+    {:else}
     <!-- Resumen de todas las estaciones: tarjetas propias de cada vista -->
     <div class="resumen" class:actualizando={recargando} style="--imp-c:{IMPREVISTO.c};--imp-bg:{IMPREVISTO.bg}">
       {#if vista === "mes"}
@@ -240,6 +310,11 @@
           <div class="t-v" class:tenue={!total.atrasadas}>{total.atrasadas}</div>
           <div class="t-s">citas de meses cerrados sin ejecutar{total.atrasadas && true ? " · ver cuáles →" : ""}</div>
         </svelte:element>
+        <div class="sub-card tarjeta" data-kpi="intervenidas">
+          <div class="t-l">Estaciones intervenidas</div>
+          <div class="t-v" class:tenue={!intervenidas}>{intervenidas} <span class="t-de">de {filas.length}</span></div>
+          <div class="t-s">con al menos un registro en {anio}</div>
+        </div>
         <svelte:element this={total.ejecutadoNoProgramado ? "button" : "div"} class="sub-card tarjeta" data-kpi="imprevistos"
           class:accion={total.ejecutadoNoProgramado} title={total.ejecutadoNoProgramado ? "Ver cuáles en Ejecuciones" : null}
           on:click={() => total.ejecutadoNoProgramado && verImprevistos(false)} role={total.ejecutadoNoProgramado ? "button" : null}>
@@ -262,6 +337,8 @@
         {:else}
           <ThOrden campo="avance" {orden} on:orden={ordenar}>Avance del año</ThOrden>
           <ThOrden campo="atrasadas" dirInicial="desc" der {orden} on:orden={ordenar} title="Citas de meses ya cerrados que no se ejecutaron">Atrasadas</ThOrden>
+          <ThOrden campo="ejecutado" dirInicial="desc" der {orden} on:orden={ordenar} title="Registros del año: mantenimiento · inspección · total">Ejecutado</ThOrden>
+          <ThOrden campo="criticidad" dirInicial="desc" {orden} on:orden={ordenar} title="Qué parte de todas las intervenciones del año: Alto desde 12 %, Medio desde 6 %">Criticidad</ThOrden>
         {/if}
         <ThOrden campo="imp" dirInicial="desc" der {orden} on:orden={ordenar} title="Registros sin cita del cronograma y qué parte son del total de registros">Imprevistos</ThOrden>
       </div>
@@ -310,6 +387,16 @@
               {/if}
             </span>
             <span class="der num" class:tenue={!s.atrasadas}>{s.atrasadas}</span>
+            <span class="der num ejecutado" title="Mantenimiento · inspección · total">
+              {#if s.ejecutadoTotal}
+                <span class="tenue">{s.ejecutadoMantenimiento ?? 0} · {s.ejecutadoInspeccion ?? 0} ·</span> <strong>{s.ejecutadoTotal}</strong>
+              {:else}<span class="tenue">—</span>{/if}
+            </span>
+            <span>
+              {#if criticidad[s.estacionId]?.l !== "—"}
+                <span class="sub-badge" style="color:{criticidad[s.estacionId].c};background:{criticidad[s.estacionId].bg}">{criticidad[s.estacionId].l}</span>
+              {:else}<span class="tenue">—</span>{/if}
+            </span>
             <span class="der">
               {#if s.ejecutadoNoProgramado}
                 <span class="imp">{s.ejecutadoNoProgramado} · {s.impAnio}% del total</span>
@@ -322,14 +409,27 @@
       {/each}
     </div>
     <p class="pie">Click en una estación para ver su detalle. Los imprevistos son registros sin cita del cronograma: no suman al avance.</p>
-    {#if $disciplinaFiltro === "ELECTRICO"}
-      <ElementosIntervenidos filas={elementos} alcance="{anio} · todas las estaciones" on:ver={(e) => verElemento(e.detail)} />
     {/if}
+    <div class="tops">
+      <ActividadesMasEjecutadas filas={actividades} alcance="{anio} · todas las estaciones" on:ver={(e) => verActividad(e.detail)} />
+      {#if hayElementos}
+        <ElementosIntervenidos filas={elementos} alcance="{anio} · todas las estaciones" on:ver={(e) => verElemento(e.detail)} />
+      {/if}
+    </div>
   {/if}
   <SubToast />
 </div>
 
 <style>
+  .tops {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .ejecutado {
+    white-space: nowrap;
+  }
   .inactiva {
     margin-left: 6px;
   }

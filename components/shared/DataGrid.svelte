@@ -1,4 +1,5 @@
 <script>
+  import { claseEstado } from "../../utils/claseEstado.js";
   import { createEventDispatcher } from "svelte";
   import { writable } from "svelte/store";
   import {
@@ -57,6 +58,12 @@
    */
   export let manualSorting = false;
   export let sorting = [];
+  /**
+   * Opcional: tipo de acción que dispara un clic en la fila (p. ej. "verDetalle"), igual que su botón.
+   * Así nadie depende de un botón que puede quedar fuera de la vista en tablas anchas. Los clics en
+   * botones, enlaces o campos de la fila siguen haciendo lo suyo.
+   */
+  export let filaAccion = null;
 
   const dispatch = createEventDispatcher();
 
@@ -89,6 +96,11 @@
     dispatch("action", { type, data: rowData });
   }
 
+  function clicFila(e, rowData) {
+    if (!filaAccion || e.target.closest("button, a, input, select, textarea, label")) return;
+    handleAction(filaAccion, rowData);
+  }
+
   // Presión de llantas: el detalle se abre aquí mismo (no pasa por cellContextMenu,
   // que en las inspecciones abre "crear orden de trabajo" y la presión no genera órdenes).
   let tirePressureRow = null;
@@ -113,48 +125,6 @@
   }
 
   /** Semáforo textual: Bueno/Vigente/SÍ, Regular/Próximo a vencer, Malo/Vencido/NO, mixtos (advertencia). */
-  function getStatusClass(value) {
-    const raw = String(value ?? "").trim();
-    if (!raw) return "status-unknown";
-    const status = raw
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "");
-
-    if (status.includes(",") && /\bsi\b/.test(status) && /\bno\b/.test(status)) {
-      return "status-regular";
-    }
-    if (status === "si" || status === "sí") return "status-optimo";
-    if (status === "no") return "status-malo";
-    if (status === "n/a" || status === "na") return "status-unknown";
-
-    if (
-      status.includes("optimo") ||
-      status.includes("optima") ||
-      status.includes("vigente") ||
-      status === "ok" ||
-      status.includes("bueno") ||
-      status.includes("excelente")
-    ) {
-      return "status-optimo";
-    }
-    if (
-      status.includes("regular") ||
-      status.includes("proximo") ||
-      status.includes("medio")
-    ) {
-      return "status-regular";
-    }
-    if (
-      status.includes("malo") ||
-      status.includes("vencido") ||
-      (status.includes("cambio") && !status.includes("sin cambio"))
-    ) {
-      return "status-malo";
-    }
-    return "status-unknown";
-  }
-
   /** LocalDate / ISO desde API → "yyyy-mm-dd" para clases de fecha. */
   function normalizeDateForClass(v) {
     if (v == null || v === "") return null;
@@ -374,9 +344,14 @@
       </thead>
       <tbody>
         {#each $table.getRowModel().rows as row}
+          <!-- svelte-ignore a11y-no-noninteractive-tabindex a11y-no-noninteractive-element-interactions -->
           <tr
             key={row.id}
             class={rowClass?.(row.original) ?? ""}
+            class:fila-accion={!!filaAccion}
+            tabindex={filaAccion ? 0 : undefined}
+            on:click={(e) => clicFila(e, row.original)}
+            on:keydown={(e) => filaAccion && e.key === "Enter" && e.target === e.currentTarget && handleAction(filaAccion, row.original)}
             class:unexpected-row={row.original.isUnexpected}
             class:anomaly-row={row.original.isAnomaly}
             class:pending-row={row.original.order?.status?.toLowerCase() ===
@@ -536,7 +511,7 @@
                   </span>
                 {:else if cell.column.columnDef.meta?.isStatus || cell.column.columnDef.meta?.isBadge}
                   {@const cellValue = cell.getContext().getValue()}
-                  {@const colorClass = getStatusClass(cellValue)}
+                  {@const colorClass = claseEstado(cellValue, cell.column.columnDef)}
                   <button
                     type="button"
                     class="status-btn {colorClass}"
@@ -1167,5 +1142,12 @@
     font-size: 11px;
     font-weight: 700;
     white-space: nowrap;
+  }
+  tr.fila-accion {
+    cursor: pointer;
+  }
+  tr.fila-accion:focus-visible {
+    outline: 2px solid #1f5fae;
+    outline-offset: -2px;
   }
 </style>

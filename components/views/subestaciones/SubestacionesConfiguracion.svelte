@@ -17,19 +17,27 @@
   import ItemsCatalogoTabla from "./config/ItemsCatalogoTabla.svelte";
   import ProgramacionPanel from "./config/ProgramacionPanel.svelte";
   import CatalogoModal from "./config/CatalogoModal.svelte";
+  import { rutaConjunto } from "../../../utils/conjuntoPagina.js";
+  import EsperaDisciplinas from "./EsperaDisciplinas.svelte";
+  import { disciplinas, usaConjuntos, usaEquipos } from "../../../stores/disciplinas.js";
 
-  const TABS = [
+  // Con hoja de vida por equipo (lo dice el back), los equipos viven dentro de cada conjunto: una sola pestaña.
+  $: conEquipos = $disciplinas.some((d) => usaEquipos(d.codigo));
+  $: TABS = [
     ["est", "Estaciones"],
     ["act", "Actividades"],
-    ["conj", "Conjuntos"],
-    ["elem", "Elementos"],
+    ["conj", conEquipos ? "Conjuntos y equipos" : "Conjuntos y elementos"],
     ["prog", "Programación"],
   ];
-  // Lo que el operario marca en el paso «¿Qué se intervino?» del móvil (hoy solo Eléctrico).
-  const TEXTOS_ITEMS = {
-    conj: { singular: "conjunto", plural: "conjuntos", ayuda: "lo que el operario marca como «conjunto intervenido»" },
-    elem: { singular: "elemento", plural: "elementos", ayuda: "lo que el operario marca como «elementos revisados»" },
+  // Lo que el operario marca en el paso «¿Qué se intervino?» del móvil: el conjunto y, adentro, sus elementos.
+  $: TEXTOS_CONJUNTOS = {
+    singular: "conjunto",
+    plural: "conjuntos",
+    ayuda: conEquipos ? "clic en una fila para abrir su página" : "cada conjunto con los elementos que el operario revisa adentro",
   };
+  // La pestaña "Elementos" se unió a Conjuntos: quien la tenía abierta llega a la nueva.
+  // «Elementos» y «Equipos» se unieron a Conjuntos: quien las tenía abiertas llega a la nueva.
+  $: if ($configuracionTab === "elem" || $configuracionTab === "eq") configuracionTab.set("conj");
 
   $: esAdmin = $auth?.currentUser?.role === "ADMIN";
 
@@ -38,11 +46,11 @@
   let estaciones = [];
   let actividades = [];
   let conjuntos = [];
-  let elementos = [];
+  let equipos = [];
   let anioActual = new Date().getFullYear();
   let citasOrigen = 0;
   let citasDestino = 0;
-  /** { tipo: "est" | "act" | "conj" | "elem", registro } | null */
+  /** { tipo: "est" | "act", registro } | null (los conjuntos tienen su propia página) */
   let modal = null;
 
   $: estacionesInactivas = estaciones.filter((e) => !e.activa).length;
@@ -63,11 +71,11 @@
   async function cargar() {
     errorCarga = "";
     try {
-      [estaciones, actividades, conjuntos, elementos] = await Promise.all([
+      [estaciones, actividades, conjuntos, equipos] = await Promise.all([
         substationAdmin.listarEstaciones(),
         substationAdmin.listarActividades(),
         substationAdmin.listarConjuntos(),
-        substationAdmin.listarElementos(),
+        substationAdmin.listarEquipos(),
         cargarCronogramas(),
       ]);
     } catch (e) {
@@ -102,8 +110,19 @@
     iniciado = true;
     cargar();
   }
+
+  /**
+   * Disciplina con la que abre un registro nuevo: la del filtro si sirve para ese catálogo; si no,
+   * la primera que lo usa (conjuntos y elementos) o la primera de todas (actividades).
+   */
+  function disciplinaDelModal(tipo, filtro) {
+    const sirve = tipo === "conj" ? usaConjuntos : () => true;
+    if (filtro && sirve(filtro)) return filtro;
+    return $disciplinas.find((d) => sirve(d.codigo))?.codigo ?? "";
+  }
 </script>
 
+<EsperaDisciplinas>
 <div class="sub-mod">
   {#if !esAdmin}
     <div class="sub-card denegado">
@@ -140,13 +159,21 @@
       <ActividadesTabla {actividades} {anioActual}
         on:nueva={() => (modal = { tipo: "act", registro: null })}
         on:editar={(e) => (modal = { tipo: "act", registro: e.detail })} />
-    {:else if $configuracionTab === "conj" || $configuracionTab === "elem"}
-      {#key $configuracionTab}
-        <ItemsCatalogoTabla items={$configuracionTab === "conj" ? conjuntos : elementos} textos={TEXTOS_ITEMS[$configuracionTab]}
-          conIcono={$configuracionTab === "conj"}
-          on:nueva={() => (modal = { tipo: $configuracionTab, registro: null })}
-          on:editar={(e) => (modal = { tipo: $configuracionTab, registro: e.detail })} />
-      {/key}
+    {:else if $configuracionTab === "conj"}
+      {#if conEquipos}
+        <div class="sub-card pasos-conjunto">
+          <span class="pasos-t">Cómo se arma un conjunto</span>
+          <ol class="pasos-lista">
+            <li><span class="paso-n">1</span><span><strong>Crea el conjunto</strong>Nombre, disciplina y el ícono que verá el operario en el teléfono.</span></li>
+            <li><span class="paso-n">2</span><span><strong>Agrega sus elementos</strong>Lo que el operario marca en la visita y, si quieres, los repuestos de cada elemento.</span></li>
+            <li><span class="paso-n">3</span><span><strong>Dile cuántos hay en cada estación</strong>Si hay varios (Motores) los cargas en «Equipos». Si hay uno, se crea solo con la primera visita.</span></li>
+          </ol>
+        </div>
+      {/if}
+      <ItemsCatalogoTabla items={conjuntos} textos={TEXTOS_CONJUNTOS} conIcono conElementos {equipos} {conEquipos}
+        on:nueva={() => push(rutaConjunto("nuevo", { disciplina: disciplinaDelModal("conj", $disciplinaFiltro) }))}
+        on:editar={(e) => push(rutaConjunto(e.detail.id))}
+        on:abrirEquipo={(e) => push(rutaConjunto(e.detail.conjuntoId, { seccion: "equipos", equipo: e.detail.id }))} />
     {:else}
       <ProgramacionPanel {anioActual} {citasOrigen} {citasDestino} {estacionesInactivas}
         on:copiado={(e) => irAlCronograma(e.detail)}
@@ -156,13 +183,14 @@
     {#if modal}
       {#key modal}
         <CatalogoModal tipo={modal.tipo} registro={modal.registro}
-          disciplinaInicial={modal.tipo === "conj" || modal.tipo === "elem" ? "ELECTRICO" : $disciplinaFiltro || "CIVIL"}
+          disciplinaInicial={disciplinaDelModal(modal.tipo, $disciplinaFiltro)}
           on:close={() => (modal = null)} on:saved={guardado} />
       {/key}
     {/if}
   {/if}
   <SubToast />
 </div>
+</EsperaDisciplinas>
 
 <style>
   .denegado {
@@ -189,5 +217,54 @@
     display: flex;
     justify-content: center;
     padding: 48px;
+  }
+  .pasos-conjunto {
+    padding: 14px 18px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pasos-t {
+    font-size: 15px;
+    font-weight: 800;
+  }
+  .pasos-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .pasos-lista li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 13px;
+    color: #3f3e3b;
+  }
+  .pasos-lista strong {
+    display: block;
+    font-size: 14px;
+    color: #0b0b0b;
+  }
+  .paso-n {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #1f5fae;
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  @media (max-width: 760px) {
+    .pasos-lista {
+      grid-template-columns: 1fr;
+    }
   }
 </style>
