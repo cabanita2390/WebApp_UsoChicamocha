@@ -58,6 +58,13 @@ export const vehicleInspectionReportColumns = [
   { header: 'Refrigerante', accessorKey: 'nivelRefrigerante', size: 88, meta: { isStatus: true } },
   { header: 'Líquido frenos', accessorKey: 'nivelFrenos', size: 88, meta: { isStatus: true } },
   { header: 'Llantas / aire', accessorKey: 'estadoLlantas', size: 88, meta: { isStatus: true } },
+  {
+    header: 'Presión llantas (PSI)',
+    accessorKey: 'presionLlantasEstado',
+    id: 'vi_presion',
+    size: 96,
+    meta: { isTirePressure: true, getTirePressureTitle: (row) => `Presión de llantas — ${vehiculoInspeccionLabel(row)}` },
+  },
   { header: 'Luces', accessorKey: 'lucesGeneral', size: 78, meta: { isStatus: true } },
   { header: 'Visual (pintura, golpes)', accessorKey: 'estadoVisual', size: 100, meta: { isStatus: true } },
   { header: 'Limpieza general', accessorKey: 'limpiezaGeneral', size: 88, meta: { isStatus: true } },
@@ -72,7 +79,8 @@ export const vehicleInspectionReportColumns = [
   { header: 'Salud física', accessorFn: (row) => yn(row.saludFisica), id: 'vi_sf', size: 82, meta: { isStatus: true } },
   { header: 'Salud mental', accessorFn: (row) => yn(row.saludMental), id: 'vi_sm', size: 88, meta: { isStatus: true } },
   { header: 'Sobrio', accessorFn: (row) => yn(row.sobrio), id: 'vi_sob', size: 68, meta: { isStatus: true } },
-  { header: 'Medicamentos', accessorFn: (row) => yn(row.medicamentos), id: 'vi_med', size: 95, meta: { isStatus: true } },
+  // ¿Consume medicamentos que afecten los sentidos? Aquí lo malo es el "SÍ".
+  { header: 'Medicamentos', accessorFn: (row) => yn(row.medicamentos), id: 'vi_med', size: 95, meta: { isStatus: true, siEsMalo: true } },
   { header: '¿Apto para conducir?', accessorFn: (row) => yn(row.condicionParaConducir), id: 'vi_cond', size: 108, meta: { isStatus: true } },
   { header: 'Consciente responsabilidad', accessorFn: (row) => yn(row.conscienteResponsabilidad), id: 'vi_cons', size: 118, meta: { isStatus: true } },
   { header: '¿Aprobado salida a ruta?', accessorFn: (row) => yn(row.aprobadoRuta), id: 'vi_ruta', size: 108, meta: { isStatus: true } },
@@ -277,6 +285,13 @@ export const reportMotoColumns = [
     { header: `DOCUMENTACIÓN  SOAT`, accessorKey: 'checkSoat', size: 160, meta: { isStatus: true, isMultilineHeader: true } },
     { header: `DOCUMENTACIÓN  TECNICOMECÁNICA`, accessorKey: 'checkTecno', size: 160, meta: { isStatus: true, isMultilineHeader: true } },
     { header: 'Estado ACTUAL', accessorKey: 'estadoVisual', size: 130, meta: { isStatus: true } },
+    {
+        header: 'Presión llantas (PSI)',
+        accessorKey: 'presionLlantasEstado',
+        id: 'moto_presion',
+        size: 96,
+        meta: { isTirePressure: true, getTirePressureTitle: (row) => `Presión de llantas — ${row.placa ?? 'moto'}` },
+    },
     { header: 'Observaciones', accessorKey: 'observacionesFinales', size: 220, meta: { isMultiline: true } },
     { header: 'Responsable', accessorKey: 'responsable', size: 120 },
 ];

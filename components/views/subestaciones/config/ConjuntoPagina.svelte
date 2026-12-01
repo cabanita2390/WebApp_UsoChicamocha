@@ -1,0 +1,747 @@
+<script>
+  /**
+   * Página de un conjunto (Configuración › Conjuntos y equipos › Motores). Reemplaza al modal: con 55 a 150
+   * equipos hacía falta espacio, y una ventana flotante se cerraba con un clic afuera perdiendo lo escrito.
+   * Tres secciones en el orden del trabajo, cada una guarda lo suyo:
+   *   1. Datos: nombre, disciplina, ícono, ¿varios por estación?, ¿horómetro?
+   *   2. Elementos y repuestos: lo que el operario marca en la visita.
+   *   3. Equipos: los equipos físicos de cada estación (cada uno se guarda en su fila).
+   * Protecciones (estudio de riesgos): «varios por estación» no se desmarca con equipos cargados, se pregunta
+   * antes de salir con cambios y se avisa si otra persona guardó el conjunto mientras tanto.
+   */
+  import { onDestroy, onMount } from "svelte";
+  import { push, replace, querystring } from "svelte-spa-router";
+  import { auth } from "../../../../stores/auth.js";
+  import { substationAdmin } from "../../../../stores/substationAdmin.js";
+  import { flash } from "../../../../stores/subestacionesToast.js";
+  import { disciplinaFiltro, configuracionTab } from "../../../../stores/subestacionesFilters.js";
+  import { disciplinas, disciplinaLabel, usaConjuntos, usaElementos, usaEquipos, usaRepuestos } from "../../../../stores/disciplinas.js";
+  import { ICONOS_CONJUNTO } from "../../../../config/iconosConjunto.js";
+  import {
+    rutaConjunto, datosDe, partesDe, cuerpoPartes, cambio, estacionesConVarios, esChoqueDeVersion,
+  } from "../../../../utils/conjuntoPagina.js";
+  import Loader from "../../../shared/Loader.svelte";
+  import SubToast from "../SubToast.svelte";
+  import ErrorCarga from "../ErrorCarga.svelte";
+  import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
+  import IconoConjunto from "./IconoConjunto.svelte";
+  import ElementosDelConjunto from "./ElementosDelConjunto.svelte";
+  import EquiposDelConjunto from "./EquiposDelConjunto.svelte";
+
+  /** { id }: el id del conjunto o «nuevo». */
+  export let params = {};
+
+  $: esAdmin = $auth?.currentUser?.role === "ADMIN";
+  $: esNuevo = params?.id === "nuevo";
+  $: consulta = new URLSearchParams($querystring ?? "");
+
+  let cargando = true;
+  let errorCarga = "";
+  let conjunto = null;
+  let estaciones = [];
+  let catalogoElementos = [];
+  let equiposTodos = [];
+
+  let datos = datosDe(null);
+  let datosBase = datosDe(null);
+  let partes = [];
+  let partesBase = [];
+  /** Cambia para volver a montar la lista de partes (después de guardar o descartar). */
+  let llavePartes = 0;
+  let equiposSucio = false;
+
+  let seccion = "datos";
+  let guardandoDatos = false;
+  let guardandoPartes = false;
+  let errorDatos = "";
+  let errorPartes = "";
+  /** Otra persona guardó el conjunto mientras se editaba (409 por versión). */
+  let choque = false;
+  let confirmarEstado = false;
+  /** «¿Salir sin guardar?» */
+  let preguntaSalir = false;
+  /** Recién creado: aviso con el botón para seguir a sus partes (no salta solo de sección). */
+  let recienCreado = false;
+
+  $: equiposConjunto = conjunto ? equiposTodos.filter((e) => e.conjuntoId === conjunto.id) : [];
+  $: conVarios = estacionesConVarios(equiposConjunto);
+  // Solo se bloquea lo guardado: si hoy tiene varios y alguna estación tiene más de uno, no se puede desmarcar.
+  $: variosBloqueado = !!conjunto?.variosEquipos && conVarios.length > 0;
+  $: opcionesDisc = $disciplinas.filter((d) => usaConjuntos(d.codigo) || d.codigo === conjunto?.disciplina);
+  $: disciplinaBloqueada = !esNuevo && conjunto?.enUso === true;
+  $: conElementos = $disciplinas.length > 0 && usaElementos(datos.disciplina);
+  $: conEquipos = $disciplinas.length > 0 && usaEquipos(datos.disciplina);
+  $: conRepuestos = conElementos && usaRepuestos(datos.disciplina);
+  $: datosSucio = cambio(datos, datosBase);
+  $: partesSucio = cambio(partes, partesBase);
+  $: hayCambios = datosSucio || partesSucio || equiposSucio;
+  $: catalogoDisciplina = catalogoElementos.filter((e) => e.disciplina === datos.disciplina);
+  $: SECCIONES = [
+    { id: "datos", n: 1, label: "Datos", sucio: datosSucio, activa: true },
+    ...(conElementos ? [{ id: "partes", n: 2, label: "Elementos y repuestos", cuenta: partesBase.length, sucio: partesSucio, activa: !esNuevo }] : []),
+    ...(conEquipos ? [{ id: "equipos", n: conElementos ? 3 : 2, label: "Equipos", cuenta: equiposConjunto.filter((e) => e.activo).length, sucio: equiposSucio, activa: !esNuevo }] : []),
+  ];
+  $: estacionesConEquipo = new Set(equiposConjunto.filter((e) => e.activo).map((e) => e.estacionId)).size;
+  $: subtitulo = conjunto
+    ? [
+        disciplinaLabel(conjunto.disciplina),
+        conEquipos ? (conjunto.variosEquipos ? "varios por estación" : "uno por estación") : null,
+        conEquipos && conjunto.llevaHoras ? "con horómetro" : null,
+        conElementos ? `${(conjunto.elementos ?? []).length} ${(conjunto.elementos ?? []).length === 1 ? "elemento" : "elementos"}` : null,
+        conEquipos ? `${equiposConjunto.filter((e) => e.activo).length} ${equiposConjunto.filter((e) => e.activo).length === 1 ? "equipo" : "equipos"} en ${estacionesConEquipo} ${estacionesConEquipo === 1 ? "estación" : "estaciones"}` : null,
+      ].filter(Boolean).join(" · ")
+    : "Nuevo: primero sus datos; después sus elementos y sus equipos.";
+
+  function aplicarConjunto(c, { tambienPartes = true } = {}) {
+    conjunto = c;
+    datos = datosDe(c);
+    datosBase = datosDe(c);
+    if (tambienPartes) {
+      partes = partesDe(c);
+      partesBase = partesDe(c);
+      llavePartes += 1;
+    }
+  }
+
+  async function cargar() {
+    errorCarga = "";
+    try {
+      const [conjuntos, elementos, ests, equipos] = await Promise.all([
+        esNuevo ? Promise.resolve([]) : substationAdmin.listarConjuntos(),
+        substationAdmin.listarElementos(),
+        substationAdmin.listarEstaciones(),
+        esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
+      ]);
+      catalogoElementos = elementos;
+      estaciones = ests;
+      equiposTodos = equipos;
+      if (esNuevo) {
+        const inicial = consulta.get("disciplina") || $disciplinaFiltro;
+        const disciplina = inicial && usaConjuntos(inicial) ? inicial : ($disciplinas.find((d) => usaConjuntos(d.codigo))?.codigo ?? "");
+        conjunto = null;
+        datos = datosDe(null, disciplina);
+        datosBase = datosDe(null, disciplina);
+        seccion = "datos";
+      } else {
+        const c = conjuntos.find((x) => String(x.id) === String(params.id));
+        if (!c) throw new Error("Este conjunto no existe o ya no está disponible.");
+        aplicarConjunto(c);
+        // Siempre abre en «1 · Datos», salvo que se pida otra (el buscador abre «Equipos»).
+        const pedida = consulta.get("seccion");
+        seccion = ["datos", "partes", "equipos"].includes(pedida) ? pedida : "datos";
+        recienCreado = consulta.get("creado") === "1";
+      }
+      choque = false;
+    } catch (e) {
+      errorCarga = e.message;
+    } finally {
+      cargando = false;
+    }
+  }
+
+  async function recargarEquipos() {
+    try {
+      equiposTodos = await substationAdmin.listarEquipos();
+    } catch (e) {
+      flash(e.message, { error: true });
+    }
+  }
+
+  let iniciado = null;
+  $: if (esAdmin && $disciplinas.length && iniciado !== params?.id) {
+    iniciado = params?.id;
+    cargando = true;
+    cargar();
+  }
+
+  async function guardarDatos() {
+    if (!datos.nombre.trim() || guardandoDatos) return;
+    guardandoDatos = true;
+    errorDatos = "";
+    try {
+      const body = {
+        nombre: datos.nombre.trim(),
+        disciplina: datos.disciplina,
+        icono: datos.icono,
+        ...(conEquipos ? { variosEquipos: datos.variosEquipos, llevaHoras: datos.llevaHoras } : {}),
+      };
+      if (esNuevo) {
+        const creado = await substationAdmin.crearConjunto(body);
+        datosBase = datos; // para que no pregunte al salir
+        replace(`${rutaConjunto(creado.id)}?creado=1`);
+      } else {
+        const r = await substationAdmin.actualizarConjunto(conjunto.id, { ...body, version: conjunto.version });
+        aplicarConjunto(r, { tambienPartes: false });
+        partesBase = partesDe(r);
+        flash("Datos guardados");
+      }
+    } catch (e) {
+      if (esChoqueDeVersion(e)) choque = true;
+      else errorDatos = e.message;
+    } finally {
+      guardandoDatos = false;
+    }
+  }
+
+  async function guardarPartes() {
+    if (guardandoPartes) return;
+    guardandoPartes = true;
+    errorPartes = "";
+    try {
+      const r = await substationAdmin.guardarElementosConjunto(conjunto.id, cuerpoPartes(partes, conRepuestos), conjunto.version);
+      // Los datos que no se guardaron se conservan; la versión y las partes vienen del servidor.
+      const enEdicion = datos;
+      aplicarConjunto(r);
+      datos = enEdicion;
+      flash("Elementos guardados: el teléfono los recibe en la próxima sincronización");
+    } catch (e) {
+      if (esChoqueDeVersion(e)) choque = true;
+      else errorPartes = e.message;
+    } finally {
+      guardandoPartes = false;
+    }
+  }
+
+  function descartarDatos() {
+    datos = { ...datosBase };
+    errorDatos = "";
+  }
+  function descartarPartes() {
+    partes = partesDe(conjunto);
+    llavePartes += 1;
+    errorPartes = "";
+  }
+
+  async function cambiarEstado() {
+    if (conjunto.activa && !confirmarEstado) {
+      confirmarEstado = true;
+      return;
+    }
+    try {
+      const r = await substationAdmin.cambiarEstadoConjunto(conjunto.id, !conjunto.activa);
+      // Lo que se estaba editando y no se guardó se conserva; el estado y la versión vienen del servidor.
+      const [datosEnEdicion, teniaDatos, teniaPartes] = [datos, datosSucio, partesSucio];
+      aplicarConjunto(r, { tambienPartes: !teniaPartes });
+      if (teniaDatos) datos = datosEnEdicion;
+      if (teniaPartes) partesBase = partesDe(r);
+      flash(r.activa ? "Conjunto reactivado" : "Conjunto desactivado");
+    } catch (e) {
+      if (esChoqueDeVersion(e)) choque = true;
+      else flash(e.message, { error: true });
+    } finally {
+      confirmarEstado = false;
+    }
+  }
+
+  function volver() {
+    if (hayCambios) {
+      preguntaSalir = true;
+      return;
+    }
+    salir();
+  }
+  function salir() {
+    preguntaSalir = false;
+    configuracionTab.set("conj");
+    push("/subestaciones/configuracion");
+  }
+
+  // Cerrar la pestaña o recargar con cambios: el navegador pregunta.
+  function antesDeCerrar(e) {
+    if (!hayCambios) return;
+    e.preventDefault();
+    e.returnValue = "";
+  }
+  onMount(() => window.addEventListener("beforeunload", antesDeCerrar));
+  onDestroy(() => window.removeEventListener("beforeunload", antesDeCerrar));
+
+  function enfocar(node) {
+    if (esNuevo) node.focus();
+  }
+</script>
+
+<EsperaDisciplinas>
+<div class="sub-mod">
+  {#if !esAdmin}
+    <div class="sub-card denegado">
+      <strong>Configuración disponible solo para ADMIN</strong>
+      <button class="sub-btn" on:click={() => push("/subestaciones")}>Volver a Seguimiento</button>
+    </div>
+  {:else}
+    <nav class="ruta" aria-label="Ruta">
+      <button type="button" class="sub-btn" on:click={volver}>← Conjuntos y equipos</button>
+      <span class="migas">Configuración › Conjuntos y equipos › <strong>{esNuevo ? "Nuevo conjunto" : (conjunto?.nombre ?? "…")}</strong></span>
+    </nav>
+
+    {#if cargando}
+      <div class="cargando"><Loader /></div>
+    {:else if errorCarga}
+      <ErrorCarga que="el conjunto" mensaje={errorCarga} on:reintentar={() => { cargando = true; cargar(); }} />
+    {:else}
+      <div class="sub-card encabezado">
+        <span class="icono-grande">
+          <IconoConjunto codigo={conjunto?.icono ?? datos.icono} size={24} color="#ffffff" />
+        </span>
+        <span class="enc-texto">
+          <h1 class="enc-titulo">{esNuevo ? (datos.nombre.trim() || "Nuevo conjunto") : conjunto.nombre}</h1>
+          <span class="enc-sub">{subtitulo}</span>
+        </span>
+        {#if conjunto}
+          {#if conjunto.activa}<span class="sub-badge ok">✓ Activo</span>{:else}<span class="sub-badge neu">○ Inactivo</span>{/if}
+        {/if}
+      </div>
+
+      <div class="sub-seg secciones" role="tablist" aria-label="Secciones del conjunto">
+        {#each SECCIONES as s (s.id)}
+          <button role="tab" aria-selected={seccion === s.id} class:on={seccion === s.id} disabled={!s.activa}
+            title={s.activa ? "" : "Primero crea el conjunto con sus datos"} on:click={() => (seccion = s.id)}>
+            <span class="num">{s.n}</span>{s.label}{#if s.cuenta != null}<span class="cuenta">· {s.cuenta}</span>{/if}
+            {#if s.sucio}<span class="punto" title="Cambios sin guardar"><span class="sr">(sin guardar)</span></span>{/if}
+          </button>
+        {/each}
+      </div>
+
+      {#if recienCreado}
+        <div class="sub-card creado" role="status">
+          <span><strong>✓ Conjunto «{conjunto.nombre}» creado.</strong>
+            {#if conElementos}Sigue con sus elementos: lo que el operario marca dentro de él en la visita.{:else}Ya lo ve el operario en el teléfono.{/if}</span>
+          {#if conElementos}
+            <button class="sub-btn-primary" on:click={() => { seccion = "partes"; recienCreado = false; }}>Seguir con 2 · Elementos y repuestos →</button>
+          {/if}
+          <button class="sub-btn" on:click={() => (recienCreado = false)}>Cerrar aviso</button>
+        </div>
+      {/if}
+
+      {#if choque}
+        <div class="sub-card choque" role="alert">
+          <span><strong>Otra persona guardó cambios en este conjunto mientras lo editabas.</strong> Si guardas ahora se perderían los suyos. Recarga para ver la versión nueva y vuelve a aplicar tus cambios.</span>
+          <button class="sub-btn" on:click={() => { cargando = true; cargar(); }}>Recargar</button>
+        </div>
+      {/if}
+
+      <!-- 1 · Datos -->
+      <section class="sub-card seccion" hidden={seccion !== "datos"} aria-label="Datos del conjunto">
+        <div class="cuerpo">
+          <span class="sec-titulo">Datos del conjunto</span>
+          {#if esNuevo}
+            <span class="sec-ayuda">Un conjunto es un grupo de elementos de la estación que el operario marca en la visita (ej. Motores, Transformador). Primero sus datos; al crearlo se habilitan sus elementos y sus equipos.</span>
+          {/if}
+          <div class="dos">
+            <label class="sub-field">Nombre
+              <input class="sub-input" bind:value={datos.nombre} maxlength="200" use:enfocar />
+            </label>
+            <label class="sub-field">Disciplina
+              <select class="sub-select" bind:value={datos.disciplina} disabled={disciplinaBloqueada}>
+                {#each opcionesDisc as d (d.codigo)}<option value={d.codigo}>{d.nombre}</option>{/each}
+              </select>
+              <span class="sub-field-hint">{disciplinaBloqueada ? "No se puede cambiar: ya está marcado en visitas registradas." : "El operario lo verá al registrar una visita de esta disciplina, en «¿Qué se intervino?»."}</span>
+            </label>
+          </div>
+          <div class="sub-field">
+            <span id="icono-label">Ícono en el móvil</span>
+            <div class="iconos" role="radiogroup" aria-labelledby="icono-label">
+              {#each ICONOS_CONJUNTO as ic (ic.value)}
+                <button type="button" role="radio" aria-checked={(datos.icono ?? "ENERGIA") === ic.value} class="icono-op"
+                  class:on={(datos.icono ?? "ENERGIA") === ic.value}
+                  on:click={() => (datos.icono = ic.value === "ENERGIA" ? null : ic.value)}>
+                  <span class="icono-caja"><IconoConjunto codigo={ic.value} size={22} color={(datos.icono ?? "ENERGIA") === ic.value ? "#ffffff" : "#7a5a12"} /></span>
+                  <span class="icono-nombre">{ic.label}</span>
+                </button>
+              {/each}
+            </div>
+            <span class="sub-field-hint">Así aparece el mosaico de este conjunto en el teléfono.</span>
+          </div>
+
+          {#if conEquipos}
+            <div class="equipos-cfg">
+              <span class="sec-sub">¿Cuántos hay en cada estación?</span>
+              <label class="check" class:bloqueado={variosBloqueado}>
+                <input type="checkbox" bind:checked={datos.variosEquipos} disabled={variosBloqueado} />
+                Hay varios por estación (ej. Motor 1, Motor 2…)
+                {#if variosBloqueado}<span class="candado"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Bloqueado</span>{/if}
+              </label>
+              {#if variosBloqueado}
+                <div class="aviso azul">
+                  <strong>No se puede desmarcar:</strong> {conVarios.length === 1 ? "1 estación tiene" : `${conVarios.length} estaciones tienen`} más de un equipo
+                  ({conVarios[0].estacion} tiene {conVarios[0].cantidad}). Si se desmarcara, el teléfono dejaría de preguntar «¿Cuál?» y todas las visitas
+                  irían al primer equipo de cada estación. Si de verdad hay uno solo por estación, primero da de baja los que sobran en <strong>Equipos</strong>.
+                </div>
+              {:else}
+                <span class="sub-field-hint sangria">{datos.variosEquipos
+                  ? "Se cargan en la sección «Equipos» de esta página. En la visita el operario elige en cuál trabajó («¿Cuál?»)."
+                  : "Hay uno por estación: no hay que cargarlo, se crea solo la primera vez que un operario marca este conjunto allí."}</span>
+              {/if}
+              <label class="check"><input type="checkbox" bind:checked={datos.llevaHoras} />Tienen horómetro (registran horas de funcionamiento)</label>
+              <span class="sub-field-hint sangria">{datos.llevaHoras ? "En cada visita el operario anota las horas que marca el horómetro (es opcional)." : "No se preguntan horas en la visita."}</span>
+            </div>
+          {/if}
+          {#if errorDatos}<div class="sub-field-error" role="alert">{errorDatos}</div>{/if}
+        </div>
+        <div class="pie">
+          {#if datosSucio}<span class="pendiente"><span class="punto"></span>Cambios sin guardar en Datos. Las otras secciones no se tocan.</span>{/if}
+          <span class="espacio"></span>
+          {#if !esNuevo}<button class="sub-btn" disabled={!datosSucio || guardandoDatos} on:click={descartarDatos}>Descartar</button>{/if}
+          <button class="sub-btn-primary" disabled={!datos.nombre.trim() || (!esNuevo && !datosSucio) || guardandoDatos} on:click={guardarDatos}>
+            {guardandoDatos ? "Guardando…" : esNuevo ? "Crear conjunto" : "Guardar datos"}</button>
+        </div>
+      </section>
+
+      <!-- 2 · Elementos y repuestos -->
+      {#if conElementos && !esNuevo}
+        <section class="sub-card seccion" hidden={seccion !== "partes"} aria-label="Elementos y repuestos">
+          <div class="cuerpo">
+            <span class="sec-titulo">Elementos y repuestos</span>
+            <span class="sec-ayuda">Lo que tiene <strong>cada</strong> equipo de «{conjunto.nombre}», igual en todas las estaciones. Agrega cada elemento con su nombre; repuestos y «Pedir cómo está» son opcionales.</span>
+            {#key llavePartes}
+              <ElementosDelConjunto bind:lista={partes} catalogo={catalogoDisciplina} {conRepuestos} conjunto={conjunto.nombre}
+                on:unido={(e) => (partesBase = partesBase.map((p) => ({ ...p, repuestos: (p.repuestos ?? []).filter((r) => r.id !== e.detail.repuestoId) })))} />
+            {/key}
+            {#if errorPartes}<div class="sub-field-error" role="alert">{errorPartes}</div>{/if}
+          </div>
+          <div class="pie">
+            {#if partesSucio}<span class="pendiente"><span class="punto"></span>Cambios sin guardar en los elementos.</span>{/if}
+            <span class="espacio"></span>
+            <button class="sub-btn" disabled={!partesSucio || guardandoPartes} on:click={descartarPartes}>Descartar</button>
+            <button class="sub-btn-primary" disabled={!partesSucio || guardandoPartes} on:click={guardarPartes}>{guardandoPartes ? "Guardando…" : "Guardar elementos"}</button>
+          </div>
+        </section>
+      {/if}
+
+      <!-- 3 · Equipos -->
+      {#if conEquipos && !esNuevo}
+        <section hidden={seccion !== "equipos"} aria-label="Equipos">
+          <EquiposDelConjunto {conjunto} equipos={equiposConjunto} {estaciones} abrirEquipoId={consulta.get("equipo")}
+            bind:sucio={equiposSucio} on:cambio={recargarEquipos} on:irADatos={() => (seccion = "datos")} />
+        </section>
+      {/if}
+
+      {#if conjunto}
+        <div class="sub-card estado">
+          <span>{conjunto.activa
+            ? (confirmarEstado ? "¿Confirmar? El teléfono deja de ofrecerlo. Las visitas que ya lo marcaron lo conservan." : "Desactivar quita el conjunto de la lista del móvil. Las visitas que ya lo marcaron lo conservan.")
+            : "Inactivo: el móvil no lo ofrece. Las visitas que ya lo marcaron lo conservan."}</span>
+          <button class={conjunto.activa && confirmarEstado ? "sub-btn-danger" : "sub-btn-danger-outline"} on:click={cambiarEstado}>
+            {conjunto.activa ? (confirmarEstado ? "Confirmar" : "Desactivar conjunto") : "Reactivar conjunto"}</button>
+        </div>
+      {/if}
+    {/if}
+
+    {#if preguntaSalir}
+      <div class="sub-overlay">
+        <div class="sub-modal salir" role="alertdialog" aria-modal="true" aria-label="¿Salir sin guardar?">
+          <div class="sub-modal-body">
+            <strong class="salir-t">¿Salir sin guardar?</strong>
+            <span>Tienes cambios sin guardar en {[datosSucio && "Datos", partesSucio && "Elementos y repuestos", equiposSucio && "Equipos"].filter(Boolean).join(", ")}. Si sales ahora, se pierden.</span>
+            <div class="salir-acciones">
+              <button class="sub-btn-danger-outline" on:click={() => { datos = datosBase; partes = partesBase; salir(); }}>Salir sin guardar</button>
+              <button class="sub-btn-primary" on:click={() => (preguntaSalir = false)}>Quedarme</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    {/if}
+  {/if}
+  <SubToast />
+</div>
+</EsperaDisciplinas>
+
+<style>
+  .ruta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .migas {
+    font-size: 14px;
+    color: #6b6a66;
+  }
+  .migas strong {
+    color: #0b0b0b;
+  }
+  .cargando {
+    display: flex;
+    justify-content: center;
+    padding: 48px;
+  }
+  .encabezado {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 18px 20px;
+    margin-bottom: 14px;
+  }
+  .icono-grande {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+    background: #5b3fa0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .enc-texto {
+    flex: 1 1 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .enc-titulo {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+  }
+  .enc-sub {
+    font-size: 14px;
+    color: #3f3e3b;
+  }
+  .secciones {
+    margin-bottom: 14px;
+  }
+  .secciones button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .secciones button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .num {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #d8d6d1;
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .secciones .on .num {
+    background: #1f5fae;
+    color: #fff;
+  }
+  .cuenta {
+    color: #6b6a66;
+    font-weight: 600;
+  }
+  .punto {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #e2b33a;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .creado {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    background: #eef6ee;
+    border: 1px solid #cfe3cf;
+    color: #1e5a1e;
+    font-size: 13.5px;
+  }
+  .creado span {
+    flex: 1 1 300px;
+  }
+  .choque {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    background: #fdf8ec;
+    border: 1px solid #f0e0bd;
+    color: #7a5000;
+    font-size: 13.5px;
+  }
+  .choque span {
+    flex: 1 1 300px;
+  }
+  .seccion {
+    margin-bottom: 14px;
+  }
+  .seccion[hidden],
+  section[hidden] {
+    display: none;
+  }
+  .cuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 18px 20px;
+  }
+  .sec-titulo {
+    font-size: 16px;
+    font-weight: 800;
+  }
+  .sec-ayuda {
+    font-size: 13.5px;
+    color: #3f3e3b;
+    margin-top: -8px;
+  }
+  .sec-sub {
+    font-size: 15px;
+    font-weight: 800;
+  }
+  .dos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    max-width: 900px;
+  }
+  .equipos-cfg {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid #f1efeb;
+    max-width: 900px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+  }
+  .check.bloqueado {
+    color: #6b6a66;
+  }
+  .candado {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f1efeb;
+    font-size: 12px;
+    font-weight: 700;
+    color: #3f3e3b;
+  }
+  .sangria {
+    margin-left: 28px;
+  }
+  .aviso.azul {
+    margin-left: 28px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f3f7fd;
+    border: 1px solid #d6e4f6;
+    color: #174a88;
+    font-size: 13.5px;
+  }
+  .pie {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 14px 20px;
+    border-top: 1px solid #ebe9e4;
+  }
+  .pendiente {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    color: #7a5000;
+  }
+  .espacio {
+    flex: 1 1 auto;
+  }
+  .estado {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 18px;
+    border: 1px solid rgba(208, 59, 59, 0.2);
+    font-size: 13.5px;
+    color: #3f3e3b;
+    margin-top: 14px;
+  }
+  .salir {
+    max-width: 460px;
+  }
+  .salir .sub-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 22px;
+    font-size: 14px;
+  }
+  .salir-t {
+    font-size: 17px;
+  }
+  .salir-acciones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .denegado {
+    padding: 48px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+  }
+  .iconos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+    max-width: 900px;
+  }
+  .icono-op {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 4px;
+    border: 1.5px solid #e6e1ee;
+    border-radius: 12px;
+    background: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+  .icono-op:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
+  }
+  .icono-op.on {
+    border-color: #5b3fa0;
+    background: #f7f3fc;
+  }
+  .icono-caja {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #fdf3d8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .icono-op.on .icono-caja {
+    background: #5b3fa0;
+  }
+  .icono-nombre {
+    font-size: 11.5px;
+    color: #3f3e3b;
+    text-align: center;
+  }
+</style>

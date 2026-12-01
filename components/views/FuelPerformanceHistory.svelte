@@ -1,10 +1,10 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
   import { push, pop } from "svelte-spa-router";
   import { data } from "../../stores/data.js";
   import { auth } from "../../stores/auth.js";
   import { addNotification } from "../../stores/ui.js";
-  import { download } from "../../stores/api.js";
   import Loader from "../shared/Loader.svelte";
   import DataGrid from "../shared/DataGrid.svelte";
   import RefuelingFormModal from "../shared/RefuelingFormModal.svelte";
@@ -41,7 +41,8 @@
   $: activoId = Number(params.id);
 
   $: isLoading = $data.isLoading;
-  $: isAdmin = $auth?.currentUser?.role === "ADMIN";
+  // Editar el tanqueo desde el historial: ADMIN y SUPERVISOR_OPERATIVO (CRUD completo en combustibles).
+  $: canEditar = ["ADMIN", "SUPERVISOR_OPERATIVO"].includes($auth?.currentUser?.role);
   $: fuelTypes = $data.fuelTypes ?? [];
   $: fuelTypesById = Object.fromEntries(fuelTypes.map((t) => [t.id, t.nombre]));
   $: unidadMedidaById = Object.fromEntries(fuelTypes.map((t) => [t.id, t.unidadMedida]));
@@ -87,7 +88,7 @@
   $: currentConfig =
     fuelAssetConfig.find((c) => (tipoElemento === "MAQUINARIA" ? c.machineId === activoId : c.vehicleId === activoId)) ?? null;
 
-  $: columns = createFuelPerformanceColumns(fuelTypesById, isAdmin, false, tipoElemento === "MAQUINARIA");
+  $: columns = createFuelPerformanceColumns(fuelTypesById, canEditar, false, tipoElemento === "MAQUINARIA");
 
   // Clave de store separada de la lista (fuelPerformance) a propósito — ver
   // fetchFuelPerformanceHistory: evita el parpadeo de pintar primero con las
@@ -228,23 +229,6 @@
     data.fetchFuelPerformanceHistory(FECHA_INICIO_HISTORICO, new Date().toISOString().slice(0, 10));
   }
 
-  // Exporta TODO el histórico del activo (no el rango 1M/3M/6M/1A/Todo elegido
-  // arriba) — la separación por hoja/mes ya da el desglose temporal, así que
-  // acotar además por el pill del selector solo recortaría meses del archivo sin
-  // aportar nada.
-  let isExportingExcel = false;
-  async function handleExportarExcel() {
-    isExportingExcel = true;
-    try {
-      const params = new URLSearchParams({ tipo: tipoElemento, activoId: String(activoId) });
-      const nombreArchivo = `rendimiento_${activoLabel.replace(/[^a-z0-9]+/gi, "_")}.xlsx`;
-      await download(`fuel/rendimiento/export?${params.toString()}`, nombreArchivo);
-    } catch (err) {
-      addNotification({ id: Date.now(), text: `No se pudo exportar el historial: ${err.message}` });
-    } finally {
-      isExportingExcel = false;
-    }
-  }
 
   let _lastKey = "";
   $: if (`${tipoElemento}:${activoId}` !== _lastKey) {
@@ -311,9 +295,9 @@
       <button type="button" class="btn-secondary" on:click={() => (showCfgModal = true)}>Ajustar estándar</button>
       <button type="button" class="btn-secondary" on:click={() => irAAdyacente(-1)} disabled={activosMismoTipo.length < 2}>‹ Anterior</button>
       <button type="button" class="btn-secondary" on:click={() => irAAdyacente(1)} disabled={activosMismoTipo.length < 2}>Siguiente ›</button>
-      <button type="button" class="btn-export" on:click={handleExportarExcel} disabled={isExportingExcel || filas.length === 0}>
-        {isExportingExcel ? "Descargando..." : "Exportar Excel"}
-      </button>
+      <!-- El periodo abre en "Todo el historial": cada mes ya sale en su hoja. -->
+      <span class="excel-slot"><BotonExcel claves="rendimiento-historial" clase="btn-export"
+        contexto={{ tipo: tipoElemento, activoId }} disabled={filas.length === 0} /></span>
       <button type="button" class="btn-filter" on:click={loadHistory} disabled={isLoading}>
         {isLoading ? "Cargando..." : "Refrescar"}
       </button>
@@ -448,6 +432,7 @@
     on:close={() => (showCfgModal = false)}
   />
 {/if}
+
 
 <style>
   .perf-history {
@@ -687,7 +672,10 @@
     opacity: 0.6;
     cursor: not-allowed;
   }
-  .btn-export {
+  .excel-slot {
+    display: contents;
+  }
+  .excel-slot :global(.btn-export) {
     font-family: inherit;
     padding: 9px 20px;
     background: #2e7d32;
@@ -700,10 +688,10 @@
     height: 34px;
     white-space: nowrap;
   }
-  .btn-export:hover {
+  .excel-slot :global(.btn-export:hover) {
     background: #256428;
   }
-  .btn-export:disabled {
+  .excel-slot :global(.btn-export:disabled) {
     opacity: 0.6;
     cursor: not-allowed;
   }

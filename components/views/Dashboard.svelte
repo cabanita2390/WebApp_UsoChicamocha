@@ -1,4 +1,5 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from 'svelte';
   import { createEventDispatcher } from "svelte";
   import DataGrid from "../shared/DataGrid.svelte";
@@ -6,19 +7,17 @@
   import { dashboardColumns } from "../../config/table-definitions.js";
   import { data } from "../../stores/data.js";
   import { addNotification, ui } from "../../stores/ui.js";
-  import { download } from "../../stores/api.js";
 
   const dispatch = createEventDispatcher();
 
   $: dashboardInfo = $data.dashboard;
-  $: isLoading = $data.isLoading;
+  $: isLoading = $data.isLoadingDashboard;
 
   onMount(() => {
     if (!$data.dashboard || !$data.dashboard.data || $data.dashboard.data.length === 0) {
       data.fetchDashboardData(0, 20);
     }
   });
-  let isExporting = false;
 
   function handlePageChange(event) {
     const newPage = event.detail;
@@ -59,23 +58,6 @@
     }
   }
 
-  async function handleExportInspections() {
-    isExporting = true;
-    try {
-      await download("inspection/export", "inspecciones.xlsx");
-      addNotification({
-        id: Date.now(),
-        text: "Archivo de inspecciones descargado con éxito.",
-      });
-    } catch (e) {
-      addNotification({
-        id: Date.now(),
-        text: `Error al descargar el archivo: ${e.message}`,
-      });
-    } finally {
-      isExporting = false;
-    }
-  }
 </script>
 
 <div class="vehicle-module">
@@ -90,15 +72,7 @@
         <button type="button" class="vehicle-btn" on:click={() => data.fetchDashboardData()}>
           Refrescar
         </button>
-        <button
-          type="button"
-          class="vehicle-btn vehicle-btn--export"
-          on:click={handleExportInspections}
-          disabled={isExporting}
-        >
-          {#if isExporting}<span class="spin">⟳</span>{/if}
-          {isExporting ? "Descargando..." : "Exportar Excel"}
-        </button>
+        <BotonExcel claves="inspecciones-maquinaria" />
       </div>
       <div class="vehicle-table-wrap vehicle-table-wrap--inset">
         <DataGrid
@@ -117,3 +91,4 @@
     {/if}
   </div>
 </div>
+

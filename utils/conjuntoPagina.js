@@ -1,0 +1,226 @@
+/**
+ * Lógica de la página de un conjunto (Configuración › Conjuntos y equipos › Motores): sus datos, sus partes
+ * y los equipos de cada estación. Funciones puras para probarlas sin la pantalla.
+ */
+import { vidaUtilAValor, valorAVidaUtil } from "./hojaVida.js";
+
+/** Dirección de la página de un conjunto («nuevo» para crear), con la sección y el equipo a abrir. */
+export function rutaConjunto(id, { seccion, equipo, disciplina } = {}) {
+    const q = new URLSearchParams();
+    if (seccion) q.set("seccion", seccion);
+    if (equipo) q.set("equipo", String(equipo));
+    if (disciplina) q.set("disciplina", disciplina);
+    const qs = q.toString();
+    return `/subestaciones/configuracion/conjunto/${id}${qs ? `?${qs}` : ""}`;
+}
+
+/** Lo que se edita en «Datos» a partir del conjunto (o vacío para uno nuevo). */
+export function datosDe(conjunto, disciplinaInicial = "") {
+    return {
+        nombre: conjunto?.nombre ?? "",
+        disciplina: conjunto?.disciplina ?? disciplinaInicial,
+        icono: conjunto?.icono ?? null,
+        variosEquipos: !!conjunto?.variosEquipos,
+        llevaHoras: !!conjunto?.llevaHoras,
+    };
+}
+
+/** Lo que se edita en «Elementos y repuestos»: los elementos del conjunto con su vida útil («Se cambió completo») y sus repuestos. */
+export function partesDe(conjunto) {
+    return (conjunto?.elementos ?? []).map((e) => ({
+        elementoId: e.id,
+        nombre: e.nombre,
+        pideDetalle: !!e.pideDetalle,
+        provisional: !!e.provisional,
+        vida: vidaUtilAValor(e),
+        repuestos: (e.repuestos ?? []).map((r) => ({
+            id: r.id,
+            nombre: r.nombre,
+            unidad: r.unidad ?? "unidad",
+            vida: vidaUtilAValor(r),
+            provisional: !!r.provisional,
+        })),
+    }));
+}
+
+/**
+ * Lo que se envía al guardar las partes. Sin hoja de vida (conRepuestos = false) no se mandan repuestos y el
+ * servidor no los toca (ni la vida útil del elemento, que viaja junto con los repuestos); los repuestos sin nombre (una fila vacía) no se envían.
+ */
+export function cuerpoPartes(partes, conRepuestos) {
+    return partes.map((e) => ({
+        elementoId: e.elementoId,
+        nombre: e.nombre,
+        pideDetalle: e.pideDetalle,
+        ...(conRepuestos
+            ? {
+                  ...valorAVidaUtil(e.vida),
+                  repuestos: (e.repuestos ?? [])
+                      .filter((r) => String(r.nombre ?? "").trim())
+                      .map((r) => ({ id: r.id, nombre: r.nombre.trim(), unidad: r.unidad, ...valorAVidaUtil(r.vida) })),
+              }
+            : {}),
+    }));
+}
+
+/** Cambió algo frente a lo guardado (para el punto «sin guardar» y para preguntar antes de salir). */
+export const cambio = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+
+/**
+ * Estaciones con más de un equipo activo del conjunto, la que más primero: [{ estacion, cantidad }]. Mientras
+ * haya alguna, «Hay varios por estación» no se puede desmarcar (el servidor también lo rechaza).
+ */
+export function estacionesConVarios(equipos) {
+    const porEstacion = new Map();
+    for (const e of equipos) {
+        if (!e.activo) continue;
+        porEstacion.set(e.estacionNombre, (porEstacion.get(e.estacionNombre) ?? 0) + 1);
+    }
+    return [...porEstacion.entries()]
+        .filter(([, n]) => n > 1)
+        .map(([estacion, cantidad]) => ({ estacion, cantidad }))
+        .sort((a, b) => b.cantidad - a.cantidad || a.estacion.localeCompare(b.estacion, "es"));
+}
+
+/**
+ * Grupos de la sección «Equipos»: una fila por estación con sus equipos (activos primero, en su orden).
+ * conTodas: también las estaciones activas sin ningún equipo (en los conjuntos de uno por estación se ve cuáles faltan).
+ */
+export function gruposPorEstacion(equipos, estaciones, { conTodas = false } = {}) {
+    const grupos = new Map();
+    for (const s of estaciones) {
+        if (conTodas && s.activa) grupos.set(s.id, { estacionId: s.id, estacionNombre: s.nombre, equipos: [] });
+    }
+    for (const e of equipos) {
+        if (!grupos.has(e.estacionId)) grupos.set(e.estacionId, { estacionId: e.estacionId, estacionNombre: e.estacionNombre, equipos: [] });
+        grupos.get(e.estacionId).equipos.push(e);
+    }
+    const porOrden = (a, b) => Number(b.activo) - Number(a.activo) || (a.orden ?? 0) - (b.orden ?? 0) || a.nombre.localeCompare(b.nombre, "es", { numeric: true });
+    return [...grupos.values()]
+        .map((g) => ({ ...g, equipos: [...g.equipos].sort(porOrden), activos: g.equipos.filter((e) => e.activo).length }))
+        .sort((a, b) => a.estacionNombre.localeCompare(b.estacionNombre, "es"));
+}
+
+/** «Motor eléctrico 3» → { base: «Motor eléctrico», numero: 3 }; sin número al final, numero = null. */
+function partirNombre(nombre) {
+    const m = String(nombre ?? "").trim().match(/^(.*?)[\s-]*(\d+)$/);
+    return m ? { base: m[1].trim(), numero: Number(m[2]) } : { base: String(nombre ?? "").trim(), numero: null };
+}
+
+/**
+ * El nombre que se propone para un equipo nuevo en una estación: el patrón que ya usan sus equipos
+ * («Motor eléctrico 7» si hay del 1 al 6). Si no hay ninguno, el del conjunto (en singular no se adivina:
+ * «Motores 1»), y para uno por estación, el nombre del conjunto tal cual.
+ */
+export function proponerNombre(equiposDeEstacion, conjunto, todosLosEquipos = []) {
+    if (!conjunto?.variosEquipos) return conjunto?.nombre ?? "";
+    const conNumero = equiposDeEstacion.map((e) => partirNombre(e.nombre)).filter((p) => p.numero != null);
+    const fuente = conNumero.length ? conNumero : todosLosEquipos.map((e) => partirNombre(e.nombre)).filter((p) => p.numero != null);
+    if (!fuente.length) return `${conjunto.nombre} 1`;
+    // La base más usada; el número sigue al mayor de esa estación.
+    const cuenta = new Map();
+    for (const p of fuente) cuenta.set(p.base, (cuenta.get(p.base) ?? 0) + 1);
+    const base = [...cuenta.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const mayor = Math.max(0, ...conNumero.filter((p) => p.base === base).map((p) => p.numero));
+    return `${base} ${mayor + 1}`;
+}
+
+/**
+ * ¿El nombre sigue el patrón de los demás de la estación? Si no («M7» entre «Motor eléctrico N»), se avisa:
+ * con nombres mezclados el móvil ya no sabe preguntar «¿Cuál motor eléctrico?».
+ */
+export function sigueElPatron(nombre, equiposDeEstacion) {
+    const bases = new Set(equiposDeEstacion.map((e) => partirNombre(e.nombre)).filter((p) => p.numero != null).map((p) => p.base.toLowerCase()));
+    if (!bases.size) return true;
+    const p = partirNombre(nombre);
+    return p.numero != null && bases.has(p.base.toLowerCase());
+}
+
+/** Lo que se edita de un equipo (ficha técnica incluida). */
+export function borradorEquipo(e) {
+    return {
+        nombre: e?.nombre ?? "",
+        disciplinas: e?.disciplinas ?? [],
+        codigo: e?.codigo ?? "",
+        marca: e?.marca ?? "",
+        modelo: e?.modelo ?? "",
+        potencia: e?.potencia ?? "",
+        serie: e?.serie ?? "",
+        anioAdquisicion: e?.anioAdquisicion ?? "",
+        tieneManual: e?.tieneManual == null ? "" : String(e.tieneManual),
+        cargoResponsable: e?.cargoResponsable ?? "",
+        observaciones: e?.observaciones ?? "",
+    };
+}
+
+const texto = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim());
+
+/** El cuerpo que espera el servidor para crear o editar un equipo del conjunto en una estación. */
+export function cuerpoEquipo(borrador, { estacionId, conjunto }) {
+    return {
+        estacionId: Number(estacionId),
+        conjuntoId: conjunto.id,
+        nombre: borrador.nombre.trim(),
+        disciplinas: [...new Set([conjunto.disciplina, ...(borrador.disciplinas ?? [])].filter(Boolean))],
+        codigo: texto(borrador.codigo),
+        marca: texto(borrador.marca),
+        modelo: texto(borrador.modelo),
+        potencia: texto(borrador.potencia),
+        serie: texto(borrador.serie),
+        anioAdquisicion: borrador.anioAdquisicion === "" || borrador.anioAdquisicion == null ? null : Number(borrador.anioAdquisicion),
+        tieneManual: borrador.tieneManual === "" ? null : borrador.tieneManual === "true",
+        cargoResponsable: texto(borrador.cargoResponsable),
+        observaciones: texto(borrador.observaciones),
+    };
+}
+
+/** Año fuera de rango (el servidor acepta 1900–2100). */
+export const anioInvalido = (v) => v !== "" && v != null && (Number(v) < 1900 || Number(v) > 2100);
+
+/** Es el aviso del servidor de que otra persona guardó el conjunto mientras se editaba (409 por versión). */
+export const esChoqueDeVersion = (error) => error?.status === 409 && String(error.message ?? "").startsWith("Otra persona guardó cambios");
+
+/**
+ * Lo que encuentra el buscador de la lista: equipos por nombre o serie (con su conjunto y estación).
+ * Se busca sin mayúsculas ni tildes; las series se comparan por contenido.
+ */
+export function buscarEquipos(equipos, conjuntos, q, max = 8) {
+    const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    const t = norm(q);
+    if (t.length < 2) return [];
+    const nombreConjunto = new Map(conjuntos.map((c) => [c.id, c.nombre]));
+    return equipos
+        .filter((e) => nombreConjunto.has(e.conjuntoId) && (norm(e.nombre).includes(t) || norm(e.serie).includes(t)))
+        .slice(0, max)
+        .map((e) => ({ ...e, conjuntoNombre: nombreConjunto.get(e.conjuntoId) }));
+}
+
+/** Series repetidas entre los resultados (dos placas iguales: hay que revisar). */
+export function seriesRepetidas(equipos) {
+    const vistas = new Map();
+    for (const e of equipos) {
+        const s = String(e.serie ?? "").trim();
+        if (s) vistas.set(s, (vistas.get(s) ?? 0) + 1);
+    }
+    return [...vistas.entries()].filter(([, n]) => n > 1).map(([s]) => s);
+}
+
+/** Cómo nació un equipo, con palabras del usuario. */
+export const ORIGEN_EQUIPO = { SCRIPT: "Carga inicial", ADMIN: "Configuración", PRIMERA_VISITA: "Primera visita" };
+
+const CAMPOS_FICHA = ["codigo", "marca", "modelo", "potencia", "serie", "anioAdquisicion", "cargoResponsable"];
+
+/**
+ * «Sin ficha» si no tiene ningún dato; «Completa» si tiene todos los de la placa (marca, modelo,
+ * potencia, serie y año); si no, «Parcial» (y faltaEnFicha dice cuáles faltan).
+ */
+export function estadoFicha(e) {
+    const n = CAMPOS_FICHA.filter((k) => e[k] != null && e[k] !== "").length + (e.tieneManual != null ? 1 : 0);
+    return n === 0 ? "Sin ficha" : faltaEnFicha(e).length === 0 ? "Completa" : "Parcial";
+}
+
+/** Los datos principales de la placa que aún faltan, en palabras del usuario: «modelo, año». */
+const PRINCIPALES = [["marca", "marca"], ["modelo", "modelo"], ["potencia", "potencia"], ["serie", "serie"], ["anioAdquisicion", "año"]];
+export function faltaEnFicha(e) {
+    return PRINCIPALES.filter(([k]) => e[k] == null || e[k] === "").map(([, etiqueta]) => etiqueta);
+}

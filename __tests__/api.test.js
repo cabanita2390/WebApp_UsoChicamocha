@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import fetchWithAuth, { getFileUrl } from '../stores/api.js';
+import fetchWithAuth, { getFileUrl, conAccesoArchivo, MENSAJE_SIN_CONEXION, nombreDeDescarga, download } from '../stores/api.js';
 
 /**
  * @fileoverview Suite de tests para la función fetchWithAuth.
@@ -53,6 +53,12 @@ describe('fetchWithAuth', () => {
   });
 
   // --- Casos de Prueba ---
+
+  it('servidor caído o sin internet: mensaje legible en vez de "Failed to fetch"', async () => {
+    global.fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(fetchWithAuth('substation/cronograma?anio=2026')).rejects.toThrow(MENSAJE_SIN_CONEXION);
+  });
 
   /**
    * @test Caso exitoso (Happy Path).
@@ -229,6 +235,7 @@ describe('fetchWithAuth', () => {
 describe('getFileUrl', () => {
   beforeEach(() => {
     vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8080');
+    localStorageMock.getItem.mockReturnValue(null); // sin credencial de archivos: solo se prueba la unión de rutas
   });
 
   afterEach(() => {
@@ -262,5 +269,80 @@ describe('getFileUrl', () => {
     vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8080/');
     expect(getFileUrl('/uploads/documents/fuel/refueling/18/current.jpeg'))
       .toBe('http://localhost:8080/uploads/documents/fuel/refueling/18/current.jpeg');
+  });
+});
+// Auditoría QA 2026-10-13: /uploads/** era público. Las URL de archivos llevan ahora la
+// credencial de archivos (?k=) porque <img src> y window.open no envían el header Authorization.
+describe('conAccesoArchivo', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8080');
+    localStorageMock.getItem.mockImplementation((key) => (key === 'archivosToken' ? 'K1' : null));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('agrega ?k= a las URL de /uploads', () => {
+    expect(conAccesoArchivo('http://localhost:8080/uploads/a/b/c.jpg'))
+      .toBe('http://localhost:8080/uploads/a/b/c.jpg?k=K1');
+  });
+
+  it('usa & si la URL ya tiene query y reemplaza un k viejo', () => {
+    expect(conAccesoArchivo('http://h/uploads/a.jpg?v=2')).toBe('http://h/uploads/a.jpg?v=2&k=K1');
+    expect(conAccesoArchivo('http://h/uploads/a.jpg?k=VIEJO')).toBe('http://h/uploads/a.jpg?k=K1');
+  });
+
+  it('sin token de archivos usa el access token (sesiones de antes del cambio)', () => {
+    localStorageMock.getItem.mockImplementation((key) => (key === 'accessToken' ? 'ACC' : null));
+    expect(conAccesoArchivo('http://h/uploads/a.jpg')).toBe('http://h/uploads/a.jpg?k=ACC');
+  });
+
+  it('no toca URL que no son de /uploads ni funciona sin token', () => {
+    expect(conAccesoArchivo('https://cdn.test/file.pdf')).toBe('https://cdn.test/file.pdf');
+    localStorageMock.getItem.mockReturnValue(null);
+    expect(conAccesoArchivo('http://h/uploads/a.jpg')).toBe('http://h/uploads/a.jpg');
+  });
+
+  it('getFileUrl ya devuelve la URL con la credencial', () => {
+    expect(getFileUrl('/uploads/documents/fuel/refueling/18/current.jpeg'))
+      .toBe('http://localhost:8080/uploads/documents/fuel/refueling/18/current.jpeg?k=K1');
+  });
+});
+
+describe('nombreDeDescarga (el nombre que pone el motor de reportes)', () => {
+  it('lee filename*=UTF-8 y, si no, filename', () => {
+    expect(nombreDeDescarga("attachment; filename=\"ordenes.xlsx\"; filename*=UTF-8''%C3%B3rdenes_2026.xlsx")).toBe('órdenes_2026.xlsx');
+    expect(nombreDeDescarga('attachment; filename="consolidado_motos_2026-11-23.xlsx"')).toBe('consolidado_motos_2026-11-23.xlsx');
+    expect(nombreDeDescarga(null)).toBeNull();
+    expect(nombreDeDescarga('attachment')).toBeNull();
+  });
+});
+
+describe('download: si el back no puede generar el archivo, dice por qué', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorageMock.getItem.mockReturnValue('mockToken');
+    vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8080');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  const respuesta = (status, texto) => ({ ok: false, status, text: () => Promise.resolve(texto), headers: new Headers() });
+
+  it('texto plano del back', async () => {
+    global.fetch.mockResolvedValue(respuesta(404, 'No hay historial de rendimiento para este activo.'));
+    await expect(download('reportes/rendimiento-historial?tipo=MAQUINARIA&activoId=1', 'x.xlsx'))
+      .rejects.toThrow('No hay historial de rendimiento para este activo.');
+  });
+
+  it('JSON con message', async () => {
+    global.fetch.mockResolvedValue(respuesta(400, JSON.stringify({ message: 'Falta el filtro tipo' })));
+    await expect(download('reportes/tanqueos', 'x.xlsx')).rejects.toThrow('Falta el filtro tipo');
+  });
+
+  it('sin explicación (o una página HTML), el código', async () => {
+    global.fetch.mockResolvedValue(respuesta(500, '<html>error</html>'));
+    await expect(download('reportes/x', 'x.xlsx')).rejects.toThrow('Error 500: no se pudo descargar el archivo.');
   });
 });

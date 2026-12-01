@@ -1,17 +1,17 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
   import { push } from "svelte-spa-router";
   import { data } from "../../stores/data.js";
   import { auth } from "../../stores/auth.js";
   import { fuelDateRange, resetFuelDateRange } from "../../stores/fuelFilters.js";
-  import { download } from "../../stores/api.js";
-  import { addNotification } from "../../stores/ui.js";
   import Loader from "../shared/Loader.svelte";
   import AssetFuelConfigManagement from "./AssetFuelConfigManagement.svelte";
   import FuelPerformanceSparkline from "../shared/FuelPerformanceSparkline.svelte";
   import { formatCantidad } from "../../config/table-definitions/helpers.js";
 
-  $: isAdmin = $auth?.currentUser?.role === "ADMIN";
+  // SUPERVISOR_OPERATIVO también configura el consumo estándar (CRUD completo en combustibles).
+  $: canConfigurar = ["ADMIN", "SUPERVISOR_OPERATIVO"].includes($auth?.currentUser?.role);
   let mostrarConfig = false;
 
   let tipo = "MAQUINARIA";
@@ -260,43 +260,6 @@
     handleFiltrar();
   }
 
-  // Export mensual (todos los activos configurados, una hoja por mes, sin importar
-  // la pestaña Maquinaria/Vehículo/Motocicleta activa) — rango independiente del
-  // filtro de arriba, a propósito: ese filtro acota las tarjetas en pantalla, pero
-  // lo normal al exportar es elegir el periodo del reporte aparte. Se pide en un
-  // modal (en vez de inputs sueltos en la barra de filtros, poco intuitivo ahí) que
-  // por defecto propone el mes en curso.
-  function primerDiaDelMes(fecha) {
-    return new Date(fecha.getFullYear(), fecha.getMonth(), 1).toISOString().slice(0, 10);
-  }
-
-  let showExportModal = false;
-  let exportFechaInicio = "";
-  let exportFechaFin = "";
-  let isExportingMensual = false;
-
-  function abrirExportModal() {
-    const hoy = new Date();
-    exportFechaInicio = primerDiaDelMes(hoy);
-    exportFechaFin = hoy.toISOString().slice(0, 10);
-    showExportModal = true;
-  }
-
-  async function confirmarExportarMensual() {
-    isExportingMensual = true;
-    try {
-      const params = new URLSearchParams();
-      if (exportFechaInicio) params.set("fechaInicio", exportFechaInicio);
-      if (exportFechaFin) params.set("fechaFin", exportFechaFin);
-      const query = params.toString();
-      await download(`fuel/rendimiento/export-mensual${query ? `?${query}` : ""}`, "rendimiento_mensual.xlsx");
-      showExportModal = false;
-    } catch (err) {
-      addNotification({ id: Date.now(), text: `No se pudo exportar el rendimiento mensual: ${err.message}` });
-    } finally {
-      isExportingMensual = false;
-    }
-  }
 
   function seleccionarTipo(nuevoTipo) {
     tipo = nuevoTipo;
@@ -341,47 +304,20 @@
     </div>
 
     <div class="config-btn-wrap">
-      {#if isAdmin}
+      {#if canConfigurar}
         <button type="button" class="btn-filter btn-config" on:click={() => (mostrarConfig = !mostrarConfig)}>
           {mostrarConfig ? "Ocultar configuración" : "Configurar consumo estándar"}
         </button>
       {/if}
-      <button type="button" class="btn-export" on:click={abrirExportModal}>Exportar Excel</button>
+      <!-- Todos los activos configurados, una hoja por mes (sin importar la pestaña activa). -->
+      <span class="excel-slot"><BotonExcel claves="rendimiento-mensual" clase="btn-export" /></span>
     </div>
   </div>
 
-  {#if isAdmin && mostrarConfig}
+  {#if canConfigurar && mostrarConfig}
     <AssetFuelConfigManagement on:close={() => (mostrarConfig = false)} />
   {/if}
 
-  {#if showExportModal}
-    <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-    <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <div class="modal-overlay" role="presentation" on:click={() => (showExportModal = false)}>
-      <div class="modal-content" role="dialog" aria-modal="true" aria-label="Exportar rendimiento mensual" on:click|stopPropagation>
-        <h3>Exportar rendimiento mensual</h3>
-        <p class="modal-hint">
-          Genera un .xlsx con una hoja por mes (todos los activos configurados, sin importar la pestaña activa).
-        </p>
-        <div class="modal-fechas">
-          <label class="field" for="exportFechaInicio">
-            <span class="field-lab">Desde</span>
-            <input id="exportFechaInicio" type="date" bind:value={exportFechaInicio} disabled={isExportingMensual} />
-          </label>
-          <label class="field" for="exportFechaFin">
-            <span class="field-lab">Hasta</span>
-            <input id="exportFechaFin" type="date" bind:value={exportFechaFin} disabled={isExportingMensual} />
-          </label>
-        </div>
-        <div class="create-actions">
-          <button type="button" class="btn-cancel" on:click={() => (showExportModal = false)} disabled={isExportingMensual}>Cancelar</button>
-          <button type="button" class="btn-create" on:click={confirmarExportarMensual} disabled={isExportingMensual}>
-            {isExportingMensual ? "Descargando..." : "Descargar"}
-          </button>
-        </div>
-      </div>
-    </div>
-  {/if}
 
   {#if isLoading}
     <div class="fuel-loader">
@@ -459,7 +395,6 @@
       </div>
     {:else}
       <div class="fuel-empty">
-        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#c7c6c2" stroke-width="1.6"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.5-4.5"></path></svg>
         <div class="fuel-empty-title">Ningún activo coincide con la búsqueda.</div>
         <div class="fuel-empty-sub">Prueba con otro nombre, combustible o quita el filtro.</div>
       </div>
@@ -470,7 +405,7 @@
 <style>
 .fuel-filtros-grid {
       display: grid;
-      grid-template-columns: 1fr auto 1fr;
+      grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 8px 16px;
       align-items: end;
       margin-bottom: 4px;
@@ -492,9 +427,10 @@
     }
     .config-btn-wrap {
       display: flex;
+      flex-wrap: wrap;
       justify-content: flex-end;
       align-items: end;
-      gap: 12px;
+      gap: 8px;
     }
     @media (max-width: 700px) {
       .fuel-filtros-grid {
@@ -578,30 +514,8 @@
     font-family: inherit;
     padding: 9px 20px;
     background: #fff;
-    color: #52514e;
+    color: #0b0b0b;
     border: 1px solid rgba(11, 11, 11, 0.12);
-    border-radius: 999px;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: 600;
-    height: 34px;
-  }
-  .btn-clear-filter:hover {
-    background: #f5f6f8;
-  }
-  .btn-config {
-    background: #52514e;
-    margin-left: auto;
-  }
-  .btn-config:hover {
-    background: #3d3c3a;
-  }
-  .btn-export {
-    font-family: inherit;
-    padding: 9px 20px;
-    background: #2e7d32;
-    color: #fff;
-    border: none;
     border-radius: 999px;
     cursor: pointer;
     font-size: 12px;
@@ -609,35 +523,75 @@
     height: 34px;
     white-space: nowrap;
   }
-  .btn-export:hover {
-    background: #256428;
+  .btn-clear-filter:hover {
+    background: #fafaf9;
   }
-  .btn-export:disabled {
+  .btn-config {
+    font-family: inherit;
+    padding: 9px 20px;
+    background: #fff;
+    color: #0b0b0b;
+    border: 1px solid rgba(11, 11, 11, 0.12);
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    height: 34px;
+    white-space: nowrap;
+    margin-left: auto;
+  }
+  .btn-config:hover {
+    background: #fafaf9;
+  }
+  .excel-slot {
+    display: contents;
+  }
+  .excel-slot :global(.btn-export) {
+    font-family: inherit;
+    padding: 9px 20px;
+    background: #fff;
+    color: #0b0b0b;
+    border: 1px solid rgba(11, 11, 11, 0.12);
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    height: 34px;
+    white-space: nowrap;
+  }
+  .excel-slot :global(.btn-export:hover) {
+    background: #fafaf9;
+  }
+  .excel-slot :global(.btn-export:disabled) {
     opacity: 0.6;
     cursor: not-allowed;
   }
   .tipo-selector {
     display: flex;
-    gap: 8px;
+    padding: 3px;
+    background: #efefed;
+    border-radius: 999px;
     align-self: center;
   }
   .tipo-pill {
     font-family: inherit;
-    background: rgba(42, 120, 214, 0.1);
-    color: #2a78d6;
+    background: transparent;
+    color: #0b0b0b;
     border: none;
     border-radius: 999px;
-    padding: 8px 16px;
+    padding: 7px 16px;
     font-size: 12px;
     cursor: pointer;
+    white-space: nowrap;
   }
   .tipo-pill-count {
     opacity: 0.65;
   }
   .tipo-pill--active {
-    background: #2a78d6;
-    color: #fff;
+    background: #fff;
+    color: #0b0b0b;
     font-weight: 600;
+    box-shadow: 0 1px 2px rgba(11, 11, 11, 0.1);
   }
   .fuel-loader {
     display: flex;
@@ -676,24 +630,27 @@
   }
   .fuel-chips {
     display: flex;
-    gap: 6px;
+    padding: 3px;
+    background: #efefed;
+    border-radius: 999px;
     flex-wrap: wrap;
   }
   .chip-mini {
     font-family: inherit;
-    border: 1px solid rgba(11, 11, 11, 0.1);
-    background: #fff;
-    color: var(--ink-muted);
+    background: transparent;
+    color: #0b0b0b;
+    border: none;
     border-radius: 999px;
-    padding: 7px 14px;
-    font-size: 11px;
-    font-weight: 600;
+    padding: 7px 16px;
+    font-size: 12px;
     cursor: pointer;
+    white-space: nowrap;
   }
   .chip-mini--active {
-    border: none;
-    background: rgba(42, 120, 214, 0.14);
-    color: #2a78d6;
+    background: #fff;
+    color: #0b0b0b;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(11, 11, 11, 0.1);
   }
   .fuel-toolbar-spacer {
     flex: 1;
@@ -841,102 +798,21 @@
 
   /* ---- Vacío ---- */
   .fuel-empty {
+    background: #fff;
+    border: 1px solid rgba(11, 11, 11, 0.08);
+    border-radius: 10px;
+    padding: 16px 20px;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 8px;
-    padding: 56px 0;
+    gap: 2px;
   }
   .fuel-empty-title {
     font-size: 13px;
-    font-weight: 600;
-    color: var(--ink-secondary);
+    color: #52514e;
   }
   .fuel-empty-sub {
-    font-size: 11px;
-    color: var(--ink-muted);
+    font-size: 12px;
+    color: #898781;
   }
 
-  /* ---- Modal "Exportar rendimiento mensual" ---- */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(11, 11, 11, 0.4);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-    padding: 24px;
-    overflow: auto;
-  }
-  .modal-content {
-    background: #fff;
-    padding: 28px;
-    border-radius: 20px;
-    width: 420px;
-    max-width: 100%;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  }
-  .modal-content h3 {
-    margin: 0 0 8px;
-    font-size: 16px;
-    font-weight: 700;
-    color: #0b0b0b;
-  }
-  .modal-hint {
-    margin: 0 0 18px;
-    font-size: 12px;
-    color: #52514e;
-  }
-  .modal-fechas {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-  .modal-fechas .field {
-    flex: 1;
-  }
-  .create-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-  }
-  .btn-cancel {
-    font-family: inherit;
-    background: #f0f0ef;
-    color: #52514e;
-    border: none;
-    border-radius: 999px;
-    padding: 9px 18px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .btn-cancel:hover {
-    background: #e4e4e2;
-  }
-  .btn-create {
-    font-family: inherit;
-    background: #2a78d6;
-    color: #fff;
-    border: none;
-    border-radius: 999px;
-    padding: 9px 18px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .btn-create:hover {
-    background: #256abf;
-  }
-  .btn-cancel:disabled,
-  .btn-create:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
 </style>

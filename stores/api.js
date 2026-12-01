@@ -40,6 +40,24 @@ async function refreshTokenOnce() {
     }
 }
 
+export const MENSAJE_SIN_CONEXION =
+    'No hay conexión con el servidor. Revise su conexión a internet e intente de nuevo.';
+
+/**
+ * fetch que traduce el fallo de red (servidor caído, sin internet, CORS) a un mensaje para
+ * el usuario: el navegador solo da un TypeError "Failed to fetch".
+ */
+async function fetchConRed(url, init) {
+    try {
+        return await fetch(url, init);
+    } catch (e) {
+        if (e instanceof TypeError) {
+            throw new Error(MENSAJE_SIN_CONEXION);
+        }
+        throw e;
+    }
+}
+
 async function fetchWithAuth(endpoint, options = {}, retryCount = 0) {
     const MAX_RETRIES = 1;
     const token = getTokenOrThrow();
@@ -51,7 +69,7 @@ async function fetchWithAuth(endpoint, options = {}, retryCount = 0) {
         ...(isFormData ? {} : { 'Content-Type': 'application/json; charset=UTF-8' })
     };
 
-    const response = await fetch(buildUrl(endpoint, options.version), {
+    const response = await fetchConRed(buildUrl(endpoint, options.version), {
         ...options,
         headers: { ...defaultHeaders, ...options.headers }
     });
@@ -104,17 +122,52 @@ async function fetchWithAuth(endpoint, options = {}, retryCount = 0) {
 }
 
 /**
+ * El nombre del archivo que manda el back en Content-Disposition (filename*=UTF-8''… o filename="…"),
+ * o null si no viene.
+ * @param {string|null|undefined} cabecera
+ */
+export function nombreDeDescarga(cabecera) {
+    if (!cabecera) return null;
+    const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cabecera);
+    if (utf8) {
+        try {
+            return decodeURIComponent(utf8[1].trim().replace(/^"|"$/g, ''));
+        } catch {
+            // Mal codificado: se prueba con el nombre simple.
+        }
+    }
+    const simple = /filename="?([^";]+)"?/i.exec(cabecera);
+    return simple ? simple[1].trim() : null;
+}
+
+/** El mensaje que manda el back en una respuesta de error (JSON con message/mensaje o texto corto). */
+async function motivoDelError(response) {
+    try {
+        const texto = (await response.text())?.trim();
+        if (!texto) return null;
+        try {
+            const j = JSON.parse(texto);
+            return j?.message || j?.mensaje || j?.detail || null;
+        } catch {
+            return texto.length <= 300 && !texto.startsWith('<') ? texto : null;
+        }
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Descarga un archivo binario (ej. exports a Excel) reutilizando la autenticación,
  * el refresh de token en 401 y el manejo de 403 del resto de la app.
  * @param {string} endpoint - Ruta relativa, misma convención que fetchWithAuth (ej. 'vehicle/export').
- * @param {string} filename - Nombre con el que se descarga el archivo en el navegador.
+ * @param {string} filename - Nombre con el que se descarga si el back no manda uno (Content-Disposition).
  * @param {object} options - { version, headers, ...resto de opciones de fetch }.
  */
 export async function download(endpoint, filename, options = {}, retryCount = 0) {
     const MAX_RETRIES = 1;
     const token = getTokenOrThrow();
 
-    const response = await fetch(buildUrl(endpoint, options.version), {
+    const response = await fetchConRed(buildUrl(endpoint, options.version), {
         method: 'GET',
         ...options,
         headers: { 'Authorization': `Bearer ${token}`, ...options.headers }
@@ -130,23 +183,42 @@ export async function download(endpoint, filename, options = {}, retryCount = 0)
     }
 
     if (!response.ok) {
-        throw new Error(`Error ${response.status}: no se pudo descargar el archivo.`);
+        // El back explica el motivo ("No hay historial de rendimiento para este activo", "Falta el
+        // filtro tipo"…): se muestra ese texto y no solo el código.
+        const motivo = await motivoDelError(response);
+        throw new Error(motivo || `Error ${response.status}: no se pudo descargar el archivo.`);
     }
 
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename;
+    a.download = nombreDeDescarga(response.headers?.get?.('Content-Disposition')) || filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 }
 
+/**
+ * /uploads/** ya no es público: la URL lleva la credencial de archivos (?k=) que entregan el
+ * login y el refresh, porque <img src> y window.open no pueden enviar el header Authorization.
+ * Las URL que no son de /uploads se devuelven igual.
+ * @param {string} url
+ */
+export function conAccesoArchivo(url) {
+    if (typeof url !== 'string' || !url.includes('/uploads/')) return url;
+    // Respaldo: una sesión iniciada antes del cambio aún no tiene token de archivos hasta el
+    // próximo refresco; el backend también acepta el access token en ?k=.
+    const k = localStorage.getItem('archivosToken') || localStorage.getItem('accessToken');
+    if (!k) return url;
+    const limpia = url.replace(/([?&])k=[^&]*(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, '');
+    return `${limpia}${limpia.includes('?') ? '&' : '?'}k=${encodeURIComponent(k)}`;
+}
+
 export function getFileUrl(relativePath) {
     if (!relativePath) return null;
-    if (relativePath.startsWith('http')) return relativePath;
+    if (relativePath.startsWith('http')) return conAccesoArchivo(relativePath);
     const BASE_URL = import.meta.env.VITE_API_BASE_URL;
     // Los *DocumentStorageService del backend devuelven la ruta con "/" inicial
     // (ej. "/uploads/documents/fuel/..."), así que concatenar sin normalizar deja
@@ -155,7 +227,7 @@ export function getFileUrl(relativePath) {
     // devolviendo 403 en vez de servir el archivo.
     const base = BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL;
     const path = relativePath.startsWith('/') ? relativePath : `/${relativePath}`;
-    return `${base}${path}`;
+    return conAccesoArchivo(`${base}${path}`);
 }
 
 /**
@@ -170,6 +242,7 @@ export async function openDocumentSafely(url) {
         documentErrorVisible.set(true);
         return;
     }
+    url = conAccesoArchivo(url);
 
     try {
         const res = await fetch(url, { method: 'HEAD' });

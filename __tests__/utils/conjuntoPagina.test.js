@@ -1,0 +1,102 @@
+import { describe, it, expect } from 'vitest';
+import {
+  rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, partesDe, cuerpoEquipo,
+  borradorEquipo, esChoqueDeVersion, buscarEquipos, seriesRepetidas, estadoFicha, faltaEnFicha,
+} from '../../utils/conjuntoPagina.js';
+
+const eq = (id, nombre, estacionId = 1, extra = {}) => ({
+  id, nombre, estacionId, estacionNombre: estacionId === 1 ? 'Ayalas' : 'Cuche', conjuntoId: 40, activo: true, ...extra,
+});
+const MOTORES = { id: 40, nombre: 'Motores', disciplina: 'ELECTRICO', variosEquipos: true };
+
+describe('página de un conjunto: lógica', () => {
+  it('la dirección lleva la sección y el equipo a abrir', () => {
+    expect(rutaConjunto(40)).toBe('/subestaciones/configuracion/conjunto/40');
+    expect(rutaConjunto(40, { seccion: 'equipos', equipo: 55 })).toBe('/subestaciones/configuracion/conjunto/40?seccion=equipos&equipo=55');
+    expect(rutaConjunto('nuevo', { disciplina: 'ELECTRICO' })).toBe('/subestaciones/configuracion/conjunto/nuevo?disciplina=ELECTRICO');
+  });
+
+  it('cuenta las estaciones con más de un equipo activo (las dadas de baja no cuentan)', () => {
+    const lista = [eq(1, 'Motor 1'), eq(2, 'Motor 2'), eq(3, 'Motor 3'), eq(4, 'Motor 1', 2), eq(5, 'Motor 2', 2, { activo: false })];
+    expect(estacionesConVarios(lista)).toEqual([{ estacion: 'Ayalas', cantidad: 3 }]);
+  });
+
+  it('agrupa por estación; con «todas», también las que aún no tienen', () => {
+    const grupos = gruposPorEstacion([eq(2, 'Motor 2'), eq(1, 'Motor 10'), eq(3, 'Motor 1')], [
+      { id: 1, nombre: 'Ayalas', activa: true }, { id: 2, nombre: 'Cuche', activa: true }, { id: 3, nombre: 'Vieja', activa: false },
+    ], { conTodas: true });
+    expect(grupos.map((g) => g.estacionNombre)).toEqual(['Ayalas', 'Cuche']);
+    expect(grupos[0].equipos.map((e) => e.nombre)).toEqual(['Motor 1', 'Motor 2', 'Motor 10']);
+    expect(grupos[1].equipos).toEqual([]);
+  });
+
+  it('propone el siguiente nombre con el patrón de la estación', () => {
+    expect(proponerNombre([eq(1, 'Motor eléctrico 1'), eq(2, 'Motor eléctrico 6')], MOTORES)).toBe('Motor eléctrico 7');
+    // Estación vacía: toma el patrón de las demás y empieza en 1.
+    expect(proponerNombre([], MOTORES, [eq(9, 'Motor eléctrico 4', 2)])).toBe('Motor eléctrico 1');
+    expect(proponerNombre([], MOTORES, [])).toBe('Motores 1');
+    // Uno por estación: el nombre del conjunto.
+    expect(proponerNombre([], { nombre: 'Transformador', variosEquipos: false })).toBe('Transformador');
+  });
+
+  it('avisa si el nombre no sigue el patrón de los demás', () => {
+    const ayalas = [eq(1, 'Motor eléctrico 1'), eq(2, 'Motor eléctrico 2')];
+    expect(sigueElPatron('motor eléctrico 7', ayalas)).toBe(true);
+    expect(sigueElPatron('M7', ayalas)).toBe(false);
+    expect(sigueElPatron('Motor eléctrico', ayalas)).toBe(false);
+    expect(sigueElPatron('Lo que sea', [])).toBe(true);
+  });
+
+  it('las partes se envían sin repuestos vacíos; sin hoja de vida no se mandan repuestos', () => {
+    const partes = [{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, repuestos: [
+      { id: 70, nombre: ' Terminal ', unidad: 'unidad', vida: 'm6' }, { id: null, nombre: '', unidad: 'unidad', vida: '' }] }];
+    expect(cuerpoPartes(partes, true)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [
+      { id: 70, nombre: 'Terminal', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null }] }]);
+    expect(cuerpoPartes(partes, false)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false }]);
+  });
+
+  it('la vida útil del elemento («Se cambió completo») se lee del servidor y se envía con los repuestos', () => {
+    const conjunto = { elementos: [
+      { id: 31, nombre: 'Borneras', vidaUtilMeses: 6, vidaUtilHoras: null, repuestos: [] },
+      { id: 32, nombre: 'Cableado', vidaUtilMeses: null, vidaUtilHoras: 2000 },
+      { id: 33, nombre: 'Fusibles', vidaUtilMeses: null, vidaUtilHoras: null }] };
+    const partes = partesDe(conjunto);
+    expect(partes.map((p) => p.vida)).toEqual(['m6', 'h2000', '']);
+    expect(cuerpoPartes(partes, true).map((e) => [e.vidaUtilMeses, e.vidaUtilHoras])).toEqual([[6, null], [null, 2000], [null, null]]);
+    expect(cuerpoPartes(partes, false)[0]).not.toHaveProperty('vidaUtilMeses');
+  });
+
+  it('el cuerpo del equipo siempre incluye la disciplina del conjunto y limpia los vacíos', () => {
+    const b = { ...borradorEquipo(eq(1, ' Motor 3 ')), marca: ' ', anioAdquisicion: '2013', tieneManual: 'true', disciplinas: ['ELECTROMECANICO'] };
+    expect(cuerpoEquipo(b, { estacionId: '1', conjunto: MOTORES })).toMatchObject({
+      estacionId: 1, conjuntoId: 40, nombre: 'Motor 3', marca: null, anioAdquisicion: 2013, tieneManual: true,
+      disciplinas: ['ELECTRICO', 'ELECTROMECANICO'],
+    });
+  });
+
+  it('reconoce el aviso de versión del servidor y no lo confunde con otros 409', () => {
+    expect(esChoqueDeVersion({ status: 409, message: 'Otra persona guardó cambios en «Motores»…' })).toBe(true);
+    expect(esChoqueDeVersion({ status: 409, message: 'No se puede desmarcar «Hay varios por estación»…' })).toBe(false);
+    expect(esChoqueDeVersion({ status: 500, message: 'Otra persona guardó cambios' })).toBe(false);
+  });
+
+  it('el buscador encuentra equipos por nombre o serie, sin tildes, y marca series repetidas', () => {
+    const lista = [eq(1, 'Motor eléctrico 4', 1, { serie: '711512' }), eq(2, 'Motor eléctrico 5', 1, { serie: '711512' }), eq(3, 'Bomba 1', 1, { conjuntoId: 99 })];
+    const hallados = buscarEquipos(lista, [MOTORES], '7115');
+    expect(hallados.map((e) => e.nombre)).toEqual(['Motor eléctrico 4', 'Motor eléctrico 5']);
+    expect(hallados[0].conjuntoNombre).toBe('Motores');
+    expect(buscarEquipos(lista, [MOTORES], 'electrico 5').map((e) => e.id)).toEqual([2]);
+    expect(buscarEquipos(lista, [MOTORES], '7')).toEqual([]); // una letra no busca
+    expect(seriesRepetidas(hallados)).toEqual(['711512']);
+  });
+
+  it('la ficha técnica es completa, parcial o no existe', () => {
+    expect(estadoFicha({})).toBe('Sin ficha');
+    expect(estadoFicha({ marca: 'Siemens' })).toBe('Parcial');
+    expect(estadoFicha({ marca: 'S', modelo: 'M', potencia: 'P', serie: '1', anioAdquisicion: 2013 })).toBe('Completa');
+    expect(faltaEnFicha({ marca: 'Siemens', potencia: '200 HP', serie: '' })).toEqual(['modelo', 'serie', 'año']);
+    // Muchos datos pero sin modelo ni año: no es «Completa» (no puede decir «Completa · Falta modelo, año»).
+    expect(estadoFicha({ marca: 'Siemens', potencia: '200 HP', serie: '711504', tieneManual: true, cargoResponsable: 'Administrador de Unidad' })).toBe('Parcial');
+    expect(faltaEnFicha({ marca: 'S', modelo: 'M', potencia: 'P', serie: '1', anioAdquisicion: 2013 })).toEqual([]);
+  });
+});

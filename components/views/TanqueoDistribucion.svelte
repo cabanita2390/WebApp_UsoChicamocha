@@ -1,10 +1,11 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
   import { push } from "svelte-spa-router";
   import { data } from "../../stores/data.js";
   import { auth } from "../../stores/auth.js";
   import { addNotification } from "../../stores/ui.js";
-  import { getFileUrl, openDocumentSafely, download } from "../../stores/api.js";
+  import { getFileUrl, openDocumentSafely } from "../../stores/api.js";
   import { fuelDateRange, resetFuelDateRange } from "../../stores/fuelFilters.js";
   import Loader from "../shared/Loader.svelte";
   import DataGrid from "../shared/DataGrid.svelte";
@@ -28,33 +29,18 @@
   let showEditModal = false;
   let editingRow = null;
   let refuelingToDelete = null;
-  let isExporting = false;
 
-  async function handleExportarExcel() {
-    isExporting = true;
-    try {
-      const params = new URLSearchParams({ tipo });
-      if (area && area !== "TODAS") params.set("area", area);
-      if ($fuelDateRange.fechaInicio) params.set("fechaInicio", $fuelDateRange.fechaInicio);
-      if ($fuelDateRange.fechaFin) params.set("fechaFin", $fuelDateRange.fechaFin);
-      await download(`fuel/refueling/reporte/export?${params.toString()}`, "tanqueos_export.xlsx");
-    } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al descargar: ${e.message}` });
-    } finally {
-      isExporting = false;
-    }
-  }
   let reintegrandoRow = null;
   let elementosCargando = false;
 
   $: isLoading = $data.isLoading;
   $: isAdmin = $auth?.currentUser?.role === "ADMIN";
-  // Reintegrar y Editar exigen SUPERVISOR_OPERATIVO o ADMIN en el backend
-  // (FuelReintegrationController / SecurityConfig); Eliminar sigue siendo
-  // ADMIN-only (showDeleteButton más abajo).
+  // Combustibles: SUPERVISOR_OPERATIVO tiene CRUD completo, igual que ADMIN
+  // (reintegrar, editar y eliminar tanqueos; ver SecurityConfig).
   $: isSupervisorOperativo = $auth?.currentUser?.role === "SUPERVISOR_OPERATIVO";
   $: canReintegrar = isAdmin || isSupervisorOperativo;
   $: canEditar = isAdmin || isSupervisorOperativo;
+  $: canEliminar = isAdmin || isSupervisorOperativo;
   $: fuelTypes = $data.fuelTypes ?? [];
   $: fuelTypesById = Object.fromEntries(fuelTypes.map((t) => [t.id, t.nombre]));
   $: unidadMedidaById = Object.fromEntries(fuelTypes.map((t) => [t.id, t.unidadMedida]));
@@ -232,9 +218,10 @@
     </div>
 
     <div class="accion-btn-wrap">
-      <button type="button" class="btn-export" on:click={handleExportarExcel} disabled={isExporting}>
-        {isExporting ? "Descargando..." : "Exportar Excel"}
-      </button>
+      <!-- Lo mismo que la pantalla: su tipo, su área y sus fechas. -->
+      <span class="excel-slot"><BotonExcel claves="tanqueos" clase="btn-export"
+        contexto={{ tipo, area: area && area !== "TODAS" ? area : "" }}
+        periodo={{ desde: $fuelDateRange.fechaInicio, hasta: $fuelDateRange.fechaFin }} /></span>
       <button type="button" class="btn-filter btn-registrar" on:click={() => (showModal = true)}>+ Registrar tanqueo</button>
     </div>
   </div>
@@ -262,7 +249,7 @@
           on:action={handleResumenAction}
           on:pageChange={handleResumenPageChange}
           on:sizeChange={handleResumenSizeChange}
-          showDeleteButton={isAdmin}
+          showDeleteButton={canEliminar}
           variant="modern"
         />
       {:else}
@@ -444,12 +431,15 @@
   .btn-filter:hover {
     background: #256abf;
   }
-  .btn-export {
+  .excel-slot {
+    display: contents;
+  }
+  .excel-slot :global(.btn-export) {
     font-family: inherit;
     padding: 9px 20px;
-    background: #2e7d32;
-    color: #fff;
-    border: none;
+    background: #fff;
+    color: #0b0b0b;
+    border: 1px solid rgba(11, 11, 11, 0.12);
     border-radius: 999px;
     cursor: pointer;
     font-size: 12px;
@@ -457,10 +447,10 @@
     height: 34px;
     white-space: nowrap;
   }
-  .btn-export:hover {
-    background: #256428;
+  .excel-slot :global(.btn-export:hover) {
+    background: #fafaf9;
   }
-  .btn-export:disabled {
+  .excel-slot :global(.btn-export:disabled) {
     opacity: 0.6;
     cursor: not-allowed;
   }
@@ -468,7 +458,7 @@
     font-family: inherit;
     padding: 9px 20px;
     background: #fff;
-    color: #52514e;
+    color: #0b0b0b;
     border: 1px solid rgba(11, 11, 11, 0.12);
     border-radius: 999px;
     cursor: pointer;
@@ -478,27 +468,31 @@
     white-space: nowrap;
   }
   .btn-clear-filter:hover {
-    background: #f5f6f8;
+    background: #fafaf9;
   }
   .tipo-selector {
     display: flex;
-    gap: 8px;
+    padding: 3px;
+    background: #efefed;
+    border-radius: 999px;
     align-self: center;
   }
   .tipo-pill {
     font-family: inherit;
-    background: rgba(42, 120, 214, 0.1);
-    color: #2a78d6;
+    background: transparent;
+    color: #0b0b0b;
     border: none;
     border-radius: 999px;
-    padding: 8px 16px;
+    padding: 7px 16px;
     font-size: 12px;
     cursor: pointer;
+    white-space: nowrap;
   }
   .tipo-pill--active {
-    background: #2a78d6;
-    color: #fff;
+    background: #fff;
+    color: #0b0b0b;
     font-weight: 600;
+    box-shadow: 0 1px 2px rgba(11, 11, 11, 0.1);
   }
   .fuel-loader {
     display: flex;
@@ -538,8 +532,6 @@
   .dist-chip {
     font-size: 11px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     padding: 5px 12px;
     border-radius: 999px;
   }

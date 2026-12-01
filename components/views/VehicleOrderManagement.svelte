@@ -1,27 +1,26 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import DataGrid from '../shared/DataGrid.svelte';
   import Loader from '../shared/Loader.svelte';
   import ExecuteOrderModal from '../shared/ExecuteOrderModal.svelte';
   import { vehicleWorkOrderColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
   import { addNotification } from '../../stores/ui.js';
-  import { download } from '../../stores/api.js';
 
   export let overrideData = null;
   export let soloMotos = false;
 
-  $: workOrderInfo = overrideData ?? $data.vehicleWorkOrders;
+  $: workOrderInfo = overrideData ?? (soloMotos ? $data.motoWorkOrders : $data.vehicleWorkOrders);
   $: isLoading = $data.isLoading;
 
   let selectedWorkOrder = null;
-  let isExporting = false;
 
   function handlePageChange(event) {
-    data.fetchVehicleWorkOrders(event.detail, workOrderInfo.pageSize);
+    data.fetchVehicleWorkOrders(event.detail, workOrderInfo.pageSize, soloMotos);
   }
 
   function handleSizeChange(event) {
-    data.fetchVehicleWorkOrders(0, event.detail);
+    data.fetchVehicleWorkOrders(0, event.detail, soloMotos);
   }
 
   function handleAction(event) {
@@ -33,7 +32,7 @@
 
   async function handleExecute(event) {
     try {
-      await data.executeVehicleWorkOrder(event.detail);
+      await data.executeVehicleWorkOrder(event.detail, soloMotos);
       const orderNumber = selectedWorkOrder?.order?.consecutive || '?????';
       addNotification({ id: Date.now(), text: `Orden ${orderNumber} ejecutada con éxito.` });
       selectedWorkOrder = null;
@@ -46,19 +45,6 @@
     selectedWorkOrder = null;
   }
 
-  async function handleExport() {
-    isExporting = true;
-    try {
-      const endpoint = soloMotos ? 'order/vehicle/export?soloMotos=true' : 'order/vehicle/export';
-      const filename = soloMotos ? 'ordenes_motos.xlsx' : 'ordenes_vehiculos.xlsx';
-      await download(endpoint, filename);
-      addNotification({ id: Date.now(), text: soloMotos ? 'Órdenes de motos descargadas.' : 'Órdenes de vehículos descargadas.' });
-    } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al descargar: ${e.message}` });
-    } finally {
-      isExporting = false;
-    }
-  }
 </script>
 
 <div class="vehicle-module">
@@ -70,12 +56,10 @@
       </div>
     {:else}
       <div class="vehicle-toolbar">
-        <button type="button" class="vehicle-btn" on:click={() => data.fetchVehicleWorkOrders()}>
+        <button type="button" class="vehicle-btn" on:click={() => data.fetchVehicleWorkOrders(0, 20, soloMotos)}>
           Refrescar
         </button>
-        <button type="button" class="vehicle-btn vehicle-btn--export" on:click={handleExport} disabled={isExporting}>
-          {isExporting ? 'Descargando...' : 'Exportar Excel'}
-        </button>
+        <BotonExcel claves={soloMotos ? "ordenes-motos" : "ordenes-vehiculos"} />
       </div>
       <div class="vehicle-table-wrap vehicle-table-wrap--inset">
         <DataGrid
@@ -102,3 +86,4 @@
     on:cancel={handleCancelExecute}
   />
 {/if}
+
