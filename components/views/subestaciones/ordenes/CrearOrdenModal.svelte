@@ -103,6 +103,9 @@
       <div class="hallazgo">
         <span class="lab">Qué se encontró</span>
         <span>{hallazgo.observaciones}</span>
+        {#each (hallazgo.elementos ?? []).filter((m) => m.conHallazgo) as m}
+          <span class="donde"><strong>{m.equipoNombre ?? m.conjuntoNombre ?? "Sin conjunto"} › {m.nombre}</strong>{m.hallazgoDetalle ? `: ${m.hallazgoDetalle}` : ""}</span>
+        {/each}
         <span class="gris">{hallazgo.actividadNombre ?? hallazgo.descripcionLibre ?? ""} · {hallazgo.responsable} ·
           {hallazgo.evidencias?.length ?? 0} foto(s)</span>
       </div>
@@ -322,5 +325,8 @@
     background: #fff;
     border: 1px solid rgba(11, 11, 11, 0.14);
     color: #0b0b0b;
+  }
+  .donde {
+    font-size: 13px;
   }
 </style>

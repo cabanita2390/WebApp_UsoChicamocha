@@ -128,6 +128,27 @@ describe('Hoja de vida de una estación', () => {
     expect(screen.getByText('Carga inicial')).toBeTruthy();
   });
 
+  it('horas que no cuadran con la lectura anterior se muestran con aviso (tarjeta y visita)', async () => {
+    substationAdmin.hojaVidaEquipo.mockResolvedValue({ ...MOTOR3,
+      equipo: { ...MOTOR3.equipo, ultimaLecturaHoras: 120, ultimaLecturaSospechosa: true } });
+    substationAdmin.visitasDeEquipo.mockResolvedValue({ ...VISITAS,
+      content: [{ ...VISITAS.content[0], horas: 120, horasSospechosas: true }] });
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await screen.findByRole('dialog', { name: 'Hoja de vida · Motor eléctrico 3' });
+    expect(await screen.findByText('No cuadra con la lectura anterior: revisar')).toBeTruthy();
+    expect(await screen.findByText(/no cuadra con la lectura anterior$/)).toBeTruthy();
+  });
+
+  it('una visita con hallazgo en otro equipo lo dice sin alarmar', async () => {
+    substationAdmin.visitasDeEquipo.mockResolvedValue({ ...VISITAS,
+      content: [{ ...VISITAS.content[0], resultado: 'CON_HALLAZGOS', seguimiento: 'Hallazgo en otro equipo: Motor eléctrico 4', hallazgoEnOtroEquipo: true }] });
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    const seg = await screen.findByText('Hallazgo en otro equipo: Motor eléctrico 4');
+    expect(seg.classList.contains('otro')).toBe(true);
+  });
+
   it('anterior y siguiente pasan al otro equipo sin cerrar', async () => {
     render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
     await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));

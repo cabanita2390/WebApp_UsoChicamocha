@@ -11,7 +11,8 @@
   import { flash } from "../../../../stores/subestacionesToast.js";
 
   /**
-   * [{ elementoId, nombre, pideDetalle, provisional, repuestos }] en el orden en que los ve el operario.
+   * [{ elementoId, nombre, pideDetalle, provisional, vida, repuestos }] en el orden en que los ve el operario.
+   * vida: cada cuánto se cambia el elemento completo («m6» / «h2000» / «»).
    * repuestos: [{ id, nombre, unidad, vida («m6» / «h2000» / «»), provisional }].
    */
   export let lista = [];
@@ -242,13 +243,23 @@
                   <span class="reps-titulo">Repuestos de «{x.nombre}»</span>
                   <span class="sub-field-hint">
                     Piezas que se cambian en este elemento. En la visita el operario las ve como botones en el paso «Repuestos»,
-                    junto con «Se cambió completo» y «Otro». Son opcionales.
+                    junto con «Se cambió completo» y «Otro». Los repuestos son opcionales.
                   </span>
-                  {#if (x.repuestos ?? []).length}
-                    <div class="rep-cab" aria-hidden="true">
-                      <span>Nombre del repuesto</span><span>Se cambia cada</span><span>Unidad</span><span></span>
+                  <div class="rep-cab" aria-hidden="true">
+                    <span>Nombre del repuesto</span><span>Se cambia cada</span><span>Unidad</span><span></span>
+                  </div>
+                  <div class="rep rep-completo">
+                    <div class="rep-fila">
+                      <span class="completo-txt">
+                        Se cambió completo («{x.nombre}»)
+                        <span class="sub-field-hint">Cuando el operario cambia el elemento entero.</span>
+                      </span>
+                      <select class="sub-select" bind:value={x.vida} aria-label="Se cambia cada, elemento completo {x.nombre}">
+                        {#each opcionesVidaUtil(x.vida) as o}<option value={o.value}>{o.label}</option>{/each}
+                      </select>
+                      <span></span><span></span>
                     </div>
-                  {/if}
+                  </div>
                   {#each x.repuestos ?? [] as r, j (r.id ?? `n${j}`)}
                     <div class="rep" class:revisar={r.provisional}>
                       {#if r.provisional}
@@ -534,6 +545,15 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+  .rep-completo {
+    padding-bottom: 6px;
+    border-bottom: 1px solid #e3e8f0;
+  }
+  .completo-txt {
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
   }
   .rep.revisar {
     padding: 8px 10px;

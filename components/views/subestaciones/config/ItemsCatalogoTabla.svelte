@@ -74,7 +74,7 @@
       <!-- svelte-ignore a11y-no-static-element-interactions -->
       <div class="buscador" on:focusin={() => (buscando = true)} on:focusout={(e) => !e.currentTarget.contains(e.relatedTarget) && (buscando = false)}>
         <input class="sub-buscar-tabla" class:ancho={conEquipos} type="search" bind:value={q}
-          placeholder={conEquipos ? `Buscar ${textos.singular}, elemento o equipo (nombre o serie)` : `Buscar ${textos.singular}…`}
+          placeholder={conEquipos ? `Buscar ${textos.singular}, elemento, equipo o serie` : `Buscar ${textos.singular}…`}
           aria-label={`Buscar ${textos.singular}`} />
         {#if buscando && equiposHallados.length}
           <div class="hallados" role="listbox" aria-label="Equipos encontrados">
@@ -189,7 +189,7 @@
     position: relative;
   }
   .sub-buscar-tabla.ancho {
-    width: 320px;
+    width: 340px;
     max-width: 100%;
   }
   .hallados {

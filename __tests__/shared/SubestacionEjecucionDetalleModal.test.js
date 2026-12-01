@@ -187,6 +187,19 @@ describe('SubestacionEjecucionDetalleModal', () => {
     expect(screen.queryByText('Sin conjunto')).toBeNull();
   });
 
+  it('con hallazgo resalta el elemento donde está el problema y lo que le encontraron', () => {
+    render(SubestacionEjecucionDetalleModal, { ejecucion: { ...ejecucionBase, disciplina: 'ELECTRICO', resultado: 'CON_HALLAZGOS',
+      conjuntos: [{ id: 6, nombre: 'Motores' }],
+      elementos: [
+        { id: 31, nombre: 'Borneras de potencia', conjuntoId: 6, equipoNombre: 'Motor 4', conHallazgo: true, hallazgoDetalle: 'Borne T2 recalentado' },
+        { id: 32, nombre: 'Cableado y conexiones', conjuntoId: 6, equipoNombre: 'Motor 2', conHallazgo: false },
+      ] } });
+    const conProblema = screen.getByText('Borneras de potencia', { exact: false }).closest('.chip-item');
+    expect(conProblema.classList.contains('problema')).toBe(true);
+    expect(conProblema.textContent).toContain('problema: Borne T2 recalentado');
+    expect(screen.getByText('Cableado y conexiones').closest('.chip-item').classList.contains('problema')).toBe(false);
+  });
+
   it('muestra la disciplina con su nombre visible', () => {
     render(SubestacionEjecucionDetalleModal, { ejecucion: { ...ejecucionBase, disciplina: 'ELECTRICO', conjuntos: [], elementos: [] } });
 

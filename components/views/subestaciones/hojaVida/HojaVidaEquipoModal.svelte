@@ -119,7 +119,9 @@
         { k: `Visitas ${anio}`, v: hv.visitasAnio },
         { k: "Hallazgos abiertos", v: hv.hallazgosAbiertos, clase: hv.hallazgosAbiertos ? "bad" : "" },
         { k: "Próximo cambio de repuesto", v: proximoCambioTexto(hv.proximoCambio) ?? "—", clase: proximoCambioClase(hv.proximoCambio) },
-        ...(eq?.llevaHoras ? [{ k: "Horas de motor", v: horasTexto(eq.ultimaLecturaHoras) }] : []),
+        ...(eq?.llevaHoras ? [{ k: "Horas de motor", v: horasTexto(eq.ultimaLecturaHoras),
+          // La última lectura no cuadra (p. ej. menor que la anterior): se muestra, pero se avisa.
+          ...(eq.ultimaLecturaSospechosa ? { clase: "warn", nota: "No cuadra con la lectura anterior: revisar" } : {}) }] : []),
       ]
     : [];
   $: PESTANAS = hv
@@ -147,6 +149,7 @@
   $: uso = hv
     ? [
         ...(eq?.llevaHoras ? [["Horas de funcionamiento", eq.ultimaLecturaHoras != null ? `${horasTexto(eq.ultimaLecturaHoras)} · leídas el ${fechaCorta(eq.ultimaLecturaFecha)}` : "Nunca se han leído"]] : []),
+        ...(eq?.llevaHoras && eq.ultimaLecturaSospechosa ? [["Aviso de horas", "La última lectura no cuadra con la anterior: revisar el horómetro."]] : []),
         [`Visitas de ${disciplinaLabel(disciplina)} en ${anio}`, hv.visitasAnio],
         ["Última visita", hv.ultimaVisita ? fechaCorta(hv.ultimaVisita) : "—"],
         ["Hallazgos abiertos", hv.hallazgosAbiertos || "Ninguno"],
@@ -189,7 +192,7 @@
         {/if}
         <div class="cifras" style="grid-template-columns:repeat({cifras.length}, minmax(0, 1fr))">
           {#each cifras as c}
-            <div class="cifra"><span class="k">{c.k}</span><span class="v {c.clase ?? ''}">{c.v}</span></div>
+            <div class="cifra"><span class="k">{c.k}</span><span class="v {c.clase ?? ''}">{c.v}</span>{#if c.nota}<span class="nota">{c.nota}</span>{/if}</div>
           {/each}
         </div>
         <div class="pestanas" role="tablist" aria-label="Secciones de la hoja de vida">
@@ -233,9 +236,9 @@
                   <td>
                     <span class="sub-badge" style="color:{rb.c};background:{rb.bg}">{rb.g} {rb.l}</span>
                     {#if v.observaciones}<div class="obs">{v.observaciones}</div>{/if}
-                    {#if v.seguimiento}<div class="seg">{v.seguimiento}</div>{/if}
+                    {#if v.seguimiento}<div class="seg" class:otro={v.hallazgoEnOtroEquipo}>{v.seguimiento}</div>{/if}
                   </td>
-                  <td>{v.repuestos ?? "—"}{#if v.horas != null}<div class="sub">Horas: {horasTexto(v.horas)}</div>{/if}</td>
+                  <td>{v.repuestos ?? "—"}{#if v.horas != null}<div class="sub">Horas: {horasTexto(v.horas)}{#if v.horasSospechosas}<span class="sospechosa">&nbsp;· no cuadra con la lectura anterior</span>{/if}</div>{/if}</td>
                 </tr>
               {:else}
                 <tr><td colspan="6" class="vacio">Ninguna visita en {anio}{soloHallazgo ? " con hallazgo" : ""}.</td></tr>
@@ -251,7 +254,7 @@
             </div>
           {/if}
         {:else if pestana === "elementos"}
-          <p class="intro">Las partes de {eq.nombre} que el operario puede marcar. Clic en una para ver su historia.</p>
+          <p class="intro">Los elementos de {eq.nombre} que el operario puede marcar. Clic en uno para ver su historia.</p>
           <table class="tabla">
             <colgroup><col style="width:26%" /><col style="width:120px" /><col style="width:110px" /><col /><col style="width:22%" /></colgroup>
             <thead><tr><th>Elemento</th><th>Veces en {anio}</th><th>Última vez</th><th>Lo último que anotaron</th><th>Repuestos</th></tr></thead>
@@ -267,6 +270,7 @@
                     {:else}
                       <span class="sin-historia">{el.nombre}</span>
                     {/if}
+                    {#if el.hallazgoAbierto}<span class="sub-badge bad hallazgo-el">Hallazgo abierto</span>{/if}
                   </td>
                   <td class="num">{el.vecesAnio}</td>
                   <td>{el.ultimaVez ? fechaCorta(el.ultimaVez) : "Nunca"}</td>
@@ -283,7 +287,7 @@
                             <tr>
                               <td class="fuerte">{fechaCorta(x.fecha)}</td>
                               <td><button class="enlace" on:click={() => abrirVisita(x.ejecucionId)}>{x.origen}</button></td>
-                              <td>{x.nota ?? "—"}</td>
+                              <td>{x.nota ?? (x.conHallazgo ? "" : "—")}{#if x.conHallazgo}<span class="sospechosa">{x.nota ? " · " : ""}Problema{x.hallazgoDetalle ? `: ${x.hallazgoDetalle}` : ""}</span>{/if}</td>
                               <td>{x.repuesto ?? "—"}</td>
                               <td>{x.responsable}</td>
                             </tr>
@@ -589,6 +593,11 @@
     font-weight: 600;
     color: #7a5000;
   }
+  /* El hallazgo de la visita fue en otro equipo: solo informa. */
+  .seg.otro {
+    font-weight: 500;
+    color: #52514e;
+  }
   .gris {
     color: #3f3e3b;
   }
@@ -692,5 +701,17 @@
     .cifras {
       grid-template-columns: 1fr 1fr !important;
     }
+  }
+  .cifra .nota {
+    display: block;
+    font-size: 12px;
+    color: #7a5000;
+  }
+  .sospechosa {
+    color: #7a5000;
+    font-weight: 600;
+  }
+  .hallazgo-el {
+    margin-left: 6px;
   }
 </style>

@@ -30,7 +30,12 @@
    * elementos sin conjunto: van en su propio grupo, al final.
    */
   function agruparIntervenido(e) {
-    const etiqueta = (m) => (m.detalle ? `${m.nombre}: ${m.detalle}` : m.nombre);
+    // Con hallazgo, el elemento donde está el problema va resaltado y con lo que le encontraron (V57).
+    const etiqueta = (m) => ({
+      t: m.detalle ? `${m.nombre}: ${m.detalle}` : m.nombre,
+      problema: !!m.conHallazgo,
+      que: m.hallazgoDetalle ?? null,
+    });
     // Un grupo por conjunto y, si el conjunto tiene varios equipos, por equipo («Motores › Motor eléctrico 3»).
     const grupos = (e.conjuntos ?? []).flatMap((c) => {
       const suyos = (e.elementos ?? []).filter((m) => m.conjuntoId === c.id);
@@ -45,7 +50,7 @@
     if (e.conjuntoOtro) grupos.push({ titulo: `Otro: ${e.conjuntoOtro}`, items: [] });
     const sueltos = [
       ...(e.elementos ?? []).filter((m) => !m.conjuntoId || !(e.conjuntos ?? []).some((c) => c.id === m.conjuntoId)).map(etiqueta),
-      ...(e.elementoOtro ? [`Otro: ${e.elementoOtro}`] : []),
+      ...(e.elementoOtro ? [{ t: `Otro: ${e.elementoOtro}` }] : []),
     ];
     if (sueltos.length) grupos.push({ titulo: "Sin conjunto", items: sueltos });
     return grupos;
@@ -144,7 +149,7 @@
                 <div class="dl">
                   <span class="dl-lab">{grupo.titulo}</span>
                   <span class="chips">
-                    {#each grupo.items as nombre}<span class="chip-item">{nombre}</span>{:else}<span class="sin-elem">Sin elementos marcados</span>{/each}
+                    {#each grupo.items as it}<span class="chip-item" class:problema={it.problema}>{it.t}{#if it.problema}<span class="problema-que">· problema{#if it.que}: {it.que}{/if}</span>{/if}</span>{:else}<span class="sin-elem">Sin elementos marcados</span>{/each}
                   </span>
                 </div>
               {/each}
@@ -175,7 +180,7 @@
             {#each ejecucion.lecturasHoras as l (l.equipoId)}
               <div class="dl">
                 <span class="dl-lab">{l.equipoNombre}</span>
-                <span class="dl-val">{horasTexto(l.horas)}{#if l.sospechosa} · <span class="sospechosa">menor que la lectura anterior, revisar</span>{/if}</span>
+                <span class="dl-val">{horasTexto(l.horas)}{#if l.sospechosa}<span class="sospechosa">&nbsp;· no cuadra con la lectura anterior, revisar</span>{/if}</span>
               </div>
             {/each}
           </div>
@@ -437,5 +442,15 @@
   .sospechosa {
     color: #8a5b00;
     font-weight: 600;
+  }
+  .chip-item.problema {
+    background: #fdecea;
+    border-color: #e9a8a2;
+    color: #8c1d18;
+  }
+  .problema-que {
+    font-weight: 600;
+    /* Svelte quita el espacio del inicio del texto: la separación va por margen. */
+    margin-left: 0.3em;
   }
 </style>

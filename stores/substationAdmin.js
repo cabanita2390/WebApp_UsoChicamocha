@@ -39,8 +39,9 @@ export const substationAdmin = {
     cambiarEstadoConjunto: (id, activa) =>
         fetchWithAuth(`substation/conjuntos/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
     /**
-     * Lo que tiene adentro el conjunto, en orden: [{ elementoId | nombre, pideDetalle, repuestos? }]. Reemplaza la
+     * Lo que tiene adentro el conjunto, en orden: [{ elementoId | nombre, pideDetalle, vidaUtilMeses, vidaUtilHoras, repuestos? }]. Reemplaza la
      * lista. repuestos: [{ id | nombre, unidad, vidaUtilMeses, vidaUtilHoras }]; sin repuestos (undefined) no se tocan.
+     * vidaUtilMeses / vidaUtilHoras del elemento (cada cuánto se cambia «completo», nunca los dos): solo se toman junto con repuestos.
      */
     guardarElementosConjunto: (id, elementos, version) =>
         fetchWithAuth(`substation/conjuntos/${id}/elementos`, { method: 'PUT', body: json({ elementos, ...(version != null ? { version } : {}) }) }),

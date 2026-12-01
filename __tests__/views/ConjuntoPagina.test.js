@@ -156,12 +156,12 @@ describe('Página de un conjunto', () => {
     await fireEvent.click(screen.getByText('Guardar elementos'));
 
     await waitFor(() => expect(substationAdmin.guardarElementosConjunto).toHaveBeenCalledWith(40, [
-      { elementoId: 31, nombre: 'Borneras de potencia', pideDetalle: false, repuestos: [
+      { elementoId: 31, nombre: 'Borneras de potencia', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [
         { id: 70, nombre: 'Terminal de ojo 4/0', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null },
         { id: 71, nombre: 'Terminal 4/0 grande', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: null },
       ] },
-      { elementoId: 32, nombre: 'Fusibles', pideDetalle: false, repuestos: [] },
-      { elementoId: null, nombre: 'Rodamientos', pideDetalle: true, repuestos: [] },
+      { elementoId: 32, nombre: 'Fusibles', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [] },
+      { elementoId: null, nombre: 'Rodamientos', pideDetalle: true, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [] },
     ], 3));
     expect(get(subestacionesToast)?.text).toMatch(/Elementos guardados/);
   });

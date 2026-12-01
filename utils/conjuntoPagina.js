@@ -25,13 +25,14 @@ export function datosDe(conjunto, disciplinaInicial = "") {
     };
 }
 
-/** Lo que se edita en «Elementos y repuestos»: los elementos del conjunto con sus repuestos. */
+/** Lo que se edita en «Elementos y repuestos»: los elementos del conjunto con su vida útil («Se cambió completo») y sus repuestos. */
 export function partesDe(conjunto) {
     return (conjunto?.elementos ?? []).map((e) => ({
         elementoId: e.id,
         nombre: e.nombre,
         pideDetalle: !!e.pideDetalle,
         provisional: !!e.provisional,
+        vida: vidaUtilAValor(e),
         repuestos: (e.repuestos ?? []).map((r) => ({
             id: r.id,
             nombre: r.nombre,
@@ -44,7 +45,7 @@ export function partesDe(conjunto) {
 
 /**
  * Lo que se envía al guardar las partes. Sin hoja de vida (conRepuestos = false) no se mandan repuestos y el
- * servidor no los toca; los repuestos sin nombre (una fila vacía) no se envían.
+ * servidor no los toca (ni la vida útil del elemento, que viaja junto con los repuestos); los repuestos sin nombre (una fila vacía) no se envían.
  */
 export function cuerpoPartes(partes, conRepuestos) {
     return partes.map((e) => ({
@@ -53,6 +54,7 @@ export function cuerpoPartes(partes, conRepuestos) {
         pideDetalle: e.pideDetalle,
         ...(conRepuestos
             ? {
+                  ...valorAVidaUtil(e.vida),
                   repuestos: (e.repuestos ?? [])
                       .filter((r) => String(r.nombre ?? "").trim())
                       .map((r) => ({ id: r.id, nombre: r.nombre.trim(), unidad: r.unidad, ...valorAVidaUtil(r.vida) })),
@@ -208,10 +210,13 @@ export const ORIGEN_EQUIPO = { SCRIPT: "Carga inicial", ADMIN: "Configuración",
 
 const CAMPOS_FICHA = ["codigo", "marca", "modelo", "potencia", "serie", "anioAdquisicion", "cargoResponsable"];
 
-/** «Completa», «Parcial» o «Sin ficha» según cuántos datos de la ficha técnica tiene. */
+/**
+ * «Sin ficha» si no tiene ningún dato; «Completa» si tiene todos los de la placa (marca, modelo,
+ * potencia, serie y año); si no, «Parcial» (y faltaEnFicha dice cuáles faltan).
+ */
 export function estadoFicha(e) {
     const n = CAMPOS_FICHA.filter((k) => e[k] != null && e[k] !== "").length + (e.tieneManual != null ? 1 : 0);
-    return n === 0 ? "Sin ficha" : n >= 5 ? "Completa" : "Parcial";
+    return n === 0 ? "Sin ficha" : faltaEnFicha(e).length === 0 ? "Completa" : "Parcial";
 }
 
 /** Los datos principales de la placa que aún faltan, en palabras del usuario: «modelo, año». */

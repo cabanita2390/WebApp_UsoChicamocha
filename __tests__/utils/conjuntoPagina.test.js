@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, cuerpoEquipo,
+  rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, partesDe, cuerpoEquipo,
   borradorEquipo, esChoqueDeVersion, buscarEquipos, seriesRepetidas, estadoFicha, faltaEnFicha,
 } from '../../utils/conjuntoPagina.js';
 
@@ -50,9 +50,20 @@ describe('página de un conjunto: lógica', () => {
   it('las partes se envían sin repuestos vacíos; sin hoja de vida no se mandan repuestos', () => {
     const partes = [{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, repuestos: [
       { id: 70, nombre: ' Terminal ', unidad: 'unidad', vida: 'm6' }, { id: null, nombre: '', unidad: 'unidad', vida: '' }] }];
-    expect(cuerpoPartes(partes, true)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, repuestos: [
+    expect(cuerpoPartes(partes, true)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [
       { id: 70, nombre: 'Terminal', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null }] }]);
     expect(cuerpoPartes(partes, false)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false }]);
+  });
+
+  it('la vida útil del elemento («Se cambió completo») se lee del servidor y se envía con los repuestos', () => {
+    const conjunto = { elementos: [
+      { id: 31, nombre: 'Borneras', vidaUtilMeses: 6, vidaUtilHoras: null, repuestos: [] },
+      { id: 32, nombre: 'Cableado', vidaUtilMeses: null, vidaUtilHoras: 2000 },
+      { id: 33, nombre: 'Fusibles', vidaUtilMeses: null, vidaUtilHoras: null }] };
+    const partes = partesDe(conjunto);
+    expect(partes.map((p) => p.vida)).toEqual(['m6', 'h2000', '']);
+    expect(cuerpoPartes(partes, true).map((e) => [e.vidaUtilMeses, e.vidaUtilHoras])).toEqual([[6, null], [null, 2000], [null, null]]);
+    expect(cuerpoPartes(partes, false)[0]).not.toHaveProperty('vidaUtilMeses');
   });
 
   it('el cuerpo del equipo siempre incluye la disciplina del conjunto y limpia los vacíos', () => {
@@ -84,6 +95,8 @@ describe('página de un conjunto: lógica', () => {
     expect(estadoFicha({ marca: 'Siemens' })).toBe('Parcial');
     expect(estadoFicha({ marca: 'S', modelo: 'M', potencia: 'P', serie: '1', anioAdquisicion: 2013 })).toBe('Completa');
     expect(faltaEnFicha({ marca: 'Siemens', potencia: '200 HP', serie: '' })).toEqual(['modelo', 'serie', 'año']);
+    // Muchos datos pero sin modelo ni año: no es «Completa» (no puede decir «Completa · Falta modelo, año»).
+    expect(estadoFicha({ marca: 'Siemens', potencia: '200 HP', serie: '711504', tieneManual: true, cargoResponsable: 'Administrador de Unidad' })).toBe('Parcial');
     expect(faltaEnFicha({ marca: 'S', modelo: 'M', potencia: 'P', serie: '1', anioAdquisicion: 2013 })).toEqual([]);
   });
 });
