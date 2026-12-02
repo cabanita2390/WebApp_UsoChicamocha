@@ -147,7 +147,7 @@
             <div class="intervenido">
               {#each intervenido as grupo}
                 <div class="dl">
-                  <span class="dl-lab">{grupo.titulo}</span>
+                  <span class="dl-lab equipo">{grupo.titulo}</span>
                   <span class="chips">
                     {#each grupo.items as it}<span class="chip-item" class:problema={it.problema}>{it.t}{#if it.problema}<span class="problema-que">· problema{#if it.que}: {it.que}{/if}</span>{/if}</span>{:else}<span class="sin-elem">Sin elementos marcados</span>{/each}
                   </span>
@@ -164,7 +164,7 @@
           <div class="intervenido">
             {#each ejecucion.repuestos as r (r.id)}
               <div class="dl">
-                <span class="dl-lab">{r.equipoNombre ? `${r.equipoNombre} › ` : ""}{r.elementoNombre}</span>
+                <span class="dl-lab equipo">{r.equipoNombre ? `${r.equipoNombre} › ` : ""}{r.elementoNombre}</span>
                 <span class="dl-val">
                   {r.repuestoNombre} · {cantidadTexto(r.cantidad, r.unidad)}
                   {#if r.proximoCambioFecha} · próximo cambio {fechaCorta(r.proximoCambioFecha)}{:else if r.proximoCambioHoras} · próximo cambio a las {horasTexto(r.proximoCambioHoras)}{/if}
@@ -179,7 +179,7 @@
           <div class="intervenido">
             {#each ejecucion.lecturasHoras as l (l.equipoId)}
               <div class="dl">
-                <span class="dl-lab">{l.equipoNombre}</span>
+                <span class="dl-lab equipo">{l.equipoNombre}</span>
                 <span class="dl-val">{horasTexto(l.horas)}{#if l.sospechosa}<span class="sospechosa">&nbsp;· no cuadra con la lectura anterior, revisar</span>{/if}</span>
               </div>
             {/each}
@@ -269,7 +269,7 @@
   }
   .ink-muted {
     font-weight: 400;
-    color: #898781;
+    color: #52514e;
   }
   .close-btn {
     width: 30px;
@@ -279,7 +279,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #898781;
+    color: #52514e;
     background: #f5f6f8;
     cursor: pointer;
     font-size: 13px;
@@ -313,12 +313,20 @@
     flex-direction: column;
     gap: 3px;
   }
+  /* Antes #898781 a 10,5 px: 3,5:1 sobre blanco, no se leía. #52514e da 7,8:1. */
   .dl-lab {
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.03em;
     text-transform: uppercase;
-    color: #898781;
+    color: #52514e;
+  }
+  /* El equipo (Motor 1, Transformador…) es un título, no una etiqueta de campo. */
+  .dl-lab.equipo {
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #0b0b0b;
   }
   .dl-val {
     font-size: 13px;
@@ -339,7 +347,7 @@
   }
   .sin-elem {
     font-size: 12.5px;
-    color: #898781;
+    color: #5f5e5a;
   }
   .chip-item {
     padding: 4px 10px;
@@ -358,7 +366,7 @@
     font-weight: 700;
   }
   .badge-green { background: #e8f5e9; color: #1b5e20; border-left: 3px solid #388e3c; }
-  .badge-yellow { background: #fff8e1; color: #e65100; border-left: 3px solid #f57f17; }
+  .badge-yellow { background: #fff8e1; color: #8a4500; border-left: 3px solid #f57f17; }
   .badge-red { background: #ffebee; color: #c62828; border-left: 3px solid #d32f2f; }
   .badge-gray { background: #f5f5f5; color: #424242; border-left: 3px solid #616161; }
   .section-h {
@@ -411,12 +419,12 @@
     color: #0b0b0b;
   }
   .history-meta {
-    font-size: 11px;
-    color: #898781;
+    font-size: 11.5px;
+    color: #5f5e5a;
     margin-top: 2px;
   }
   .no-data {
-    color: #898781;
+    color: #5f5e5a;
     font-size: 12px;
     margin: 0;
   }

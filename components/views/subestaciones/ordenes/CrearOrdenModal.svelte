@@ -203,7 +203,8 @@
   .s,
   .gris {
     font-size: 12.5px;
-    color: #898781;
+    /* Antes #898781 (3,5:1 sobre blanco y menos sobre el rosado del hallazgo). */
+    color: #5f5e5a;
   }
   .x {
     all: unset;
@@ -214,7 +215,7 @@
     display: grid;
     place-items: center;
     background: #f5f6f8;
-    color: #898781;
+    color: #52514e;
   }
   .cuerpo {
     padding: 18px 22px;
