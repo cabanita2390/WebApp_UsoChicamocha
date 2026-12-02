@@ -24,10 +24,28 @@
 </BotonExcel>
 
 <style>
+  /* Completo aquí, sin depender de `.sub-mod .sub-btn`: Ejecuciones y hallazgos no va dentro de
+     `.sub-mod` y el botón salía sin estilo. Mismos valores que `.sub-btn` (styles/subestaciones.css). */
   :global(.sub-btn.boton-excel) {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     white-space: nowrap;
+    background: #fff;
+    color: var(--sub-ink, #0b0b0b);
+    border: 1px solid var(--sub-border-2, rgba(11, 11, 11, 0.12));
+    border-radius: 999px;
+    padding: 9px 20px;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: normal;
+    cursor: pointer;
+  }
+  :global(.sub-btn.boton-excel:hover:not(:disabled)) {
+    background: var(--sub-hover, #fafaf9);
+  }
+  :global(.sub-btn.boton-excel:disabled) {
+    opacity: 0.6;
+    cursor: default;
   }
 </style>

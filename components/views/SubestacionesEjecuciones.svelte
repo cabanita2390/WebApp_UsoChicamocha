@@ -262,12 +262,13 @@
         Clic en una fila para ver sus fotos y el hallazgo; desde ahí se crea la orden de trabajo para corregirlo.
       </p>
     </div>
+    <!-- Arriba a la derecha, como en Avance por estación y por actividad. -->
+    <DescargaExcel hoja={soloHallazgosActivo ? "HALLAZGOS" : "EJECUCIONES"} filtros={filtrosExcel} />
   </div>
   <div class="filter-card">
     <div class="chip-row">
       <!-- La disciplina junto a Filtros: todo lo que filtra la lista queda en un solo lugar. -->
       <SelectorDisciplina on:change={cambiarDisciplina} />
-      <DescargaExcel hoja={soloHallazgosActivo ? "HALLAZGOS" : "EJECUCIONES"} filtros={filtrosExcel} />
       <button type="button" class="btn-filtros" class:activos={etiquetasFiltro.length > 0} on:click={abrirFiltros}>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <path d="M2 4h12M4.5 8h7M7 12h2"></path>
@@ -446,7 +447,7 @@
   .cabeza {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: flex-end;
     gap: 16px;
     flex-wrap: wrap;
   }
