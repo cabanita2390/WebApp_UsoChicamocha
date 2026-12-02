@@ -69,7 +69,6 @@ let sockJSConnection = null;
 let stompClient = null;
 let heartbeatIntervalId = null;
 let messageCount = 0; // Local counter para evitar actualizar store constantemente
-let isConnecting = false; // 🔴 NUEVO: Flag para evitar múltiples conexiones simultáneas
 
 // Audio context for WebSocket sounds
 let audioCtx = null;
@@ -131,111 +130,63 @@ function cleanupSubscriptions() {
   });
 }
 
-// WebSocket connection with SockJS + STOMP - DEBUG VERSION
+// WebSocket connection with SockJS + STOMP.
+// Cada intento (el primero y cada reconexión automática de STOMP) abre un SockJS NUEVO: un SockJS
+// cerrado no se puede reabrir. Antes la fábrica devolvía siempre la misma instancia, así que después
+// de cualquier corte (redespliegue o reinicio del backend, el PC que se suspende, cambio de red) la web
+// quedaba desconectada para siempre y las vistas de subestaciones dejaban de actualizarse solas.
 function connectSockJS(token) {
-  // 🔴 NUEVO: Si ya está conectado, NO reconectar
-  if (stompClient && stompClient.connected && sockJSConnection && sockJSConnection.readyState === 1) {
+  // Ya hay un cliente activo (conectado o reintentando solo): no abrir otro.
+  if (stompClient && stompClient.active) {
     return;
   }
-
-  // 🔴 NUEVO: Si ya está intentando conectar, NO iniciar otra conexión
-  if (isConnecting) {
-    return;
-  }
-
-  isConnecting = true;
-
-  // IMPORTANTE: Limpiar conexiones anteriores SOLO si están realmente desconectadas
-  if (stompClient && stompClient.connected) {
-    stompClient.deactivate();
-  }
-  if (sockJSConnection && sockJSConnection.readyState === 1) {
-    sockJSConnection.close();
-  }
-  stompClient = null;
-  sockJSConnection = null;
 
   const wsUrl = buildWebSocketUrl();
+  let conectadoAntes = false;
 
-  // Step 1: Test SockJS connection first
-  sockJSConnection = new SockJS(wsUrl);
-
-  // Step 2: Monitor SockJS connection events
-  sockJSConnection.onopen = function() {
-    logConnectionStatus("SOCKJS_OPEN", "SockJS conexión abierta exitosamente");
-  };
-
-  sockJSConnection.onmessage = function(event) {
-    logConnectionStatus("SOCKJS_MESSAGE", {
-      data: event.data,
-      type: typeof event.data
-    });
-  };
-
-  sockJSConnection.onerror = function(error) {
-    logConnectionStatus("SOCKJS_ERROR", error);
-    updateConnectionError(`SockJS Error: ${error}`);
-  };
-
-  sockJSConnection.onclose = function(event) {
-    logConnectionStatus("SOCKJS_CLOSE", {
-      code: event.code,
-      reason: event.reason,
-      wasClean: event.wasClean
-    });
-  };
-
-  // Step 3: Create STOMP client with CORS fixes
-  stompClient = new StompClient({
+  const client = new StompClient({
     webSocketFactory: function() {
+      sockJSConnection = new SockJS(wsUrl);
       return sockJSConnection;
     },
     connectHeaders: {
       'Authorization': `Bearer ${token}`
     },
-    // CORS CONFIGURATION TO FIX BLOCKED REQUEST
-    forceJSONP: false,
-    checkOrigin: false,
-    // Disable debug logging to prevent console spam
+    reconnectDelay: WS_CONFIG.reconnectDelay,
+    // El token pudo renovarse desde el primer intento.
+    beforeConnect: () => {
+      const actual = localStorage.getItem('accessToken') || token;
+      client.connectHeaders = { 'Authorization': `Bearer ${actual}` };
+    },
+    // Silenciar debug de STOMP (spam en consola); solo errores.
     debug: function (str) {
-      // Silenciar debug de STOMP - causa spam en consola
-      // Solo log en desarrollo y solo errores críticos
       if (str.includes('ERROR') || str.includes('error')) {
         warn('STOMP DEBUG:', str);
       }
     },
-    onConnect: (frame) => {
+    onConnect: () => {
       logConnectionStatus("STOMP_CONNECT", "Conectado exitosamente a STOMP");
-
-      isConnecting = false; // 🔴 NUEVO: Marcar que ya no está conectando
       updateConnectionStatus(true);
       subscribeToAllTopics();
-
-      // NO enviar ping inicial - STOMP maneja su propio heartbeat
-      // sendPing();
-
-      // NO iniciar heartbeat manual - STOMP + SockJS manejan reconnection automáticamente
-      // startHeartbeat();
+      if (conectadoAntes) {
+        // Lo que pasó mientras no había conexión no llegó: las vistas abiertas recargan una vez.
+        ejecucionCambio.set({ tipo: 'RECONEXION', recibido: Date.now() });
+        ordenCambio.set({ tipo: 'RECONEXION', recibido: Date.now() });
+      }
+      conectadoAntes = true;
     },
-    onError: (error) => {
-      logConnectionStatus("STOMP_ERROR", error);
-      console.error('❌ [WEBSOCKET] Error de conexión STOMP:', error);
-
-      isConnecting = false; // 🔴 NUEVO: Marcar que no está conectando
-      // 🔴 NUEVO: Limpiar subscriptions en error
+    onWebSocketClose: (event) => {
+      logConnectionStatus("SOCKJS_CLOSE", { code: event?.code, reason: event?.reason });
       cleanupSubscriptions();
-
-      updateConnectionError(`STOMP Error: ${JSON.stringify(error)}`);
-      // NO llamar handleConnectionError() aquí - evitar loops
-      // handleConnectionError();
+      updateConnectionStatus(false, client.active);
+    },
+    onWebSocketError: (error) => {
+      logConnectionStatus("SOCKJS_ERROR", error);
+      updateConnectionError(`SockJS Error: ${error?.message || error?.type || error}`);
     },
     onDisconnect: (frame) => {
       logConnectionStatus("STOMP_DISCONNECT", frame);
-
-      isConnecting = false; // 🔴 NUEVO: Marcar que no está conectando
-      // 🔴 NUEVO: Limpiar subscriptions al desconectarse
       cleanupSubscriptions();
-
       updateConnectionStatus(false);
     },
     onStompError: function(frame) {
@@ -247,10 +198,10 @@ function connectSockJS(token) {
       updateConnectionError(`Protocolo STOMP Error: ${frame.body}`);
     }
   });
+  stompClient = client;
 
-  // Step 4: Activate with error handling
   try {
-    stompClient.activate();
+    client.activate();
   } catch (error) {
     console.error('❌ [WEBSOCKET] Error activando cliente STOMP:', error);
     updateConnectionError(`Activación STOMP Error: ${error.message}`);
@@ -706,8 +657,8 @@ export function disconnectFromWebSocket() {
   // 🔴 ACTUALIZADO: Usar función centralizada de cleanup
   cleanupSubscriptions();
 
-  if (stompClient && stompClient.connected) {
-    // Deactivate STOMP client
+  // También si está reintentando: si no, seguiría reconectando después de cerrar sesión.
+  if (stompClient) {
     stompClient.deactivate();
   }
 
