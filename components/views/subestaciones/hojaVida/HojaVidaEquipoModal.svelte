@@ -166,7 +166,7 @@
   <div class="caja" role="dialog" aria-modal="true" aria-label={eq ? `Hoja de vida · ${eq.nombre}` : "Hoja de vida"} tabindex="-1" bind:this={caja}>
     <div class="cabecera">
       <div class="linea1">
-        <span class="ruta">{eq ? `${eq.estacionNombre} · ${disciplinaLabel(disciplina)} · ${eq.conjuntoNombre}` : ""}</span>
+        <span class="ruta">{eq ? [eq.estacionNombre, disciplinaLabel(disciplina), eq.subsistemaNombre, eq.conjuntoNombre].filter(Boolean).join(" · ") : ""}</span>
         <span class="espacio"></span>
         {#if ids.length > 1}
           <button class="sub-btn chico" on:click={() => mover(-1)}>‹ Anterior</button>

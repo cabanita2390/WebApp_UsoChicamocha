@@ -34,6 +34,10 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     actualizarEquipo: vi.fn(),
     cambiarEstadoEquipo: vi.fn(),
     unirRepuesto: vi.fn(),
+    listarSubsistemas: vi.fn(() => Promise.resolve([])),
+    crearSubsistema: vi.fn(),
+    actualizarSubsistema: vi.fn(),
+    cambiarEstadoSubsistema: vi.fn(),
   },
 }));
 

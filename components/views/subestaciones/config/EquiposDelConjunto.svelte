@@ -22,6 +22,8 @@
   export let equipos = [];
   /** EstacionResponse[] */
   export let estaciones = [];
+  /** Todos los conjuntos (ItemCatalogoResponse[]), para elegir dónde más aparece un equipo (D10). */
+  export let conjuntos = [];
   /** Equipo a abrir al llegar (desde el buscador de la lista). */
   export let abrirEquipoId = null;
   /** Hay una ficha abierta con cambios sin guardar (la página pregunta antes de salir). */
@@ -58,6 +60,57 @@
   $: sucio = (editandoId != null && borrador && base && cambio(borrador, base)) || (nuevo != null && nuevo.nombre.trim() !== "" && nuevo.nombre !== nuevo.propuesto);
   // La disciplina del conjunto siempre lo ve; las demás con hoja de vida por equipo se pueden marcar para compartirlo.
   $: otrasDisciplinas = $disciplinas.filter((d) => d.codigo !== conjunto?.disciplina && d.usaEquipos);
+  // D10: el mismo equipo visto desde cada especialidad. Por cada otra disciplina, sus conjuntos activos (o el que ya
+  // tiene aunque se haya desactivado) donde también puede aparecer.
+  $: compartibles = otrasDisciplinas.map((d) => ({
+    ...d,
+    conjuntos: conjuntos.filter((c) => c.disciplina === d.codigo && c.id !== conjunto?.id
+      && (c.activa || borrador?.otrosConjuntoIds?.includes(c.id) || borrador?.conjuntoId === c.id)),
+  }));
+  const nombreConjunto = (id) => conjuntos.find((c) => c.id === id)?.nombre ?? `#${id}`;
+  const disciplinaDeConjunto = (id) => $disciplinas.find((d) => d.codigo === conjuntos.find((c) => c.id === id)?.disciplina)?.nombre ?? "";
+  /** Es de otro conjunto y aquí aparece compartido: se edita igual, pero su origen no cambia. */
+  $: esCompartidoAqui = (e) => e.conjuntoId !== conjunto?.id;
+
+  /** Subsistemas (D12) por estación, cargados al abrir una ficha de esa estación. */
+  let subsistemas = {};
+  async function cargarSubsistemas(estacionId) {
+    if (subsistemas[estacionId]) return;
+    try {
+      subsistemas = { ...subsistemas, [estacionId]: (await substationAdmin.listarSubsistemas(estacionId)) ?? [] };
+    } catch (err) {
+      subsistemas = { ...subsistemas, [estacionId]: [] };
+      flash(err.message, { error: true });
+    }
+  }
+  $: subsistemasDe = (e) => (subsistemas[e.estacionId] ?? []).filter((s) => s.activo || String(s.id) === String(borrador?.subsistemaId));
+  /** «Subsistema 3» si ya hay 1 y 2: el siguiente número libre. Reactiva: se recalcula cuando llegan los subsistemas. */
+  $: proponerSubsistema = (estacionId) => {
+    const usados = (subsistemas[estacionId] ?? []).filter((s) => s.activo).map((s) => Number((s.nombre.match(/(\d+)\s*$/) ?? [])[1])).filter(Boolean);
+    let n = 1;
+    while (usados.includes(n)) n += 1;
+    return `Subsistema ${n}`;
+  };
+  let creandoSubsistema = false;
+  async function crearSubsistema(e) {
+    creandoSubsistema = true;
+    try {
+      const s = await substationAdmin.crearSubsistema({ estacionId: e.estacionId, nombre: proponerSubsistema(e.estacionId) });
+      subsistemas = { ...subsistemas, [e.estacionId]: [...(subsistemas[e.estacionId] ?? []), s] };
+      borrador.subsistemaId = String(s.id);
+      flash(`${s.nombre} creado en ${s.estacionNombre}`);
+    } catch (err) {
+      errorFila = err.message;
+    } finally {
+      creandoSubsistema = false;
+    }
+  }
+
+  function alternarConjunto(id) {
+    borrador.otrosConjuntoIds = borrador.otrosConjuntoIds.includes(id)
+      ? borrador.otrosConjuntoIds.filter((x) => x !== id)
+      : [...borrador.otrosConjuntoIds, id];
+  }
 
   // Al llegar desde el buscador: su estación desplegada y su ficha abierta.
   let abiertoInicial = false;
@@ -87,6 +140,7 @@
     borrador = borradorEquipo(e);
     base = borradorEquipo(e);
     errorFila = "";
+    cargarSubsistemas(e.estacionId);
   }
   function cerrarFicha() {
     editandoId = null;
@@ -230,7 +284,9 @@
           {#if desplegada(g)}
             {#each g.visibles as e (e.id)}
               <tr id="equipo-{e.id}" class:abierta={editandoId === e.id} class:baja={!e.activo}>
-                <td class="nombre">{e.nombre}{#if !e.activo} <span class="sub-badge neu">Dado de baja</span>{/if}</td>
+                <td class="nombre">{e.nombre}{#if !e.activo} <span class="sub-badge neu">Dado de baja</span>{/if}
+                  {#if esCompartidoAqui(e)}<span class="sub-badge neu" title="Se creó en «{nombreConjunto(e.conjuntoId)}» ({disciplinaDeConjunto(e.conjuntoId)}) y aparece también aquí">De «{nombreConjunto(e.conjuntoId)}»</span>{/if}
+                  {#if e.subsistemaNombre}<span class="gris sub">· {e.subsistemaNombre}</span>{/if}</td>
                 <td>{e.serie ?? "—"}</td>
                 <td>{estadoFicha(e)}
                   {#if estadoFicha(e) !== "Sin ficha" && faltaEnFicha(e).length}<span class="falta">Falta {faltaEnFicha(e).join(", ")}</span>{/if}
@@ -264,20 +320,52 @@
                         <label class="sub-field">Cargo responsable<input class="sub-input" bind:value={borrador.cargoResponsable} maxlength="120" placeholder="Ej. Administrador de unidad" /></label>
                         <label class="sub-field">Código<input class="sub-input" bind:value={borrador.codigo} maxlength="60" /></label>
                         <label class="sub-field ancho">Observaciones<input class="sub-input" bind:value={borrador.observaciones} maxlength="500" /></label>
+                        <label class="sub-field">Subsistema
+                          <span class="subsis">
+                            <!-- El select espera a tener sus opciones: si se dibuja antes, se queda en «Ninguno» y lo guardaría así. -->
+                            {#if subsistemas[e.estacionId]}
+                              <select class="sub-select" bind:value={borrador.subsistemaId} aria-label="Subsistema">
+                                <option value="">Ninguno</option>
+                                {#each subsistemasDe(e) as s (s.id)}<option value={String(s.id)}>{s.nombre}{s.activo ? "" : " (quitado)"}</option>{/each}
+                              </select>
+                              <button type="button" class="enlace" disabled={creandoSubsistema} on:click={() => crearSubsistema(e)}
+                                title="Crea la siguiente línea de bombeo de {e.estacionNombre}">+ {proponerSubsistema(e.estacionId)}</button>
+                            {:else}
+                              <span class="gris">Cargando…</span>
+                            {/if}
+                          </span>
+                          <span class="sub-field-hint">Línea de bombeo (bomba, motor y válvulas). La hoja de vida y el F18 se agrupan por ella.</span>
+                        </label>
                       </div>
-                      {#if otrasDisciplinas.length}
+                      {#if esCompartidoAqui(e)}
+                        <div class="aviso ok" role="note">Este equipo se creó en «{nombreConjunto(e.conjuntoId)}» ({disciplinaDeConjunto(e.conjuntoId)}) y aparece también aquí. Es uno solo: la ficha y dar de baja valen para todas las disciplinas.</div>
+                      {/if}
+                      {#if compartibles.length}
                         <div class="compartir">
-                          <span>También lo ve:</span>
-                          {#each otrasDisciplinas as d (d.codigo)}
-                            <label class="check"><input type="checkbox" checked={borrador.disciplinas.includes(d.codigo)} on:change={() => alternarDisciplina(d.codigo)} />{d.nombre}</label>
+                          <span class="compartir-t">También aparece en</span>
+                          <span class="gris">Es el mismo equipo visto por cada especialidad: en cada conjunto marcado el operario lo elige en «¿Cuál?» y revisa los elementos de ese conjunto.</span>
+                          {#each compartibles as d (d.codigo)}
+                            <div class="compartir-fila">
+                              <strong>{d.nombre}:</strong>
+                              {#each d.conjuntos as c (c.id)}
+                                <label class="check"><input type="checkbox" checked={borrador.otrosConjuntoIds.includes(c.id) || borrador.conjuntoId === c.id}
+                                  disabled={borrador.conjuntoId === c.id} on:change={() => alternarConjunto(c.id)} />{c.nombre}{c.activa ? "" : " (inactivo)"}</label>
+                              {:else}
+                                <span class="gris">sin conjuntos todavía</span>
+                              {/each}
+                              <!-- Sin ningún conjunto suyo marcado, puede verlo igual en su hoja de vida (los motores cargados antes de V59). -->
+                              {#if !d.conjuntos.some((c) => borrador.otrosConjuntoIds.includes(c.id) || borrador.conjuntoId === c.id)}
+                                <label class="check" title="Sale en la hoja de vida de {d.nombre} aunque todavía no esté en ninguno de sus conjuntos">
+                                  <input type="checkbox" checked={borrador.disciplinas.includes(d.codigo)} on:change={() => alternarDisciplina(d.codigo)} />Solo en su hoja de vida</label>
+                              {/if}
+                            </div>
                           {/each}
-                          <span class="gris">Un solo equipo que aparece en la hoja de vida de las disciplinas marcadas.</span>
                         </div>
                       {/if}
                       {#if errorFila}<div class="sub-field-error" role="alert">{errorFila}</div>{/if}
                       <div class="acciones">
                         <button type="button" class="sub-btn-danger-outline" disabled={guardando} on:click={() => cambiarEstado(e)}>{e.activo ? "Dar de baja" : "Reactivar"}</button>
-                        <span class="gris">{e.activo ? "Lo quita del móvil; su hoja de vida y sus visitas se conservan." : "Vuelve a aparecer en el móvil."}</span>
+                        <span class="gris">{e.activo ? (esCompartidoAqui(e) || borrador.otrosConjuntoIds.length ? "Lo quita del móvil en todas las disciplinas; su hoja de vida y sus visitas se conservan." : "Lo quita del móvil; su hoja de vida y sus visitas se conservan.") : "Vuelve a aparecer en el móvil."}</span>
                         <span class="espacio"></span>
                         <button type="button" class="sub-btn" disabled={guardando} on:click={cerrarFicha}>Descartar</button>
                         <button type="button" class="sub-btn-primary" disabled={guardando || !borrador.nombre.trim() || anioInvalido(borrador.anioAdquisicion) || !cambio(borrador, base)}
@@ -470,10 +558,31 @@
   }
   .compartir {
     display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .compartir-t {
+    font-weight: 600;
+  }
+  .compartir-fila {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 12px;
-    font-size: 13px;
+  }
+  .subsis {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .subsis .sub-select {
+    flex: 1;
+    min-width: 0;
+  }
+  .gris.sub {
+    font-size: 12px;
+    margin-left: 4px;
   }
   .acciones {
     display: flex;

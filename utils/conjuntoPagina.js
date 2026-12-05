@@ -40,11 +40,60 @@ export function partesDe(conjunto) {
             vida: vidaUtilAValor(r),
             provisional: !!r.provisional,
         })),
+        medidas: (e.medidas ?? []).map(medidaDe),
     }));
 }
 
+/** Una medida (D13) como la edita la página: números como texto y opciones una por línea. */
+export function medidaDe(m = {}) {
+    return {
+        id: m.id ?? null,
+        nombre: m.nombre ?? "",
+        tipo: m.tipo ?? "NUMERO",
+        unidad: m.unidad ?? "",
+        minimo: m.minimo ?? "",
+        maximo: m.maximo ?? "",
+        entero: !!m.entero,
+        opciones: (m.opciones ?? []).join("\n"),
+    };
+}
+
+const numeroONulo = (v) => (String(v ?? "").trim() === "" ? null : Number(String(v).replace(",", ".")));
+
+/** Lo que se envía de una medida: solo los campos de su tipo. */
+export function cuerpoMedida(m) {
+    const base = { id: m.id, nombre: m.nombre.trim(), tipo: m.tipo };
+    if (m.tipo === "NUMERO") {
+        return { ...base, unidad: m.unidad.trim() || null, minimo: numeroONulo(m.minimo), maximo: numeroONulo(m.maximo), entero: !!m.entero };
+    }
+    if (m.tipo === "OPCION") {
+        return { ...base, opciones: opcionesDe(m.opciones) };
+    }
+    return base;
+}
+
+/** Las opciones escritas una por línea, sin vacías. */
+export const opcionesDe = (texto) =>
+    String(texto ?? "")
+        .split("\n")
+        .map((o) => o.trim())
+        .filter(Boolean);
+
+/** Lo que falta para que una medida se pueda guardar; null si está bien (el servidor valida lo mismo). */
+export function problemaMedida(m) {
+    if (!String(m.nombre ?? "").trim()) return "Falta el nombre";
+    if (m.tipo === "OPCION" && new Set(opcionesDe(m.opciones).map((o) => o.toLowerCase())).size < 2) return "Escribe al menos dos opciones, una por línea";
+    if (m.tipo === "NUMERO") {
+        const min = numeroONulo(m.minimo);
+        const max = numeroONulo(m.maximo);
+        if ((min !== null && Number.isNaN(min)) || (max !== null && Number.isNaN(max))) return "El mínimo y el máximo deben ser números";
+        if (min !== null && max !== null && min > max) return "El mínimo es mayor que el máximo";
+    }
+    return null;
+}
+
 /**
- * Lo que se envía al guardar las partes. Sin hoja de vida (conRepuestos = false) no se mandan repuestos y el
+ * Lo que se envía al guardar las partes, con las medidas de cada elemento (D13). Sin hoja de vida (conRepuestos = false) no se mandan repuestos y el
  * servidor no los toca (ni la vida útil del elemento, que viaja junto con los repuestos); los repuestos sin nombre (una fila vacía) no se envían.
  */
 export function cuerpoPartes(partes, conRepuestos) {
@@ -60,6 +109,8 @@ export function cuerpoPartes(partes, conRepuestos) {
                       .map((r) => ({ id: r.id, nombre: r.nombre.trim(), unidad: r.unidad, ...valorAVidaUtil(r.vida) })),
               }
             : {}),
+        // Las medidas (D13) van siempre; una fila sin nombre (recién abierta) no se envía.
+        medidas: (e.medidas ?? []).filter((m) => String(m.nombre ?? "").trim()).map(cuerpoMedida),
     }));
 }
 
@@ -139,6 +190,10 @@ export function sigueElPatron(nombre, equiposDeEstacion) {
 /** Lo que se edita de un equipo (ficha técnica incluida). */
 export function borradorEquipo(e) {
     return {
+        // Conjunto de origen (D10): al editar el Motor 1 desde «Motor» de Electromecánico sigue siendo «Motores».
+        conjuntoId: e?.conjuntoId ?? null,
+        otrosConjuntoIds: (e?.conjuntoIds ?? []).filter((id) => id !== e?.conjuntoId),
+        subsistemaId: e?.subsistemaId == null ? "" : String(e.subsistemaId),
         nombre: e?.nombre ?? "",
         disciplinas: e?.disciplinas ?? [],
         codigo: e?.codigo ?? "",
@@ -155,11 +210,16 @@ export function borradorEquipo(e) {
 
 const texto = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim());
 
-/** El cuerpo que espera el servidor para crear o editar un equipo del conjunto en una estación. */
+/**
+ * El cuerpo que espera el servidor para crear o editar un equipo en una estación. Uno nuevo nace en el conjunto de la
+ * página; uno que ya existe conserva su conjunto de origen aunque se edite desde otro donde está compartido (D10).
+ */
 export function cuerpoEquipo(borrador, { estacionId, conjunto }) {
     return {
         estacionId: Number(estacionId),
-        conjuntoId: conjunto.id,
+        conjuntoId: borrador.conjuntoId ?? conjunto.id,
+        otrosConjuntoIds: [...new Set(borrador.otrosConjuntoIds ?? [])].filter((id) => id !== (borrador.conjuntoId ?? conjunto.id)),
+        subsistemaId: borrador.subsistemaId === "" || borrador.subsistemaId == null ? null : Number(borrador.subsistemaId),
         nombre: borrador.nombre.trim(),
         disciplinas: [...new Set([conjunto.disciplina, ...(borrador.disciplinas ?? [])].filter(Boolean))],
         codigo: texto(borrador.codigo),

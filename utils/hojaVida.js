@@ -153,3 +153,13 @@ export function totalesResumenHojaVida(filas) {
         sinVisitas: suma((f) => f.sinVisitas),
     };
 }
+
+/** Un valor medido para leerlo (D13): «SI» / «NO» guardados son «Sí» / «No»; lo demás tal cual. */
+export const valorMedida = (v) => (v === 'SI' ? 'Sí' : v === 'NO' ? 'No' : v);
+
+/** «Desalineación horizontal inicial 0.12 mm · Pata coja Sí»; '' si no se midió nada. */
+export function medidasTexto(medidas) {
+    return (medidas ?? [])
+        .map((m) => `${m.nombre} ${valorMedida(m.valor)}${m.unidad ? ` ${m.unidad}` : ''}`)
+        .join(' · ');
+}

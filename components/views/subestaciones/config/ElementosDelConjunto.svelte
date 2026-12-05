@@ -7,6 +7,7 @@
    */
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
   import { opcionesVidaUtil, UNIDADES } from "../../../../utils/hojaVida.js";
+  import { medidaDe, problemaMedida } from "../../../../utils/conjuntoPagina.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { createEventDispatcher } from "svelte";
@@ -17,6 +18,7 @@
    * [{ elementoId, nombre, pideDetalle, provisional, vida, repuestos }] en el orden en que los ve el operario.
    * vida: cada cuánto se cambia el elemento completo («m6» / «h2000» / «»).
    * repuestos: [{ id, nombre, unidad, vida («m6» / «h2000» / «»), provisional }].
+   * medidas: lo que se mide al marcarlo (D13), ver medidaDe en utils/conjuntoPagina.js.
    */
   export let lista = [];
   /** Nombres de elemento de la disciplina (ItemCatalogoResponse[]), para reutilizarlos. */
@@ -53,8 +55,57 @@
       return;
     }
     abiertoRep = k;
+    abiertoMed = null;
     if (!(lista[i].repuestos ?? []).length) agregarRepuesto(i);
   }
+
+  /** Elemento con las medidas abiertas (su clave). Abrir uno cierra los repuestos, y al revés: un panel a la vez. */
+  let abiertoMed = null;
+  const nMed = (x) => (x.medidas ?? []).filter((m) => String(m.nombre ?? "").trim()).length;
+  const TIPOS_MEDIDA = [
+    { value: "NUMERO", label: "Número" },
+    { value: "SI_NO", label: "Sí o No" },
+    { value: "OPCION", label: "Una opción" },
+  ];
+
+  function agregarMedida(i) {
+    const copia = [...lista];
+    copia[i] = { ...copia[i], medidas: [...(copia[i].medidas ?? []), medidaDe()] };
+    lista = copia;
+    abiertoMed = claveFila(copia[i]);
+  }
+
+  function abrirMedidas(i) {
+    const k = claveFila(lista[i]);
+    abiertoRep = null;
+    if (abiertoMed === k) {
+      abiertoMed = null;
+      return;
+    }
+    abiertoMed = k;
+    if (!(lista[i].medidas ?? []).length) agregarMedida(i);
+  }
+
+  function quitarMedida(i, j) {
+    const copia = [...lista];
+    copia[i] = { ...copia[i], medidas: copia[i].medidas.filter((_, k) => k !== j) };
+    lista = copia;
+  }
+
+  function moverMedida(i, j, paso) {
+    const k = j + paso;
+    const medidas = [...(lista[i].medidas ?? [])];
+    if (k < 0 || k >= medidas.length) return;
+    [medidas[j], medidas[k]] = [medidas[k], medidas[j]];
+    const copia = [...lista];
+    copia[i] = { ...copia[i], medidas };
+    lista = copia;
+  }
+
+  /** Resumen del botón: «3 medidas» o «+ Agregar». */
+  const textoMedidas = (x) => (nMed(x) ? plural(nMed(x), "medida", "medidas") : "+ Agregar");
+  /** Las medidas con algún problema, para avisar antes de Guardar. */
+  $: conProblemas = lista.filter((x) => (x.medidas ?? []).some((m) => String(m.nombre ?? "").trim() && problemaMedida(m)));
 
   function quitarRepuesto(i, j) {
     const copia = [...lista];
@@ -205,13 +256,14 @@
           <th class="c-orden">Orden</th>
           <th>Elemento</th>
           {#if conRepuestos}<th class="c-rep">Repuestos</th>{/if}
+          <th class="c-rep" title="Lo que el operario mide al marcarlo (ej. la alineación en mm)">Medidas</th>
           <th class="c-det" title="Al marcarlo en la visita, el operario escribe cómo lo encontró">Pedir cómo está</th>
           <th class="c-quitar"><span class="sr">Quitar</span></th>
         </tr>
       </thead>
       <tbody>
         {#each lista as x, i (x.elementoId ?? `nuevo-${x.nombre}`)}
-          <tr class="fila" class:abierta={conRepuestos && abiertoRep === claveFila(x)}>
+          <tr class="fila" class:abierta={(conRepuestos && abiertoRep === claveFila(x)) || abiertoMed === claveFila(x)}>
             <td class="c-orden">
               <span class="flechas">
                 <button type="button" aria-label="Subir {x.nombre}" title="Subir" disabled={i === 0} on:click={() => mover(i, -1)}>↑</button>
@@ -238,6 +290,15 @@
                 </button>
               </td>
             {/if}
+            <td class="c-rep">
+              <button type="button" class="rep-btn" class:on={abiertoMed === claveFila(x)} class:vacio={!nMed(x)}
+                class:con-problema={conProblemas.includes(x)}
+                aria-expanded={abiertoMed === claveFila(x)} on:click={() => abrirMedidas(i)}
+                aria-label={nMed(x) ? `${plural(nMed(x), "medida", "medidas")} de ${x.nombre}` : `Agregar medidas a ${x.nombre}`}>
+                {textoMedidas(x)}
+                {#if nMed(x) || abiertoMed === claveFila(x)}<span aria-hidden="true">{abiertoMed === claveFila(x) ? "▴" : "▾"}</span>{/if}
+              </button>
+            </td>
             <td class="c-det">
               <input type="checkbox" bind:checked={x.pideDetalle} aria-label="Pedir cómo está {x.nombre}" />
             </td>
@@ -248,7 +309,7 @@
           </tr>
           {#if conRepuestos && abiertoRep === claveFila(x)}
             <tr class="reps-tr">
-              <td colspan="5">
+              <td colspan="6">
                 <div class="reps">
                   <span class="reps-titulo">Repuestos de «{x.nombre}»</span>
                   <span class="sub-field-hint">
@@ -309,18 +370,70 @@
               </td>
             </tr>
           {/if}
+          {#if abiertoMed === claveFila(x)}
+            <tr class="reps-tr">
+              <td colspan={conRepuestos ? 6 : 5}>
+                <div class="reps">
+                  <span class="reps-titulo">Medidas de «{x.nombre}»</span>
+                  <span class="sub-field-hint">
+                    Lo que el operario mide al marcar este elemento en la visita (ej. la desalineación en mm o si quedó dentro de
+                    tolerancia). Se guardan por equipo y salen en la hoja de vida. Todas son opcionales para el operario.
+                  </span>
+                  {#each x.medidas ?? [] as m, j (m.id ?? `n${j}`)}
+                    <div class="med" class:revisar={String(m.nombre ?? "").trim() && problemaMedida(m)}>
+                      <div class="med-fila">
+                        <span class="flechas">
+                          <button type="button" aria-label="Subir {m.nombre}" title="Subir" disabled={j === 0} on:click={() => moverMedida(i, j, -1)}>↑</button>
+                          <button type="button" aria-label="Bajar {m.nombre}" title="Bajar" disabled={j === x.medidas.length - 1} on:click={() => moverMedida(i, j, 1)}>↓</button>
+                        </span>
+                        <!-- svelte-ignore a11y-autofocus -->
+                        <input class="sub-input" bind:value={m.nombre} maxlength="120" placeholder="Ej. Desalineación horizontal inicial"
+                          aria-label="Nombre de la medida" autofocus={!m.id && !m.nombre} />
+                        <select class="sub-select" bind:value={m.tipo} aria-label="Tipo de medida">
+                          {#each TIPOS_MEDIDA as t}<option value={t.value}>{t.label}</option>{/each}
+                        </select>
+                        <button type="button" class="quitar" aria-label="Quitar medida {m.nombre}" title="Quitar medida. Las visitas que ya la midieron la conservan."
+                          on:click={() => quitarMedida(i, j)}>Quitar</button>
+                      </div>
+                      {#if m.tipo === "NUMERO"}
+                        <div class="med-num">
+                          <label>Unidad<input class="sub-input" bind:value={m.unidad} maxlength="30" placeholder="mm, cm…" /></label>
+                          <label>Mínimo<input class="sub-input" bind:value={m.minimo} inputmode="decimal" placeholder="Sin tope" /></label>
+                          <label>Máximo<input class="sub-input" bind:value={m.maximo} inputmode="decimal" placeholder="Sin tope" /></label>
+                          <label class="med-entero"><input type="checkbox" bind:checked={m.entero} /> Solo enteros</label>
+                        </div>
+                      {:else if m.tipo === "OPCION"}
+                        <label class="med-opc">Opciones, una por línea
+                          <textarea class="sub-input" rows="3" bind:value={m.opciones}
+                            placeholder={"Dentro de tolerancia\nAceptable con observación\nFuera de tolerancia"}></textarea>
+                        </label>
+                      {/if}
+                      {#if String(m.nombre ?? "").trim() && problemaMedida(m)}
+                        <span class="rep-aviso">{problemaMedida(m)}</span>
+                      {/if}
+                    </div>
+                  {/each}
+                  <button type="button" class="sub-btn agregar-rep" on:click={() => agregarMedida(i)}>+ Agregar otra medida</button>
+                </div>
+              </td>
+            </tr>
+          {/if}
         {/each}
       </tbody>
     </table>
     <ul class="leyenda">
       <li><strong>Pedir cómo está:</strong> al marcarlo en la visita, el operario escribe cómo lo encontró (ej. «Con óxido en la tapa»).</li>
       {#if conRepuestos}<li><strong>Repuestos:</strong> piezas que se cambian en ese elemento. Opcionales.</li>{/if}
+      <li><strong>Medidas:</strong> lo que se mide al marcarlo (ej. la alineación). Opcionales.</li>
       <li><strong>Quitar</strong> lo saca de este conjunto; las visitas que ya lo marcaron lo conservan.</li>
     </ul>
   {:else}
     <div class="vacio">Todavía no tiene elementos. Escribe el primero arriba y pulsa «Agregar».</div>
   {/if}
 
+  {#if conProblemas.length}
+    <div class="sin-guardar" role="status">Revisa las medidas de {conProblemas.map((x) => `«${x.nombre}»`).join(", ")}: hay algo incompleto que no se puede guardar.</div>
+  {/if}
   {#if sinGuardar}
     <div class="sin-guardar" role="status">Hay cambios sin guardar en los elementos. Llegan al teléfono cuando pulses «Guardar».</div>
   {/if}
@@ -583,6 +696,63 @@
   }
   .agregar-rep {
     align-self: flex-start;
+  }
+  .med {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #e3e8f0;
+  }
+  .med.revisar {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #fdf8ec;
+    border: 1px solid #f0e0bd;
+  }
+  .med-fila {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 150px 56px;
+    gap: 8px;
+    align-items: center;
+  }
+  .med-num {
+    display: grid;
+    grid-template-columns: repeat(3, 120px) auto;
+    gap: 8px;
+    align-items: end;
+    padding-left: 64px;
+  }
+  .med-num label,
+  .med-opc {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11.5px;
+    color: #6b6a66;
+  }
+  .med-opc {
+    padding-left: 64px;
+  }
+  /* La caja de opciones crece con sus líneas (el .sub-input trae una altura fija de campo). */
+  .med-opc textarea {
+    height: auto;
+    min-height: 76px;
+    padding-top: 8px;
+    line-height: 1.4;
+    resize: vertical;
+  }
+  .med-entero {
+    flex-direction: row !important;
+    align-items: center;
+    gap: 6px !important;
+    font-size: 12.5px !important;
+    color: #3f3e3b !important;
+    padding-bottom: 8px;
+  }
+  .rep-btn.con-problema {
+    border-color: #e0b54d;
+    background: #fdf8ec;
   }
   .leyenda {
     margin: 2px 0 0;

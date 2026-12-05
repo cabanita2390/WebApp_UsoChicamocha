@@ -10,7 +10,7 @@
     tipoActividadLabel,
   } from "../../config/table-definitions/substation.js";
   import { origenEjecucion } from "../../utils/ordenes.js";
-  import { cantidadTexto, horasTexto } from "../../utils/hojaVida.js";
+  import { cantidadTexto, horasTexto, medidasTexto } from "../../utils/hojaVida.js";
   import { fechaCorta } from "../../utils/cronograma.js";
   import SeguimientoHallazgo from "../views/subestaciones/ordenes/SeguimientoHallazgo.svelte";
 
@@ -33,8 +33,12 @@
     // Con hallazgo, el elemento donde está el problema va resaltado y con lo que le encontraron (V57).
     const etiqueta = (m) => ({
       t: m.detalle ? `${m.nombre}: ${m.detalle}` : m.nombre,
+      nombre: m.nombre,
       problema: !!m.conHallazgo,
       que: m.hallazgoDetalle ?? null,
+      // Pregunta 21 y lo medido (V59, D13).
+      critico: !!m.critico,
+      medidas: medidasTexto(m.medidas),
     });
     // Un grupo por conjunto y, si el conjunto tiene varios equipos, por equipo («Motores › Motor eléctrico 3»).
     const grupos = (e.conjuntos ?? []).flatMap((c) => {
@@ -149,8 +153,11 @@
                 <div class="dl">
                   <span class="dl-lab equipo">{grupo.titulo}</span>
                   <span class="chips">
-                    {#each grupo.items as it}<span class="chip-item" class:problema={it.problema}>{it.t}{#if it.problema}<span class="problema-que">· problema{#if it.que}: {it.que}{/if}</span>{/if}</span>{:else}<span class="sin-elem">Sin elementos marcados</span>{/each}
+                    {#each grupo.items as it}<span class="chip-item" class:problema={it.problema}>{it.t}{#if it.problema}<span class="problema-que">· problema{#if it.que}: {it.que}{/if}</span>{/if}{#if it.critico}<span class="critico">· crítico</span>{/if}</span>{:else}<span class="sin-elem">Sin elementos marcados</span>{/each}
                   </span>
+                  {#each grupo.items.filter((it) => it.medidas) as it}
+                    <span class="medidas"><strong>{it.nombre}:</strong> {it.medidas}</span>
+                  {/each}
                 </div>
               {/each}
             </div>
@@ -344,6 +351,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+  .critico {
+    margin-left: 4px;
+    color: #8a4500;
+    font-weight: 700;
+  }
+  .medidas {
+    font-size: 12.5px;
+    color: #3f3e3b;
   }
   .sin-elem {
     font-size: 12.5px;

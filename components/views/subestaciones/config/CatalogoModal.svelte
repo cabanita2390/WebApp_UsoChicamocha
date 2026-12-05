@@ -4,6 +4,7 @@
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { TIPOS_ESTACION, FRECUENCIAS } from "../../../../config/subestaciones.js";
   import { disciplinas, usaElementos } from "../../../../stores/disciplinas.js";
+  import SubsistemasEstacion from "./SubsistemasEstacion.svelte";
 
   /**
    * "est" | "act" | "elem" (elemento). Los conjuntos ya no usan este modal: tienen su propia página
@@ -174,6 +175,10 @@
             </select>
           </label>
         </div>
+        <!-- Solo al editar: los subsistemas son de una estación que ya existe (y solo sirven con hoja de vida por equipo). -->
+        {#if editando && $disciplinas.some((d) => d.usaEquipos)}
+          <SubsistemasEstacion estacion={registro} />
+        {/if}
       {:else}
         <label class="sub-field">Nombre corto
           <input class="sub-input" bind:value={f.nombreCorto} placeholder="Ej. Pintura muros" />

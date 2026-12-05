@@ -49,11 +49,22 @@ export const substationAdmin = {
     // Equipos de cada instalación (hoja de vida, V55)
     /** Configuración: todos (también los dados de baja), opcionalmente de una estación. */
     listarEquipos: (estacionId) => fetchWithAuth(`substation/equipos/configuracion${query({ estacionId })}`),
-    /** body: { estacionId, conjuntoId, nombre, disciplinas: [], codigo, marca, modelo, potencia, serie, anioAdquisicion, tieneManual, cargoResponsable, observaciones } */
+    /**
+     * body: { estacionId, conjuntoId (el de origen), nombre, disciplinas: [], codigo, marca, modelo, potencia, serie,
+     * anioAdquisicion, tieneManual, cargoResponsable, observaciones, otrosConjuntoIds: [] (D10), subsistemaId (D12) }
+     */
     crearEquipo: (body) => fetchWithAuth('substation/equipos', { method: 'POST', body: json(body) }),
     actualizarEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoEquipo: (id, activa) =>
         fetchWithAuth(`substation/equipos/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+    // Subsistemas: líneas de bombeo de una estación (V59, D12)
+    /** [{ id, estacionId, estacionNombre, nombre, orden, activo, equipos }], también los quitados. */
+    listarSubsistemas: (estacionId) => fetchWithAuth(`substation/subsistemas${query({ estacionId })}`),
+    /** body: { estacionId, nombre, orden } */
+    crearSubsistema: (body) => fetchWithAuth('substation/subsistemas', { method: 'POST', body: json(body) }),
+    actualizarSubsistema: (id, body) => fetchWithAuth(`substation/subsistemas/${id}`, { method: 'PUT', body: json(body) }),
+    cambiarEstadoSubsistema: (id, activa) =>
+        fetchWithAuth(`substation/subsistemas/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
     /** «Es "Terminal de ojo 4/0"»: une un repuesto (por revisar) con otro del mismo elemento. */
     unirRepuesto: (origenId, destinoId) =>
         fetchWithAuth(`substation/repuestos/${origenId}/unir`, { method: 'PUT', body: json({ destinoId }) }),

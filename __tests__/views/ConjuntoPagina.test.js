@@ -28,6 +28,10 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     actualizarEquipo: vi.fn(),
     cambiarEstadoEquipo: vi.fn(),
     unirRepuesto: vi.fn(),
+    listarSubsistemas: vi.fn(() => Promise.resolve([])),
+    crearSubsistema: vi.fn(),
+    actualizarSubsistema: vi.fn(),
+    cambiarEstadoSubsistema: vi.fn(),
   },
 }));
 
@@ -159,9 +163,9 @@ describe('Página de un conjunto', () => {
       { elementoId: 31, nombre: 'Borneras de potencia', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [
         { id: 70, nombre: 'Terminal de ojo 4/0', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null },
         { id: 71, nombre: 'Terminal 4/0 grande', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: null },
-      ] },
-      { elementoId: 32, nombre: 'Fusibles', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [] },
-      { elementoId: null, nombre: 'Rodamientos', pideDetalle: true, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [] },
+      ], medidas: [] },
+      { elementoId: 32, nombre: 'Fusibles', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [], medidas: [] },
+      { elementoId: null, nombre: 'Rodamientos', pideDetalle: true, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [], medidas: [] },
     ], 3));
     expect(get(subestacionesToast)?.text).toMatch(/Elementos guardados/);
   });

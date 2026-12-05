@@ -216,3 +216,27 @@ describe('SubestacionEjecucionDetalleModal', () => {
     expect(screen.queryByText('Qué se intervino')).toBeNull();
   });
 });
+
+describe('SubestacionEjecucionDetalleModal: Electromecánico (V59)', () => {
+  it('muestra lo medido y los componentes críticos junto a su elemento', () => {
+    render(SubestacionEjecucionDetalleModal, {
+      props: {
+        isLoading: false,
+        ejecucion: {
+          ...ejecucionBase, disciplina: 'ELECTROMECANICO', resultado: 'CONFORME',
+          conjuntos: [{ id: 60, nombre: 'Motor' }],
+          elementos: [
+            { id: 1, nombre: 'Alineación láser', conjuntoId: 60, equipoNombre: 'Motor eléctrico 1', critico: false, medidas: [
+              { medidaId: 1, nombre: 'Desalineación horizontal inicial', unidad: 'mm', valor: '0.12' },
+              { medidaId: 2, nombre: 'Pata coja', unidad: null, valor: 'SI' },
+            ] },
+            { id: 2, nombre: 'Rodamientos', conjuntoId: 60, equipoNombre: 'Motor eléctrico 1', critico: true, medidas: [] },
+          ],
+        },
+      },
+    });
+    expect(screen.getByText('Desalineación horizontal inicial 0.12 mm · Pata coja Sí', { exact: false })).toBeTruthy();
+    expect(screen.getByText('· crítico')).toBeTruthy();
+    expect(screen.getAllByText('· crítico')).toHaveLength(1);
+  });
+});

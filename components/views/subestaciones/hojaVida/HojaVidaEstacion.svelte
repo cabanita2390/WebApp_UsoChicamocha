@@ -60,7 +60,8 @@
   let orden = null;
   const VALORES = {
     nombre: (f) => f.nombre,
-    conjunto: (f) => f.conjuntoNombre,
+    // Con subsistemas (D12) ordena por línea y después por conjunto, como el F18.
+    conjunto: (f) => `${f.subsistemaNombre ?? "~"} ${f.conjuntoNombre}`,
     estado: (f) => ORDEN_ESTADOS.indexOf(f.estado),
     ultima: (f) => f.ultimaVisita ?? "",
     proximo: (f) => f.proximoCambio?.fecha ?? (f.proximoCambio ? "9999" : "99999"),
@@ -70,7 +71,7 @@
     (f) =>
       (!conjunto || f.conjuntoNombre === conjunto) &&
       (rapido === "todos" || (rapido === "atencion" ? necesitaAtencion(f.estado) : f.estado === "SIN_VISITAS")) &&
-      coincideTexto([f.nombre, f.conjuntoNombre], q),
+      coincideTexto([f.nombre, f.conjuntoNombre, f.subsistemaNombre], q),
   );
 
   // Modal del equipo: anterior / siguiente recorre las filas que se ven.
@@ -146,7 +147,7 @@
             {f.nombre}
             {#if f.compartido}<span class="compartido" title="El mismo equipo aparece en otra disciplina">compartido</span>{/if}
           </span>
-          <span class="gris2">{f.conjuntoNombre}</span>
+          <span class="gris2">{f.conjuntoNombre}{#if f.subsistemaNombre}<span class="subsis">{` · ${f.subsistemaNombre}`}</span>{/if}</span>
           <span><span class="sub-badge {estadoEquipo(f.estado).clase}">{estadoEquipo(f.estado).label}</span></span>
           <span class="num">{f.ultimaVisita ? fechaCorta(f.ultimaVisita) : "—"}</span>
           <span class="num">{f.visitasAnio}</span>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, partesDe, cuerpoEquipo,
-  borradorEquipo, esChoqueDeVersion, buscarEquipos, seriesRepetidas, estadoFicha, faltaEnFicha,
+  borradorEquipo, esChoqueDeVersion, buscarEquipos, seriesRepetidas, estadoFicha, faltaEnFicha, medidaDe, problemaMedida,
 } from '../../utils/conjuntoPagina.js';
 
 const eq = (id, nombre, estacionId = 1, extra = {}) => ({
@@ -51,8 +51,8 @@ describe('página de un conjunto: lógica', () => {
     const partes = [{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, repuestos: [
       { id: 70, nombre: ' Terminal ', unidad: 'unidad', vida: 'm6' }, { id: null, nombre: '', unidad: 'unidad', vida: '' }] }];
     expect(cuerpoPartes(partes, true)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [
-      { id: 70, nombre: 'Terminal', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null }] }]);
-    expect(cuerpoPartes(partes, false)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false }]);
+      { id: 70, nombre: 'Terminal', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null }], medidas: [] }]);
+    expect(cuerpoPartes(partes, false)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, medidas: [] }]);
   });
 
   it('la vida útil del elemento («Se cambió completo») se lee del servidor y se envía con los repuestos', () => {
@@ -98,5 +98,42 @@ describe('página de un conjunto: lógica', () => {
     // Muchos datos pero sin modelo ni año: no es «Completa» (no puede decir «Completa · Falta modelo, año»).
     expect(estadoFicha({ marca: 'Siemens', potencia: '200 HP', serie: '711504', tieneManual: true, cargoResponsable: 'Administrador de Unidad' })).toBe('Parcial');
     expect(faltaEnFicha({ marca: 'S', modelo: 'M', potencia: 'P', serie: '1', anioAdquisicion: 2013 })).toEqual([]);
+  });
+});
+
+describe('Electromecánico (V59): medidas y equipos compartidos', () => {
+  const ALINEACION = {
+    id: 51, nombre: 'Alineación láser', pideDetalle: false, repuestos: [], medidas: [
+      { id: 1, nombre: 'Desalineación horizontal inicial', tipo: 'NUMERO', unidad: 'mm', minimo: -10, maximo: 10, entero: false, opciones: [] },
+      { id: 2, nombre: 'Resultado', tipo: 'OPCION', opciones: ['Dentro de tolerancia', 'Fuera de tolerancia'] },
+    ],
+  };
+
+  it('las medidas van y vuelven: números como texto al editar y solo los campos de su tipo al guardar', () => {
+    const partes = partesDe({ elementos: [ALINEACION] });
+    expect(partes[0].medidas[1].opciones).toBe('Dentro de tolerancia\nFuera de tolerancia');
+    partes[0].medidas[0].minimo = '-12,5';
+    partes[0].medidas.push(medidaDe()); // fila recién abierta, sin nombre: no se envía
+    expect(cuerpoPartes(partes, false)[0].medidas).toEqual([
+      { id: 1, nombre: 'Desalineación horizontal inicial', tipo: 'NUMERO', unidad: 'mm', minimo: -12.5, maximo: 10, entero: false },
+      { id: 2, nombre: 'Resultado', tipo: 'OPCION', opciones: ['Dentro de tolerancia', 'Fuera de tolerancia'] },
+    ]);
+  });
+
+  it('avisa lo que el servidor rechazaría', () => {
+    expect(problemaMedida({ ...medidaDe(), nombre: 'Resultado', tipo: 'OPCION', opciones: 'Solo una' })).toMatch(/al menos dos/);
+    expect(problemaMedida({ ...medidaDe(), nombre: 'Longitud', minimo: '10', maximo: '1' })).toMatch(/mayor que el máximo/);
+    expect(problemaMedida({ ...medidaDe(), nombre: 'Longitud', minimo: 'diez' })).toMatch(/números/);
+    expect(problemaMedida({ ...medidaDe(), nombre: 'Pata coja', tipo: 'SI_NO' })).toBeNull();
+  });
+
+  it('editar desde otro conjunto donde está compartido conserva su origen y manda sus otros conjuntos y su subsistema', () => {
+    const MOTOR_EM = { id: 60, nombre: 'Motor', disciplina: 'ELECTROMECANICO' };
+    const motor1 = eq(7, 'Motor eléctrico 1', 1, { conjuntoIds: [40, 60], subsistemaId: 3, disciplinas: ['ELECTRICO', 'ELECTROMECANICO'] });
+    const cuerpo = cuerpoEquipo(borradorEquipo(motor1), { estacionId: 1, conjunto: MOTOR_EM });
+    expect(cuerpo).toMatchObject({ conjuntoId: 40, otrosConjuntoIds: [60], subsistemaId: 3 });
+    // Uno nuevo nace en el conjunto de la página, sin compartir ni subsistema.
+    expect(cuerpoEquipo(borradorEquipo({ nombre: 'Bomba 1' }), { estacionId: 1, conjunto: MOTOR_EM }))
+      .toMatchObject({ conjuntoId: 60, otrosConjuntoIds: [], subsistemaId: null });
   });
 });

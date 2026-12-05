@@ -41,6 +41,8 @@
   let estaciones = [];
   let catalogoElementos = [];
   let equiposTodos = [];
+  /** Todos los conjuntos (de todas las disciplinas): la ficha de un equipo elige dónde más aparece (D10). */
+  let todosConjuntos = [];
 
   let datos = datosDe(null);
   let datosBase = datosDe(null);
@@ -63,7 +65,8 @@
   /** Recién creado: aviso con el botón para seguir a sus partes (no salta solo de sección). */
   let recienCreado = false;
 
-  $: equiposConjunto = conjunto ? equiposTodos.filter((e) => e.conjuntoId === conjunto.id) : [];
+  // Los suyos y los compartidos con este conjunto (D10): el Motor 1 de «Motores» sale también en «Motor».
+  $: equiposConjunto = conjunto ? equiposTodos.filter((e) => (e.conjuntoIds ?? [e.conjuntoId]).includes(conjunto.id)) : [];
   $: conVarios = estacionesConVarios(equiposConjunto);
   // Solo se bloquea lo guardado: si hoy tiene varios y alguna estación tiene más de uno, no se puede desmarcar.
   $: variosBloqueado = !!conjunto?.variosEquipos && conVarios.length > 0;
@@ -113,6 +116,7 @@
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
       ]);
       catalogoElementos = elementos;
+      todosConjuntos = conjuntos;
       estaciones = ests;
       equiposTodos = equipos;
       if (esNuevo) {
@@ -410,7 +414,7 @@
       <!-- 3 · Equipos -->
       {#if conEquipos && !esNuevo}
         <section hidden={seccion !== "equipos"} aria-label="Equipos">
-          <EquiposDelConjunto {conjunto} equipos={equiposConjunto} {estaciones} abrirEquipoId={consulta.get("equipo")}
+          <EquiposDelConjunto {conjunto} equipos={equiposConjunto} {estaciones} conjuntos={todosConjuntos} abrirEquipoId={consulta.get("equipo")}
             bind:sucio={equiposSucio} on:cambio={recargarEquipos} on:irADatos={() => (seccion = "datos")} />
         </section>
       {/if}
