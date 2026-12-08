@@ -284,3 +284,44 @@ const PRINCIPALES = [["marca", "marca"], ["modelo", "modelo"], ["potencia", "pot
 export function faltaEnFicha(e) {
     return PRINCIPALES.filter(([k]) => e[k] == null || e[k] === "").map(([, etiqueta]) => etiqueta);
 }
+
+const PREFIJO_CONJUNTO = "#/subestaciones/configuracion/conjunto/";
+
+/** ¿Este hash (con «#») sigue siendo la página de un conjunto? Cambiar de sección o de equipo (?query) no es salir. */
+export function esHashDeConjunto(hash) {
+    return typeof hash === "string" && hash.startsWith(PREFIJO_CONJUNTO);
+}
+
+/** De «#/ruta?x=1» a «/ruta?x=1», lo que recibe `push` de svelte-spa-router. */
+export function rutaDeHash(hash) {
+    return typeof hash === "string" && hash.startsWith("#") ? hash.slice(1) : hash;
+}
+
+const miles = (n) => String(Math.trunc(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+/** Cada cuánto se cambia algo completo: «cada 6 meses», «cada 1 mes», «cada 2.000 h»; null si no tiene. Acepta { vidaUtilMeses, vidaUtilHoras }. */
+export function textoVidaUtil({ vidaUtilMeses, vidaUtilHoras } = {}) {
+    if (vidaUtilMeses > 0) return `cada ${miles(vidaUtilMeses)} ${vidaUtilMeses === 1 ? "mes" : "meses"}`;
+    if (vidaUtilHoras > 0) return `cada ${miles(vidaUtilHoras)} h`;
+    return null;
+}
+
+/** Lo mismo desde el valor del editor («m6» / «h2000» / «»). */
+export const textoVidaUtilDeValor = (valor) => textoVidaUtil(valorAVidaUtil(valor));
+
+/**
+ * Resumen de la vida útil de «Se cambió completo» de los elementos de un conjunto, para la lista:
+ * { total, con, texto: «3 de 5 elementos con vida útil» | «Sin vida útil definida», detalle: «Borneras: cada 6 meses · …» }.
+ */
+export function resumenVidaUtil(elementos = []) {
+    const lista = elementos ?? [];
+    const con = lista.map((e) => ({ nombre: e.nombre, texto: textoVidaUtil(e) })).filter((e) => e.texto);
+    return {
+        total: lista.length,
+        con: con.length,
+        texto: con.length
+            ? `${con.length} de ${lista.length} ${lista.length === 1 ? "elemento" : "elementos"} con vida útil`
+            : "Sin vida útil definida",
+        detalle: con.map((e) => `${e.nombre}: ${e.texto}`).join(" · "),
+    };
+}

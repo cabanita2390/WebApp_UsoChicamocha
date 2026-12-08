@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { MESES } from "../../../../config/subestaciones.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -54,7 +55,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="sub-overlay" on:click|self={() => dispatch("close")}>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Publicar cronograma a móvil">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Publicar cronograma a móvil" use:atraparFoco>
     <div class="head">
       <div class="t">Publicar cronograma a móvil</div>
       <div class="s">Revise los cambios antes de enviarlos a los técnicos.</div>

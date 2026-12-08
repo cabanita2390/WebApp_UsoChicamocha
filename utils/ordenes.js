@@ -52,3 +52,19 @@ export function seguimientoTexto(s) {
     const base = SEGUIMIENTO_LABEL[s.estado] ?? s.estado;
     return s.orden && s.estado !== 'RESUELTO' ? `${base} · ${s.orden.consecutivo}` : base;
 }
+
+/**
+ * ¿La fecha límite editada no vale? El servidor solo la valida si cambió: una orden vencida se puede editar
+ * (instrucciones, operario) sin tocar su fecha. Si cambió, debe quedar entre `hoy` y `maximo` (yyyy-mm-dd).
+ */
+export function fechaLimiteInvalida(nueva, original, hoy, maximo) {
+    if (!nueva) return true;
+    if (nueva === original) return false;
+    return nueva < hoy || nueva > maximo;
+}
+
+/** yyyy-mm-dd a dd/mm/aaaa. */
+export function fechaDMA(iso) {
+    const [a, m, d] = String(iso ?? '').split('-');
+    return a && m && d ? `${d}/${m}/${a}` : '';
+}

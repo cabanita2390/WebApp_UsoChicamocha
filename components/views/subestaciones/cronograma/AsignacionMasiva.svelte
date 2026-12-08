@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { MESES, MESES_LARGOS } from "../../../../config/subestaciones.js";
   import { opcionesDisciplina } from "../../../../stores/disciplinas.js";
@@ -177,7 +178,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="velo" on:click={() => dispatch("close")}></div>
-<aside class="drawer" role="dialog" aria-label="Asignación masiva">
+<aside class="drawer" role="dialog" aria-modal="true" aria-label="Asignación masiva" use:atraparFoco>
   <div class="head">
     <div>
       <div class="t">Asignación masiva</div>
@@ -211,7 +212,7 @@
             {/each}
           </div>
           <div class="fila">
-            <input class="inp flex" bind:value={q} placeholder="Buscar actividad…" />
+            <input class="inp flex" bind:value={q} placeholder="Buscar actividad…" aria-label="Buscar actividad" />
             {#if porEstacion}
               <button class="chip" class:on={todasDeDisciplina} disabled={!deDisciplina.length} on:click={marcarDisciplina}>
                 {todasDeDisciplina ? "Desmarcar todas" : "Marcar todas"}
@@ -242,7 +243,7 @@
       {:else}
         <section>
           <div class="sec entre"><span>{i + 1} · Estaciones</span><span class="normal">{st.length} seleccionadas</span></div>
-          <input class="inp" bind:value={sq} placeholder="Buscar estación…" />
+          <input class="inp" bind:value={sq} placeholder="Buscar estación…" aria-label="Buscar estación" />
           <div class="atajos">
             {#each atajos as a}
               <button class="chip" class:on={a.on} on:click={() => (st = [...a.ids])}>{a.l}</button>

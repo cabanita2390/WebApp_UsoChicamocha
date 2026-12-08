@@ -7,7 +7,7 @@
    */
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
   import { opcionesVidaUtil, UNIDADES } from "../../../../utils/hojaVida.js";
-  import { medidaDe, problemaMedida } from "../../../../utils/conjuntoPagina.js";
+  import { medidaDe, problemaMedida, textoVidaUtilDeValor } from "../../../../utils/conjuntoPagina.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { createEventDispatcher } from "svelte";
@@ -276,6 +276,7 @@
                 {#if x.provisional}<span class="sub-badge warn" title="Lo agregó un operario con «Otro». Al guardar queda revisado.">Por revisar</span>{/if}
                 {#if !x.elementoId}<span class="sub-badge neu" title="Se crea al pulsar «Guardar»">Nuevo</span>{/if}
               </span>
+              {#if conRepuestos && textoVidaUtilDeValor(x.vida)}<span class="vida-completo">Completo: {textoVidaUtilDeValor(x.vida)}</span>{/if}
             </td>
             {#if conRepuestos}
               <td class="c-rep">
@@ -595,6 +596,12 @@
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .vida-completo {
+    display: block;
+    font-size: 12px;
+    color: #52514e;
+    margin-top: 2px;
   }
   .quitar {
     all: unset;

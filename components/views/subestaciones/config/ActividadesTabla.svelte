@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import { createEventDispatcher } from "svelte";
   import { disciplinaLabel } from "../../../../config/subestaciones.js";
   import { ordenarFilas } from "../../../../utils/ordenTabla.js";
@@ -57,7 +58,7 @@
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
     <div class="sub-tr clickable" class:inactiva={!a.activa} style="grid-template-columns:{cols}"
       role="button" tabindex="0" on:click={() => dispatch("editar", a)}
-      on:keydown={(e) => e.key === "Enter" && dispatch("editar", a)}>
+      on:keydown={(e) => activa(e) && dispatch("editar", a)}>
       <span class="nombre">{a.nombre}</span>
       <span class="gris">{a.nombreCorto ?? "—"}</span>
       <span class="gris">{disciplinaLabel(a.disciplina)}</span>

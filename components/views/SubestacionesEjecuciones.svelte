@@ -276,7 +276,7 @@
         Filtros{#if etiquetasFiltro.length}<span class="badge">{etiquetasFiltro.length}</span>{/if}
       </button>
       {#each etiquetasFiltro as f (f.l)}
-        <button type="button" class="chip-activo" title="Quitar filtro" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
+        <button type="button" class="chip-activo" title="Quitar filtro" aria-label="Quitar filtro {f.l}" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
       {/each}
       {#if etiquetasFiltro.length > 1}
         <button type="button" class="lnk" on:click={handleLimpiarFiltro}>Limpiar todo</button>
@@ -595,6 +595,11 @@
   .filter-chip select:focus,
   .filter-chip input:focus {
     outline: none;
+  }
+  /* Sin el contorno propio del campo, el foco se ve en el chip completo. */
+  .filter-chip:focus-within {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
   }
   .btn-filter {
     font-family: inherit;

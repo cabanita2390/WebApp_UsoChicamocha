@@ -128,6 +128,13 @@ describe('CronogramaAnual', () => {
     render(CronogramaAnual);
 
     await fireEvent.click(await screen.findByText('↶ Deshacer última publicación'));
+    // Pide confirmación: un clic no basta.
+    expect(substationAdmin.deshacerPublicacion).not.toHaveBeenCalled();
+    expect(screen.getByText(/¿Deshacer la última publicación\? Los técnicos dejarán de ver esos cambios en el móvil\./)).toBeTruthy();
+    await fireEvent.click(screen.getByText('Cancelar'));
+    expect(substationAdmin.deshacerPublicacion).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByText('↶ Deshacer última publicación'));
+    await fireEvent.click(screen.getByText('Sí, deshacer'));
     await waitFor(() => expect(substationAdmin.deshacerPublicacion).toHaveBeenCalledWith(2026));
   });
 

@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { MESES, MESES_LARGOS, disciplinaLabel } from "../../../../config/subestaciones.js";
   import { BADGE, estadoCita, esNueva, seQuita, mesCerrado, fechaCorta } from "../../../../utils/cronograma.js";
@@ -68,7 +69,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="velo" on:click={() => dispatch("close")}></div>
-<div class="panel" style="left:{left};top:{top}" role="dialog" aria-label={titulo}>
+<div class="panel" style="left:{left};top:{top}" role="dialog" aria-modal="true" aria-label={titulo} use:atraparFoco>
   <div class="head">
     <div>
       <div class="t">{titulo}</div>
@@ -117,7 +118,7 @@
   {:else if esAdmin}
     <div class="pie">
       <div class="lbl">Asignar actividad</div>
-      <select class="sel" bind:value={actividadId}>
+      <select class="sel" bind:value={actividadId} aria-label="Actividad a asignar">
         <option value="">— Elegir actividad —</option>
         {#each actividadesAsignables as a (a.id)}
           <option value={String(a.id)}>{disciplinaLabel(a.disciplina)} · {a.nombre}</option>

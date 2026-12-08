@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
@@ -140,7 +141,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="sub-overlay" on:click|self={cerrar}>
-  <div class="sub-modal" role="dialog" aria-modal="true" aria-label={titulo}>
+  <div class="sub-modal" role="dialog" aria-modal="true" aria-label={titulo} use:atraparFoco>
     <div class="sub-modal-head">
       <span class="sub-modal-title">{titulo}</span>
       <button class="sub-modal-x" aria-label="Cerrar" on:click={cerrar}>×</button>

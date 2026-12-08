@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   /**
    * Crear la orden de trabajo (OT-EB) que corrige un hallazgo: prioridad, plazo, operario,
    * actividad con la que se registra la corrección e instrucciones.
@@ -90,7 +91,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="velo" on:click|self={() => dispatch("close")}>
-  <div class="caja" role="dialog" aria-modal="true" aria-label="Crear orden de trabajo">
+  <div class="caja" role="dialog" aria-modal="true" aria-label="Crear orden de trabajo" use:atraparFoco>
     <div class="cab">
       <div>
         <div class="t">Crear orden de trabajo</div>

@@ -137,3 +137,58 @@ describe('Electromecánico (V59): medidas y equipos compartidos', () => {
       .toMatchObject({ conjuntoId: 60, otrosConjuntoIds: [], subsistemaId: null });
   });
 });
+
+import { esHashDeConjunto, rutaDeHash } from '../../utils/conjuntoPagina.js';
+
+describe('esHashDeConjunto / rutaDeHash', () => {
+    it('reconoce la página de un conjunto, con o sin query', () => {
+        expect(esHashDeConjunto('#/subestaciones/configuracion/conjunto/12')).toBe(true);
+        expect(esHashDeConjunto('#/subestaciones/configuracion/conjunto/nuevo?seccion=equipos')).toBe(true);
+    });
+    it('cualquier otra ruta es salir', () => {
+        expect(esHashDeConjunto('#/subestaciones/configuracion')).toBe(false);
+        expect(esHashDeConjunto('#/dashboard')).toBe(false);
+        expect(esHashDeConjunto('')).toBe(false);
+        expect(esHashDeConjunto(undefined)).toBe(false);
+    });
+    it('quita el # para push', () => {
+        expect(rutaDeHash('#/dashboard')).toBe('/dashboard');
+        expect(rutaDeHash('/dashboard')).toBe('/dashboard');
+    });
+});
+
+import { textoVidaUtil, textoVidaUtilDeValor, resumenVidaUtil } from '../../utils/conjuntoPagina.js';
+
+describe('vida útil de «Se cambió completo»', () => {
+  it('formatea meses y horas', () => {
+    expect(textoVidaUtil({ vidaUtilMeses: 6 })).toBe('cada 6 meses');
+    expect(textoVidaUtil({ vidaUtilMeses: 1 })).toBe('cada 1 mes');
+    expect(textoVidaUtil({ vidaUtilHoras: 2000 })).toBe('cada 2.000 h');
+    expect(textoVidaUtil({ vidaUtilHoras: 500 })).toBe('cada 500 h');
+    expect(textoVidaUtil({ vidaUtilHoras: 1250000 })).toBe('cada 1.250.000 h');
+  });
+  it('sin vida útil devuelve null', () => {
+    expect(textoVidaUtil({})).toBeNull();
+    expect(textoVidaUtil()).toBeNull();
+    expect(textoVidaUtil({ vidaUtilMeses: null, vidaUtilHoras: 0 })).toBeNull();
+  });
+  it('desde el valor del editor', () => {
+    expect(textoVidaUtilDeValor('m6')).toBe('cada 6 meses');
+    expect(textoVidaUtilDeValor('h2000')).toBe('cada 2.000 h');
+    expect(textoVidaUtilDeValor('')).toBeNull();
+  });
+  it('resume los elementos de un conjunto', () => {
+    const r = resumenVidaUtil([
+      { nombre: 'Borneras', vidaUtilMeses: 6 },
+      { nombre: 'Rodamientos', vidaUtilHoras: 2000 },
+      { nombre: 'Cableado' },
+    ]);
+    expect(r).toMatchObject({ total: 3, con: 2, texto: '2 de 3 elementos con vida útil' });
+    expect(r.detalle).toBe('Borneras: cada 6 meses · Rodamientos: cada 2.000 h');
+  });
+  it('singular, ninguno y vacío', () => {
+    expect(resumenVidaUtil([{ nombre: 'A', vidaUtilMeses: 1 }]).texto).toBe('1 de 1 elemento con vida útil');
+    expect(resumenVidaUtil([{ nombre: 'A' }]).texto).toBe('Sin vida útil definida');
+    expect(resumenVidaUtil(undefined)).toMatchObject({ total: 0, con: 0, texto: 'Sin vida útil definida', detalle: '' });
+  });
+});

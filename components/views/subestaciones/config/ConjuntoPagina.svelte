@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   /**
    * Página de un conjunto (Configuración › Conjuntos y equipos › Motores). Reemplaza al modal: con 55 a 150
    * equipos hacía falta espacio, y una ventana flotante se cerraba con un clic afuera perdiendo lo escrito.
@@ -18,7 +19,7 @@
   import { disciplinas, disciplinaLabel, usaConjuntos, usaElementos, usaEquipos, usaRepuestos } from "../../../../stores/disciplinas.js";
   import { ICONOS_CONJUNTO } from "../../../../config/iconosConjunto.js";
   import {
-    rutaConjunto, datosDe, partesDe, cuerpoPartes, cambio, estacionesConVarios, esChoqueDeVersion,
+    rutaConjunto, datosDe, partesDe, cuerpoPartes, cambio, estacionesConVarios, esChoqueDeVersion, esHashDeConjunto, rutaDeHash,
   } from "../../../../utils/conjuntoPagina.js";
   import Loader from "../../../shared/Loader.svelte";
   import SubToast from "../SubToast.svelte";
@@ -246,8 +247,43 @@
   }
   function salir() {
     preguntaSalir = false;
+    saliendo = true;
     configuracionTab.set("conj");
     push("/subestaciones/configuracion");
+  }
+
+  // Salir por el Sidebar, el botón Atrás del navegador o un enlace: con cambios sin guardar se devuelve el hash
+  // anterior (sin agregar entrada al historial) y se pregunta con el mismo aviso del botón Volver.
+  // `popstate` llega antes que el `hashchange` del router, así que el conjunto sigue montado con sus cambios.
+  let ultimoHash = "";
+  let destinoPendiente = null;
+  let saliendo = false;
+  function alCambiarHash() {
+    if (esHashDeConjunto(window.location.hash)) ultimoHash = window.location.hash;
+  }
+  function alNavegar() {
+    const hash = window.location.hash;
+    if (saliendo || !hayCambios || esHashDeConjunto(hash)) {
+      alCambiarHash();
+      return;
+    }
+    if (ultimoHash) window.history.replaceState(window.history.state, "", ultimoHash);
+    destinoPendiente = hash;
+    preguntaSalir = true;
+  }
+  function confirmarSalida() {
+    datos = datosBase;
+    partes = partesBase;
+    const destino = destinoPendiente;
+    destinoPendiente = null;
+    if (!destino) return salir();
+    preguntaSalir = false;
+    saliendo = true;
+    push(rutaDeHash(destino));
+  }
+  function quedarme() {
+    preguntaSalir = false;
+    destinoPendiente = null;
   }
 
   // Cerrar la pestaña o recargar con cambios: el navegador pregunta.
@@ -256,8 +292,17 @@
     e.preventDefault();
     e.returnValue = "";
   }
-  onMount(() => window.addEventListener("beforeunload", antesDeCerrar));
-  onDestroy(() => window.removeEventListener("beforeunload", antesDeCerrar));
+  onMount(() => {
+    alCambiarHash();
+    window.addEventListener("beforeunload", antesDeCerrar);
+    window.addEventListener("popstate", alNavegar);
+    window.addEventListener("hashchange", alCambiarHash);
+  });
+  onDestroy(() => {
+    window.removeEventListener("beforeunload", antesDeCerrar);
+    window.removeEventListener("popstate", alNavegar);
+    window.removeEventListener("hashchange", alCambiarHash);
+  });
 
   function enfocar(node) {
     if (esNuevo) node.focus();
@@ -432,13 +477,13 @@
 
     {#if preguntaSalir}
       <div class="sub-overlay">
-        <div class="sub-modal salir" role="alertdialog" aria-modal="true" aria-label="¿Salir sin guardar?">
+        <div class="sub-modal salir" role="alertdialog" aria-modal="true" aria-label="¿Salir sin guardar?" use:atraparFoco>
           <div class="sub-modal-body">
             <strong class="salir-t">¿Salir sin guardar?</strong>
             <span>Tienes cambios sin guardar en {[datosSucio && "Datos", partesSucio && "Elementos y repuestos", equiposSucio && "Equipos"].filter(Boolean).join(", ")}. Si sales ahora, se pierden.</span>
             <div class="salir-acciones">
-              <button class="sub-btn-danger-outline" on:click={() => { datos = datosBase; partes = partesBase; salir(); }}>Salir sin guardar</button>
-              <button class="sub-btn-primary" on:click={() => (preguntaSalir = false)}>Quedarme</button>
+              <button class="sub-btn-danger-outline" on:click={confirmarSalida}>Salir sin guardar</button>
+              <button class="sub-btn-primary" on:click={quedarme}>Quedarme</button>
             </div>
           </div>
         </div>

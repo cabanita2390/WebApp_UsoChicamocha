@@ -166,7 +166,7 @@
           Filtros{#if etiquetasFiltro.length}<span class="badge">{etiquetasFiltro.length}</span>{/if}
         </button>
         {#each etiquetasFiltro as f (f.l)}
-          <button type="button" class="chip-activo" title="Quitar filtro" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
+          <button type="button" class="chip-activo" title="Quitar filtro" aria-label="Quitar filtro {f.l}" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
         {/each}
         {#if etiquetasFiltro.length > 1}
           <button type="button" class="lnk" on:click={limpiarFiltros}>Limpiar todo</button>

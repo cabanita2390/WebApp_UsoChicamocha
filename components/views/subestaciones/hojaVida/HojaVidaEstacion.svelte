@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   /**
    * Hoja de vida de una estación en una disciplina (V55): cifras, tabla de equipos con lo que necesita
    * atención primero y, al hacer clic en uno, su hoja de vida en un modal grande. Todo sale de las
@@ -142,7 +143,7 @@
       {#each filas as f (f.equipoId)}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div class="sub-tr clickable" style="grid-template-columns:{cols}" role="button" tabindex="0"
-          on:click={() => (abiertoId = f.equipoId)} on:keydown={(e) => e.key === "Enter" && (abiertoId = f.equipoId)}>
+          on:click={() => (abiertoId = f.equipoId)} on:keydown={(e) => activa(e) && (abiertoId = f.equipoId)}>
           <span class="nombre">
             {f.nombre}
             {#if f.compartido}<span class="compartido" title="El mismo equipo aparece en otra disciplina">compartido</span>{/if}

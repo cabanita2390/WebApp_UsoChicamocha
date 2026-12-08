@@ -1,5 +1,7 @@
 <script>
   import { createEventDispatcher } from "svelte";
+  import { disciplinas, disciplinaLabel } from "../../../../stores/disciplinas.js";
+  import { disciplinaFiltro } from "../../../../stores/subestacionesFilters.js";
 
   /** ElementoIntervenidoResponse[]: { elementoId, nombre, intervenciones, estaciones }, de más a menos. */
   export let filas = [];
@@ -12,6 +14,9 @@
 
   const dispatch = createEventDispatcher();
 
+  // El nombre sale del catálogo de disciplinas (nunca escrito a mano); sin disciplina elegida, texto genérico.
+  $: nombreDisciplina = $disciplinaFiltro ? ($disciplinas, disciplinaLabel($disciplinaFiltro)) : "";
+  $: vacio = nombreDisciplina ? `Todavía no hay visitas de ${nombreDisciplina} que marquen elementos.` : "Todavía no hay visitas que marquen elementos.";
   $: visibles = filas.slice(0, tope);
   $: resto = filas.length - visibles.length;
   $: max = Math.max(1, ...visibles.map((f) => f.intervenciones));
@@ -32,7 +37,7 @@
         <div class="barra"><div style="width:{(f.intervenciones / max) * 100}%"></div></div>
       </div>
     {:else}
-      <div class="sub-empty">Todavía no hay visitas eléctricas que marquen elementos.</div>
+      <div class="sub-empty">{vacio}</div>
     {/each}
     {#if resto > 0}
       <div class="resto">y {resto} {resto === 1 ? "elemento más" : "elementos más"} con menos visitas</div>

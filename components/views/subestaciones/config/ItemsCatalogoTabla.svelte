@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import { createEventDispatcher } from "svelte";
   import { disciplinaLabel } from "../../../../config/subestaciones.js";
   import { ordenarFilas } from "../../../../utils/ordenTabla.js";
@@ -7,7 +8,7 @@
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
   import IconoConjunto from "./IconoConjunto.svelte";
   import { usaEquipos } from "../../../../stores/disciplinas.js";
-  import { buscarEquipos, seriesRepetidas } from "../../../../utils/conjuntoPagina.js";
+  import { buscarEquipos, seriesRepetidas, resumenVidaUtil } from "../../../../utils/conjuntoPagina.js";
 
   /** ItemCatalogoResponse[]: conjuntos o elementos (todas las disciplinas, activos e inactivos). */
   export let items = [];
@@ -108,7 +109,7 @@
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
     <div class="sub-tr clickable" class:inactiva={!x.activa} style="grid-template-columns:{cols}"
       role="button" tabindex="0" on:click={() => dispatch("editar", x)}
-      on:keydown={(e) => e.key === "Enter" && dispatch("editar", x)}>
+      on:keydown={(e) => activa(e) && dispatch("editar", x)}>
       <span class="nombre">
         {#if conIcono}<span class="icono"><IconoConjunto codigo={x.icono} size={18} /></span>{/if}
         {x.nombre}
@@ -121,6 +122,10 @@
             {(x.elementos ?? []).length || "Sin elementos"}
           {/if}
           {#if porRevisar(x)}<span class="sub-badge warn" title="Agregados por un operario con «Otro»">{porRevisar(x)} por revisar</span>{/if}
+          {#if (x.elementos ?? []).length}
+            {@const vida = resumenVidaUtil(x.elementos)}
+            <span class="vida" class:ninguna={!vida.con} title={vida.detalle || "Ningún elemento tiene definido cada cuánto se cambia completo"}>{vida.texto}</span>
+          {/if}
         </span>
       {/if}
       {#if conEquipos}
@@ -180,6 +185,14 @@
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .vida {
+    flex-basis: 100%;
+    font-size: 12px;
+    color: #52514e;
+  }
+  .vida.ninguna {
+    color: #898781;
   }
   .inactiva,
   .inactiva .gris {

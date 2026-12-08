@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   /**
    * Hoja de vida de un equipo en un modal grande (decisión 13). No se cierra al hacer clic afuera, solo
    * con × o Esc, para no perder lo que se estaba mirando. «‹ Anterior / Siguiente ›» recorre los equipos
@@ -163,7 +164,7 @@
 
 <!-- Sin cierre al hacer clic afuera, a propósito. -->
 <div class="fondo">
-  <div class="caja" role="dialog" aria-modal="true" aria-label={eq ? `Hoja de vida · ${eq.nombre}` : "Hoja de vida"} tabindex="-1" bind:this={caja}>
+  <div class="caja" role="dialog" aria-modal="true" aria-label={eq ? `Hoja de vida · ${eq.nombre}` : "Hoja de vida"} tabindex="-1" bind:this={caja} use:atraparFoco>
     <div class="cabecera">
       <div class="linea1">
         <span class="ruta">{eq ? [eq.estacionNombre, disciplinaLabel(disciplina), eq.subsistemaNombre, eq.conjuntoNombre].filter(Boolean).join(" · ") : ""}</span>
@@ -416,7 +417,10 @@
   .enlace:focus-visible,
   .fila-btn:focus-visible,
   .chip:focus-visible,
-  .pestanas button:focus-visible {
+  .pestanas button:focus-visible,
+  .caja input:focus-visible,
+  .caja select:focus-visible,
+  .caja button:focus-visible {
     outline: 2px solid #2a78d6;
     outline-offset: 2px;
   }

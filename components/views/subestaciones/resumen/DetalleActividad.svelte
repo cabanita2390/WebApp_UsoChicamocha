@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import { createEventDispatcher, onDestroy } from "svelte";
   import { get } from "svelte/store";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -356,7 +357,7 @@
         {@const rb = RESULTADO[e.resultado] ?? RESULTADO.CONFORME}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div class="ej" role="button" tabindex="0" on:click={() => abrirEjecucion(e.id)}
-          on:keydown={(ev) => ev.key === "Enter" && abrirEjecucion(e.id)}>
+          on:keydown={(ev) => activa(ev) && abrirEjecucion(e.id)}>
           <span class="gris2 num">{fechaCorta(e.fecha)}</span>
           <span>{e.estacionNombre ?? ""}</span>
           <span class="gris2 tipo">{tipoMantenimientoLabel(e.tipoMantenimiento)}</span>
@@ -385,7 +386,7 @@
         {@const rb = RESULTADO[e.resultado] ?? RESULTADO.CONFORME}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div class="ej" role="button" tabindex="0" on:click={() => abrirEjecucion(e.id)}
-          on:keydown={(ev) => ev.key === "Enter" && abrirEjecucion(e.id)}>
+          on:keydown={(ev) => activa(ev) && abrirEjecucion(e.id)}>
           <span class="gris2 num">{fechaCorta(e.fecha)}</span>
           <span>{e.estacionNombre ?? ""}</span>
           <span class="gris2 tipo">

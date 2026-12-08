@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import DescargaExcel from "../DescargaExcel.svelte";
   import { disciplinas, usaElementos, usaEquipos } from "../../../../stores/disciplinas.js";
   import { get } from "svelte/store";
@@ -303,12 +304,12 @@
             <div class="t-s">va el {Math.round(transcurrido ?? 0)}% del mes</div>
           </div>
         {/if}
-        <svelte:element this={total.atrasadas && true ? "button" : "div"} class="sub-card tarjeta" data-kpi="atrasadas"
-          class:accion={total.atrasadas && true} title={total.atrasadas && true ? "Ver cuáles en el Cronograma" : null}
-          on:click={() => total.atrasadas && true && verAtrasadas()} role={total.atrasadas && true ? "button" : null}>
+        <svelte:element this={total.atrasadas ? "button" : "div"} class="sub-card tarjeta" data-kpi="atrasadas"
+          class:accion={total.atrasadas} title={total.atrasadas ? "Ver cuáles en el Cronograma" : null}
+          on:click={() => verAtrasadas()} role={total.atrasadas ? "button" : null}>
           <div class="t-l">Atrasadas</div>
           <div class="t-v" class:tenue={!total.atrasadas}>{total.atrasadas}</div>
-          <div class="t-s">citas de meses cerrados sin ejecutar{total.atrasadas && true ? " · ver cuáles →" : ""}</div>
+          <div class="t-s">citas de meses cerrados sin ejecutar{total.atrasadas ? " · ver cuáles →" : ""}</div>
         </svelte:element>
         <div class="sub-card tarjeta" data-kpi="intervenidas">
           <div class="t-l">Estaciones intervenidas</div>
@@ -346,7 +347,7 @@
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div class="sub-tr clickable" style="grid-template-columns:{cols}" role="button" tabindex="0"
           title="Ver detalle de estación" on:click={() => abrirEstacion(s.estacionId)}
-          on:keydown={(e) => e.key === "Enter" && abrirEstacion(s.estacionId)}>
+          on:keydown={(e) => activa(e) && abrirEstacion(s.estacionId)}>
           <span class="estacion">
             <span class="nombre">
               {s.estacionNombre}

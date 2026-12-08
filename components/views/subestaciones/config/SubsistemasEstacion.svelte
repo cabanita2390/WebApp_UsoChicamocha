@@ -16,6 +16,7 @@
   let editandoId = null;
   let nombre = "";
   let ocupado = false;
+  let confirmarQuitarId = null;
 
   async function cargar() {
     cargando = true;
@@ -45,6 +46,7 @@
       await accion();
       flash(exito);
       editandoId = null;
+      confirmarQuitarId = null;
       await cargar();
     } catch (e) {
       error = e.message;
@@ -77,7 +79,13 @@
           <span class="nombre">{s.nombre}{#if !s.activo} <span class="sub-badge neu">Quitado</span>{/if}</span>
           <span class="gris">{s.equipos} {s.equipos === 1 ? "equipo" : "equipos"}</span>
           {#if s.activo}<button type="button" class="enlace" on:click={() => ((editandoId = s.id), (nombre = s.nombre))}>Renombrar</button>{/if}
-          <button type="button" class="enlace" disabled={ocupado} on:click={() => alternar(s)}>{s.activo ? "Quitar" : "Reactivar"}</button>
+          {#if s.activo && confirmarQuitarId === s.id}
+            <span class="confirmar">¿Quitar {s.nombre}?</span>
+            <button type="button" class="enlace" disabled={ocupado} on:click={() => (confirmarQuitarId = null)}>Cancelar</button>
+            <button type="button" class="enlace peligro" disabled={ocupado} on:click={() => alternar(s)}>Sí, quitar</button>
+          {:else}
+            <button type="button" class="enlace" disabled={ocupado} on:click={() => (s.activo ? (confirmarQuitarId = s.id) : alternar(s))}>{s.activo ? "Quitar" : "Reactivar"}</button>
+          {/if}
         {/if}
       </div>
     {:else}
@@ -131,6 +139,14 @@
   .enlace:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+  .confirmar {
+    color: #d03b3b;
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+  .peligro {
+    color: #d03b3b;
   }
   .agregar {
     align-self: flex-start;

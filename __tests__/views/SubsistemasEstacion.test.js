@@ -36,6 +36,8 @@ describe('Subsistemas de una estación (D12)', () => {
     render(SubsistemasEstacion, { props: { estacion: AYALAS } });
     await screen.findByText('Subsistema 1');
     await fireEvent.click(screen.getAllByRole('button', { name: 'Quitar' })[0]);
+    expect(substationAdmin.cambiarEstadoSubsistema).not.toHaveBeenCalled(); // primero confirma
+    await fireEvent.click(screen.getByRole('button', { name: 'Sí, quitar' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/tiene 3 equipos activos/));
   });
 });

@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import { usaElementos, usaEquipos } from "../../../../stores/disciplinas.js";
   import HojaVidaEstacion from "../hojaVida/HojaVidaEstacion.svelte";
   import { createEventDispatcher, onDestroy } from "svelte";
@@ -402,7 +403,7 @@
       {@const rb = RESULTADO[e.resultado] ?? RESULTADO.CONFORME}
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
       <div class="ej" role="button" tabindex="0" on:click={() => abrirEjecucion(e.id)}
-        on:keydown={(ev) => ev.key === "Enter" && abrirEjecucion(e.id)}>
+        on:keydown={(ev) => activa(ev) && abrirEjecucion(e.id)}>
         <span class="gris2 num">{fechaCorta(e.fecha)}</span>
         <span>{e.actividadNombre ?? e.descripcionLibre ?? "Registro libre"}</span>
         <span class="gris2">{tipoMantenimientoLabel(e.tipoMantenimiento)}</span>
@@ -432,7 +433,7 @@
       {@const rb = RESULTADO[e.resultado] ?? RESULTADO.CONFORME}
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
       <div class="ej" role="button" tabindex="0" on:click={() => abrirEjecucion(e.id)}
-        on:keydown={(ev) => ev.key === "Enter" && abrirEjecucion(e.id)}>
+        on:keydown={(ev) => activa(ev) && abrirEjecucion(e.id)}>
         <span class="gris2 num">{fechaCorta(e.fecha)}</span>
         <span>{e.actividadNombre ?? e.descripcionLibre ?? "Registro libre"}</span>
         <span class="gris2">{tipoMantenimientoLabel(e.tipoMantenimiento)}</span>

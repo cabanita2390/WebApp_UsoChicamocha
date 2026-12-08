@@ -142,7 +142,11 @@
     errorFila = "";
     cargarSubsistemas(e.estacionId);
   }
+  // Dar de baja se confirma en dos pasos (saca el equipo del móvil en todas sus especialidades); reactivar no.
+  let confirmarBajaId = null;
+
   function cerrarFicha() {
+    confirmarBajaId = null;
     editandoId = null;
     borrador = base = null;
     errorFila = "";
@@ -364,8 +368,14 @@
                       {/if}
                       {#if errorFila}<div class="sub-field-error" role="alert">{errorFila}</div>{/if}
                       <div class="acciones">
-                        <button type="button" class="sub-btn-danger-outline" disabled={guardando} on:click={() => cambiarEstado(e)}>{e.activo ? "Dar de baja" : "Reactivar"}</button>
+                        {#if e.activo && confirmarBajaId === e.id}
+                          <span class="confirmar-baja">¿Dar de baja {e.nombre}? Deja de aparecer en el móvil en todas las especialidades donde está.</span>
+                          <button type="button" class="sub-btn" disabled={guardando} on:click={() => (confirmarBajaId = null)}>Cancelar</button>
+                          <button type="button" class="sub-btn-danger-outline" disabled={guardando} on:click={() => cambiarEstado(e)}>Sí, dar de baja</button>
+                        {:else}
+                        <button type="button" class="sub-btn-danger-outline" disabled={guardando} on:click={() => (e.activo ? (confirmarBajaId = e.id) : cambiarEstado(e))}>{e.activo ? "Dar de baja" : "Reactivar"}</button>
                         <span class="gris">{e.activo ? (esCompartidoAqui(e) || borrador.otrosConjuntoIds.length ? "Lo quita del móvil en todas las disciplinas; su hoja de vida y sus visitas se conservan." : "Lo quita del móvil; su hoja de vida y sus visitas se conservan.") : "Vuelve a aparecer en el móvil."}</span>
+                        {/if}
                         <span class="espacio"></span>
                         <button type="button" class="sub-btn" disabled={guardando} on:click={cerrarFicha}>Descartar</button>
                         <button type="button" class="sub-btn-primary" disabled={guardando || !borrador.nombre.trim() || anioInvalido(borrador.anioAdquisicion) || !cambio(borrador, base)}
@@ -528,6 +538,11 @@
   .abierta td,
   .editor-tr td {
     background: #f7f9fd;
+  }
+  .confirmar-baja {
+    font-size: 13px;
+    color: #d03b3b;
+    font-weight: 600;
   }
   .baja td {
     color: #898781;

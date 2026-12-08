@@ -63,6 +63,7 @@
   let errorCarga = "";
   let ocupado = false;
   let confirmarDescarte = false;
+  let confirmarDeshacer = false;
   let citasOrigenCopia = 0;
 
   // Filtros y vista. Todos los filtros viven en un solo panel ("Filtros"); nada se guarda:
@@ -171,6 +172,7 @@
     anio = Number(e.target.value);
     celda = null;
     confirmarDescarte = false;
+    confirmarDeshacer = false;
     soloCambios = false;
     await recargar();
   }
@@ -413,6 +415,7 @@
       () => substationAdmin.deshacerPublicacion(anio),
       "Publicación revertida · móvil vuelve a la versión anterior · los cambios quedan en borrador",
     );
+    confirmarDeshacer = false;
     if (r) soloCambios = true;
   }
 
@@ -507,7 +510,7 @@
       {#if etiquetasFiltro.length}
         <div class="activos">
           {#each etiquetasFiltro as f}
-            <button class="chip-filtro" title="Quitar filtro" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
+            <button class="chip-filtro" title="Quitar filtro" aria-label="Quitar filtro {f.l}" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
           {/each}
           {#if etiquetasFiltro.length > 1}<button class="lnk" on:click={limpiarFiltros}>Limpiar todo</button>{/if}
         </div>
@@ -551,7 +554,13 @@
         <span class="punto"></span>
         <span>Publicado a móvil · {fechaHora(ultima.publicadoEn)} · sin cambios pendientes</span>
         {#if cron.puedeDeshacer && editable}
-          <button class="deshacer" disabled={ocupado} on:click={deshacer}>↶ Deshacer última publicación</button>
+          {#if confirmarDeshacer}
+            <span class="confirmar-txt">¿Deshacer la última publicación? Los técnicos dejarán de ver esos cambios en el móvil.</span>
+            <button class="sub-btn chico-btn" disabled={ocupado} on:click={() => (confirmarDeshacer = false)}>Cancelar</button>
+            <button class="peligro" disabled={ocupado} on:click={deshacer}>Sí, deshacer</button>
+          {:else}
+            <button class="deshacer" disabled={ocupado} on:click={() => (confirmarDeshacer = true)}>↶ Deshacer última publicación</button>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -921,6 +930,7 @@
     white-space: nowrap;
   }
   .publicado {
+    flex-wrap: wrap;
     font-size: 12px;
     color: #52514e;
     display: flex;

@@ -1,4 +1,6 @@
 <script>
+  import { activa } from "../../utils/teclado.js";
+  import { atraparFoco } from "../../lib/atraparFoco.js";
   import { disciplinaLabel, usaConjuntos, usaElementos } from "../../stores/disciplinas.js";
   import { createEventDispatcher } from "svelte";
   import Loader from "./Loader.svelte";
@@ -113,7 +115,7 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <!-- svelte-ignore a11y-click-events-have-key-events -->
 <div class="overlay" role="presentation" on:click={() => dispatch("close")}>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Detalle de ejecución" on:click|stopPropagation>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Detalle de ejecución" on:click|stopPropagation use:atraparFoco>
     {#if isLoading || !ejecucion}
       <div class="modal-loading"><Loader /></div>
     {:else}
@@ -202,7 +204,7 @@
             {#each ejecucion.evidencias as ev}
               <!-- svelte-ignore a11y-no-static-element-interactions -->
               <!-- svelte-ignore a11y-click-events-have-key-events -->
-              <div class="thumb" role="button" tabindex="0" on:click={abrirGaleria} title={ev.nombreOriginal}>
+              <div class="thumb" role="button" tabindex="0" on:click={abrirGaleria} on:keydown={(e) => activa(e) && abrirGaleria()} title={ev.nombreOriginal}>
                 <img src={urlEvidencia(ev.rutaArchivo)} alt={ev.nombreOriginal} loading="lazy" />
               </div>
             {/each}

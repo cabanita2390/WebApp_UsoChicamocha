@@ -27,3 +27,33 @@ describe('utils/ordenes', () => {
         expect(fechaLimiteSugerida('MEDIA', hoy)).toBe('2026-11-27');
     });
 });
+
+import { fechaLimiteInvalida, fechaDMA } from '../../utils/ordenes.js';
+
+describe('fechaLimiteInvalida', () => {
+    const hoy = '2026-12-06';
+    const max = '2027-12-06';
+    it('una orden vencida con la fecha sin tocar se puede guardar', () => {
+        expect(fechaLimiteInvalida('2026-11-01', '2026-11-01', hoy, max)).toBe(false);
+    });
+    it('una fecha cambiada al pasado no vale', () => {
+        expect(fechaLimiteInvalida('2026-12-05', '2026-12-20', hoy, max)).toBe(true);
+    });
+    it('una fecha cambiada dentro del rango vale, incluidos los extremos', () => {
+        expect(fechaLimiteInvalida('2026-12-06', '2026-11-01', hoy, max)).toBe(false);
+        expect(fechaLimiteInvalida('2027-12-06', '2026-11-01', hoy, max)).toBe(false);
+    });
+    it('una fecha pasada del máximo no vale', () => {
+        expect(fechaLimiteInvalida('2027-12-07', '2026-12-20', hoy, max)).toBe(true);
+    });
+    it('sin fecha no vale', () => {
+        expect(fechaLimiteInvalida('', '2026-12-20', hoy, max)).toBe(true);
+    });
+});
+
+describe('fechaDMA', () => {
+    it('formatea dd/mm/aaaa', () => {
+        expect(fechaDMA('2027-03-09')).toBe('09/03/2027');
+        expect(fechaDMA('')).toBe('');
+    });
+});

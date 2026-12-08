@@ -11,7 +11,7 @@
   import { ui } from "../../../../stores/ui.js";
   import { disciplinaLabel } from "../../../../config/subestaciones.js";
   import { RESULTADO, fechaCorta, fechaHora } from "../../../../utils/cronograma.js";
-  import { ORDEN_ESTADO, PRIORIDAD, isoLocal } from "../../../../utils/ordenes.js";
+  import { ORDEN_ESTADO, PRIORIDAD, isoLocal, fechaLimiteInvalida, fechaDMA } from "../../../../utils/ordenes.js";
   import Loader from "../../../shared/Loader.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
   import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
@@ -39,6 +39,7 @@
   let texto = "";
   let edicion = null;
   let operarios = [];
+  $: fechaInvalida = !!edicion && fechaLimiteInvalida(edicion.fechaLimite, o?.fechaLimite, hoy, maximo);
   let registro = null;
 
   async function cargar() {
@@ -67,7 +68,7 @@
         asignadoAId: o.paraCualquiera ? "cualquiera" : String(o.asignadoAId),
         instrucciones: o.instrucciones,
       };
-      substationAdmin.operarios().then((r) => (operarios = r)).catch(() => {});
+      substationAdmin.operarios().then((r) => (operarios = r)).catch(() => flash("No se pudo cargar la lista de operarios", { error: true }));
     }
   }
 
@@ -213,8 +214,9 @@
           </label>
           <div class="acciones">
             <button class="sub-btn" on:click={() => (accion = null)}>Cancelar</button>
-            <button class="sub-btn-primary" disabled={ocupado || !edicion.instrucciones.trim() || edicion.fechaLimite < hoy || edicion.fechaLimite > maximo} on:click={guardarEdicion}>Guardar cambios</button>
+            <button class="sub-btn-primary" disabled={ocupado || !edicion.instrucciones.trim() || fechaInvalida} on:click={guardarEdicion}>Guardar cambios</button>
           </div>
+          {#if fechaInvalida}<div class="sub-field-error" role="alert">La nueva fecha límite debe estar entre hoy y {fechaDMA(maximo)}</div>{/if}
         </div>
       {:else}
         {@const cfg = {

@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   /**
    * Dashboard de Estaciones › vista «Hoja de vida»: las cifras de la hoja de vida de cada estación
    * (las mismas del detalle: equipos, visitas, hallazgos abiertos, repuestos por cambiar) en una
@@ -103,7 +104,7 @@
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
       <div class="sub-tr clickable" class:vacia={!f.cifras} style="grid-template-columns:{cols}" role="button" tabindex="0"
         title="Ver la hoja de vida de {f.estacionNombre}"
-        on:click={() => dispatch("abrir", f.estacionId)} on:keydown={(e) => e.key === "Enter" && dispatch("abrir", f.estacionId)}>
+        on:click={() => dispatch("abrir", f.estacionId)} on:keydown={(e) => activa(e) && dispatch("abrir", f.estacionId)}>
         <span class="estacion">
           <span class="nombre">{f.estacionNombre}</span>
           {#if f.estacionTipo}<span class="tipo">{tipoLabel(f.estacionTipo)}</span>{/if}
