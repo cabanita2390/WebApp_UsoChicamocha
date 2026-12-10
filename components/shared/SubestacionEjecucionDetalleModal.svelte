@@ -143,6 +143,9 @@
           <div class="dl"><span class="dl-lab">Actividad</span><span class="dl-val">{ejecucion.actividadNombre ?? ejecucion.descripcionLibre ?? "—"}</span></div>
           <div class="dl"><span class="dl-lab">Origen</span><span class="dl-val">{origen.tipo === "orden" ? `${origen.l} (${ORIGEN_AYUDA.orden})` : ORIGEN_AYUDA[origen.tipo]}</span></div>
           <div class="dl"><span class="dl-lab">Resultado</span><span><span class="badge-cell badge-{badge.color}">{badge.label}</span></span></div>
+          {#if ejecucion.motivoRetraso || ejecucion.motivoRetrasoDetalle}
+            <div class="dl"><span class="dl-lab">Motivo del retraso</span><span class="dl-val">{ejecucion.motivoRetraso ?? `Otro: ${ejecucion.motivoRetrasoDetalle}`}</span></div>
+          {/if}
           <div class="dl"><span class="dl-lab">Responsable</span><span class="dl-val">{ejecucion.responsable}</span></div>
           <div class="dl full"><span class="dl-lab">Observaciones</span><span class="dl-val">{ejecucion.observaciones}</span></div>
         </div>

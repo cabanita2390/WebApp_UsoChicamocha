@@ -47,6 +47,18 @@ describe('SubestacionEjecucionDetalleModal', () => {
     expect(screen.queryByText('Detalle de ejecución')).toBeNull();
   });
 
+  it('muestra el motivo del retraso solo si la visita lo trae', () => {
+    const { unmount } = render(SubestacionEjecucionDetalleModal, { props: { ejecucion: ejecucionBase } });
+    expect(screen.queryByText('Motivo del retraso')).toBeNull();
+    unmount();
+    const r1 = render(SubestacionEjecucionDetalleModal, { props: { ejecucion: { ...ejecucionBase, motivoRetraso: 'Lluvia' } } });
+    expect(screen.getByText('Motivo del retraso')).toBeTruthy();
+    expect(screen.getByText('Lluvia')).toBeTruthy();
+    r1.unmount();
+    render(SubestacionEjecucionDetalleModal, { props: { ejecucion: { ...ejecucionBase, motivoRetrasoDetalle: 'Paro vial' } } });
+    expect(screen.getByText('Otro: Paro vial')).toBeTruthy();
+  });
+
   it('muestra los datos principales de la ejecución', () => {
     render(SubestacionEjecucionDetalleModal, { props: { ejecucion: ejecucionBase, isLoading: false } });
     expect(screen.getByText('Detalle de ejecución')).toBeTruthy();

@@ -15,6 +15,7 @@
   import EstacionesTabla from "./config/EstacionesTabla.svelte";
   import ActividadesTabla from "./config/ActividadesTabla.svelte";
   import ItemsCatalogoTabla from "./config/ItemsCatalogoTabla.svelte";
+  import MotivosRetrasoTabla from "./config/MotivosRetrasoTabla.svelte";
   import ProgramacionPanel from "./config/ProgramacionPanel.svelte";
   import CatalogoModal from "./config/CatalogoModal.svelte";
   import { rutaConjunto } from "../../../utils/conjuntoPagina.js";
@@ -28,6 +29,7 @@
     ["act", "Actividades"],
     ["conj", conEquipos ? "Conjuntos y equipos" : "Conjuntos y elementos"],
     ["prog", "Programación"],
+    ["motivos", "Motivos de retraso"],
   ];
   // Lo que el operario marca en el paso «¿Qué se intervino?» del móvil: el conjunto y, adentro, sus elementos.
   $: TEXTOS_CONJUNTOS = {
@@ -174,6 +176,8 @@
         on:nueva={() => push(rutaConjunto("nuevo", { disciplina: disciplinaDelModal("conj", $disciplinaFiltro) }))}
         on:editar={(e) => push(rutaConjunto(e.detail.id))}
         on:abrirEquipo={(e) => push(rutaConjunto(e.detail.conjuntoId, { seccion: "equipos", equipo: e.detail.id }))} />
+    {:else if $configuracionTab === "motivos"}
+      <MotivosRetrasoTabla />
     {:else}
       <ProgramacionPanel {anioActual} {citasOrigen} {citasDestino} {estacionesInactivas}
         on:copiado={(e) => irAlCronograma(e.detail)}

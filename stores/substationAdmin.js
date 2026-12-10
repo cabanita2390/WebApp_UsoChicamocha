@@ -65,6 +65,13 @@ export const substationAdmin = {
     actualizarSubsistema: (id, body) => fetchWithAuth(`substation/subsistemas/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoSubsistema: (id, activa) =>
         fetchWithAuth(`substation/subsistemas/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+
+    // Motivos de retraso: la lista que el operario elige al registrar una cita vencida
+    listarMotivosRetraso: () => fetchWithAuth('substation/motivos-retraso?incluirInactivos=true'),
+    crearMotivoRetraso: (body) => fetchWithAuth('substation/motivos-retraso', { method: 'POST', body: json(body) }),
+    actualizarMotivoRetraso: (id, body) => fetchWithAuth(`substation/motivos-retraso/${id}`, { method: 'PUT', body: json(body) }),
+    cambiarEstadoMotivoRetraso: (id, activa) =>
+        fetchWithAuth(`substation/motivos-retraso/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
     /** «Es "Terminal de ojo 4/0"»: une un repuesto (por revisar) con otro del mismo elemento. */
     unirRepuesto: (origenId, destinoId) =>
         fetchWithAuth(`substation/repuestos/${origenId}/unir`, { method: 'PUT', body: json({ destinoId }) }),
