@@ -1,6 +1,6 @@
 <script>
   import { activa } from "../../../../utils/teclado.js";
-  import { usaElementos, usaEquipos } from "../../../../stores/disciplinas.js";
+  import { disciplinas, usaElementos, usaEquipos } from "../../../../stores/disciplinas.js";
   import HojaVidaEstacion from "../hojaVida/HojaVidaEstacion.svelte";
   import { createEventDispatcher, onDestroy } from "svelte";
   import { get } from "svelte/store";
@@ -9,7 +9,7 @@
   import { ejecucionesFiltroInicial, subestacionesActiveTab, detalleActividadId, disciplinaFiltro, anioDetalle, detalleVistaInicial } from "../../../../stores/subestacionesFilters.js";
   import { alCambiarEjecuciones } from "../../../../stores/subestacionesEventos.js";
   import { MESES, MESES_LARGOS, tipoLabel, frecuenciaLabel, disciplinaLabel } from "../../../../config/subestaciones.js";
-  import { BADGE, IMPREVISTO, RESULTADO, SEGUIMIENTO, chip, fechaCorta, porcentaje, semaforoMes, aniosParaSelector } from "../../../../utils/cronograma.js";
+  import { BADGE, IMPREVISTO, RESULTADO, SEGUIMIENTO, chip, fechaCorta, porcentaje, semaforoMes, aniosParaSelector, mesCerrado } from "../../../../utils/cronograma.js";
   import { tipoMantenimientoLabel } from "../../../../config/table-definitions/substation.js";
   import { origenEjecucion, seguimientoTexto } from "../../../../utils/ordenes.js";
   import ElementosIntervenidos from "./ElementosIntervenidos.svelte";
@@ -23,7 +23,8 @@
   // Desde la vista «Hoja de vida» del Dashboard abre directo en la hoja de vida de la estación.
   let vista = get(detalleVistaInicial) === "hv" ? "hv" : "cumplimiento";
   detalleVistaInicial.set(null);
-  $: conHojaVida = !!$disciplinaFiltro && usaEquipos($disciplinaFiltro);
+  // Con «Todas» también: la hoja de vida tiene su propio selector de disciplina (D23).
+  $: conHojaVida = $disciplinaFiltro ? usaEquipos($disciplinaFiltro) : $disciplinas.some((d) => d.usaEquipos);
   $: if (!conHojaVida) vista = "cumplimiento";
 
   const dispatch = createEventDispatcher();
@@ -226,13 +227,14 @@
     : [];
   $: cumplimiento = hoy
     ? citas.map((c) => {
-        const cerrado = anio < hoy.anioActual || (anio === hoy.anioActual && c.mes < hoy.mesActual);
+        // Una cita sin mes (V62) se cierra con su año: hasta el 31/12 está pendiente.
+        const cerrado = mesCerrado(anio, c.mes, hoy);
         const actual = anio === hoy.anioActual && c.mes === hoy.mesActual;
         return {
           id: c.id,
           ejecutada: c.tieneEjecucion,
           actividadId: c.actividadId,
-          mes: MESES[c.mes - 1],
+          mes: c.mes == null ? "Sin mes" : MESES[c.mes - 1],
           act: actividadesPorId.get(c.actividadId)?.nombre ?? "",
           b: c.tieneEjecucion
             ? { ...BADGE.ok, g: "✓", l: "Ejecutada" }
@@ -240,7 +242,9 @@
               ? { ...BADGE.bad, g: "✕", l: "No ejecutada" }
               : actual
                 ? { ...BADGE.warn, g: "⧗", l: "En curso" }
-                : { ...BADGE.neu, g: "○", l: "Programada" },
+                : c.mes == null
+                  ? { ...BADGE.neu, g: "○", l: "Hasta el 31/12" }
+                  : { ...BADGE.neu, g: "○", l: "Programada" },
         };
       })
     : [];

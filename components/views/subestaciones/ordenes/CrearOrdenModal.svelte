@@ -2,7 +2,7 @@
   import { atraparFoco } from "../../../../lib/atraparFoco.js";
   /**
    * Crear la orden de trabajo (OT-EB) que corrige un hallazgo: prioridad, plazo, operario,
-   * actividad con la que se registra la corrección e instrucciones.
+   * «¿Qué actividad?» (una del catálogo o una escrita, de un solo uso) e instrucciones.
    */
   import { createEventDispatcher } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -17,12 +17,16 @@
   // El servidor acepta hasta un año: un error de tecleo (2062) nunca saldría como vencida.
   const maximo = isoLocal(new Date(new Date().setDate(new Date().getDate() + 365)));
   const CUALQUIERA = "cualquiera";
+  // «Otra (escribirla)»: la orden lleva una actividad de un solo uso (V61), que no queda en el catálogo.
+  const OTRA = "otra";
+  const LARGO_ACTIVIDAD = 200;
 
   let prioridad = prioridadSugerida(hallazgo.resultado);
   let fechaLimite = fechaLimiteSugerida(prioridad);
   let plazoTocado = false;
   let asignadoAId = "";
   let actividadId = "";
+  let actividadTexto = "";
   let instrucciones = "";
   let operarios = [];
   let actividades = [];
@@ -37,10 +41,11 @@
       const [ops, acts] = await Promise.all([substationAdmin.operarios(), substationAdmin.listarActividades()]);
       operarios = ops;
       actividades = acts.filter((a) => a.activa && a.disciplina === hallazgo.disciplina);
-      // La misma actividad del hallazgo; si fue un registro libre, una de corrección de hallazgos.
+      // La misma actividad del hallazgo; si fue un registro libre, la única de la disciplina. Si hay
+      // varias, el admin elige (no se adivina por el nombre); si no hay ninguna, se escribe.
       const misma = actividades.find((a) => a.id === hallazgo.actividadId);
-      const correccion = actividades.find((a) => /^correcci/i.test(a.nombre));
-      actividadId = String((misma ?? correccion ?? actividades[0])?.id ?? "");
+      const sugerida = misma ?? (actividades.length === 1 ? actividades[0] : null);
+      actividadId = sugerida ? String(sugerida.id) : actividades.length ? "" : OTRA;
       if (operarios.length === 1) asignadoAId = String(operarios[0].id);
     } catch (e) {
       error = e.message;
@@ -54,7 +59,9 @@
     if (!plazoTocado) fechaLimite = fechaLimiteSugerida(p);
   }
 
-  $: valido = asignadoAId && actividadId && fechaLimite >= hoy && fechaLimite <= maximo && instrucciones.trim();
+  $: esOtra = actividadId === OTRA;
+  $: actividadLista = esOtra ? !!actividadTexto.trim() : !!actividadId;
+  $: valido = asignadoAId && actividadLista && fechaLimite >= hoy && fechaLimite <= maximo && instrucciones.trim();
 
   async function crear() {
     if (!valido || guardando) return;
@@ -68,7 +75,7 @@
         // "cualquiera": la ven todos los operarios y queda a nombre del primero que la ejecute.
         asignadoAId: asignadoAId === CUALQUIERA ? null : Number(asignadoAId),
         paraCualquiera: asignadoAId === CUALQUIERA,
-        actividadId: Number(actividadId),
+        ...(esOtra ? { actividadId: null, actividadTexto: actividadTexto.trim() } : { actividadId: Number(actividadId) }),
         instrucciones: instrucciones.trim(),
       });
       dispatch("creada", orden);
@@ -142,10 +149,17 @@
             {#if !operarios.length}<span class="aviso">No hay operarios activos para asignar.</span>{/if}
           </label>
           <label class="campo">
-            <span class="lab">Se registra como</span>
+            <span class="lab">¿Qué actividad?</span>
             <select bind:value={actividadId}>
+              {#if actividadId === ""}<option value="">Elegir actividad…</option>{/if}
               {#each actividades as a (a.id)}<option value={String(a.id)}>{a.nombre}</option>{/each}
+              <option value={OTRA}>Otra (escribirla)…</option>
             </select>
+            {#if esOtra}
+              <input type="text" maxlength={LARGO_ACTIVIDAD} bind:value={actividadTexto} aria-label="Actividad escrita"
+                placeholder="Ej.: Cambio de la válvula de pie" />
+              <span class="gris">Se usa solo en esta orden: no queda en la lista de actividades.</span>
+            {/if}
           </label>
         </div>
 

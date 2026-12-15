@@ -23,6 +23,11 @@
   import SubestacionesTabbed from "./components/views/SubestacionesTabbed.svelte";
   import SubestacionesConfiguracion from "./components/views/subestaciones/SubestacionesConfiguracion.svelte";
   import ConjuntoPagina from "./components/views/subestaciones/config/ConjuntoPagina.svelte";
+  import DisciplinaPagina from "./components/views/subestaciones/config/DisciplinaPagina.svelte";
+  import EstacionPagina from "./components/views/subestaciones/config/EstacionPagina.svelte";
+  import EquipoPagina from "./components/views/subestaciones/config/EquipoPagina.svelte";
+  import TipoEquipoPagina from "./components/views/subestaciones/config/TipoEquipoPagina.svelte";
+  import PorRevisarPagina from "./components/views/subestaciones/config/PorRevisarPagina.svelte";
   import FuelHistory from "./components/views/FuelHistory.svelte";
   import FuelPerformanceHistory from "./components/views/FuelPerformanceHistory.svelte";
   import DocumentErrorModal from "./components/shared/DocumentErrorModal.svelte";
@@ -82,6 +87,11 @@
     "/subestaciones": SubestacionesTabbed,
     "/subestaciones/configuracion": soloSiPuedeVer(SubestacionesConfiguracion),
     "/subestaciones/configuracion/conjunto/:id": soloSiPuedeVer(ConjuntoPagina),
+    "/subestaciones/configuracion/disciplina/:codigo": soloSiPuedeVer(DisciplinaPagina),
+    "/subestaciones/configuracion/estacion/:id": soloSiPuedeVer(EstacionPagina),
+    "/subestaciones/configuracion/equipo/:id": soloSiPuedeVer(EquipoPagina),
+    "/subestaciones/configuracion/tipo-equipo/:id": soloSiPuedeVer(TipoEquipoPagina),
+    "/subestaciones/configuracion/por-revisar": soloSiPuedeVer(PorRevisarPagina),
   };
 
   function handleActivateSound() {

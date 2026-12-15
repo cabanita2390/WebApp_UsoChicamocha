@@ -453,4 +453,73 @@ describe('CronogramaAnual', () => {
     await waitFor(() => expect(get(subestacionesToast)?.text)
       .toBe('Borrador descartado · 1 cita(s) se conservan porque ya tienen ejecución registrada'));
   });
+
+  describe('citas sin mes', () => {
+    const sinMes = (id, estacionId, actividadId, extra = {}) => cita(id, estacionId, actividadId, null, extra);
+
+    it('van en la columna «Sin mes» al final, fuera del avance y de «Citas por mes»', async () => {
+      substationAdmin.obtenerCronograma.mockResolvedValue(cronograma({
+        citas: [...cronograma().citas, sinMes(103, 1, 11), sinMes(104, 2, 10, { tieneEjecucion: true, fechaEjecucion: '2026-04-02' })],
+      }));
+      const { container } = render(CronogramaAnual);
+      await screen.findByText('Ayalas');
+
+      const cabecera = [...container.querySelectorAll('.cabecera .mes-h')].map((x) => x.textContent.trim());
+      expect(cabecera.at(-1)).toBe('Sin mes');
+      expect(cabecera).toHaveLength(13);
+      expect(screen.getByText(/2 estaciones · 3 citas en 2026 \+ 2 sin mes/)).toBeTruthy();
+      // Ayalas sigue en 1 de 2: la cita sin mes no entra en el avance.
+      expect(screen.getByText('1 de 2 · 50%')).toBeTruthy();
+      const celdaSinMes = container.querySelectorAll('.fila')[0].querySelector('.celda.sin-mes');
+      expect(celdaSinMes.getAttribute('aria-label')).toBe('Ayalas · Sin mes · 1 cita');
+      // El pie no las cuenta: total 3.
+      expect(container.querySelector('.pie-total').textContent).toBe('3');
+    });
+
+    it('sin citas sin mes la columna solo aparece en modo asignación', async () => {
+      const { container } = render(CronogramaAnual);
+      await screen.findByText('Ayalas');
+      expect(container.querySelector('.sin-mes-h')).toBeNull();
+      await fireEvent.click(screen.getByText('+ Asignar actividades'));
+      expect(container.querySelector('.sin-mes-h')).toBeTruthy();
+    });
+
+    it('la celda «Sin mes» asigna con sinMes y sin meses', async () => {
+      substationAdmin.asignar.mockResolvedValue({ creadas: 1 });
+      const { container } = render(CronogramaAnual);
+      await screen.findByText('Ayalas');
+      await fireEvent.click(screen.getByText('+ Asignar actividades'));
+      await fireEvent.click(container.querySelectorAll('.fila')[0].querySelector('.celda.sin-mes'));
+
+      expect(screen.getByText('Sin mes fijo · 2026 · 0 actividades')).toBeTruthy();
+      expect(screen.queryByText(/Todo lo registrado en/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Sin mes' }).getAttribute('aria-pressed')).toBe('true');
+      await fireEvent.change(screen.getByLabelText('Actividad a asignar'), { target: { value: '11' } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Asignar sin mes fijo' }));
+
+      await waitFor(() => expect(substationAdmin.asignar).toHaveBeenCalledWith(
+        { anio: 2026, actividadId: 11, estacionIds: [1], meses: [], sinMes: true }));
+      await waitFor(() => expect(get(subestacionesToast)?.text).toContain('sin mes (borrador)'));
+    });
+
+    it('asignación masiva: «Sin mes fijo» quita los meses y envía sinMes', async () => {
+      substationAdmin.asignar.mockResolvedValue({ creadas: 2, omitidasDuplicadas: 0, omitidasMesCerrado: 0, omitidasEstacionInactiva: 0 });
+      const { container } = render(CronogramaAnual);
+      await screen.findByText('Ayalas');
+      await fireEvent.click(screen.getByRole('button', { name: 'Por actividad' }));
+      await fireEvent.click(screen.getByText('Asignación masiva'));
+
+      await fireEvent.click(container.querySelectorAll('.drawer .act')[1]); // Pintura muros
+      await fireEvent.click(screen.getByRole('button', { name: /^Todas/ }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Oct' }));
+      await fireEvent.click(screen.getByLabelText(/Sin mes fijo/));
+      expect(container.querySelector('.drawer .mes.on')).toBeNull();
+      expect(screen.getByText('Pintura muros · 2 estaciones × sin mes fijo')).toBeTruthy();
+      await fireEvent.click(screen.getByRole('button', { name: 'Asignar 2 citas' }));
+
+      await waitFor(() => expect(substationAdmin.asignar).toHaveBeenCalledWith(
+        { anio: 2026, actividadId: 11, estacionIds: [1, 2], meses: [], sinMes: true }));
+    }, 15000);
+
+  });
 });

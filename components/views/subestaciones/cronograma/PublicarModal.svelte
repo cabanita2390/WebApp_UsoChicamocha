@@ -19,7 +19,7 @@
     .then((r) => (resumen = r))
     .catch((e) => (error = e.message));
 
-  const etiqueta = (c) => `${MESES[c.mes - 1]}${anio !== anioActual ? ` ${anio}` : ""} · ${c.actividadNombre}`;
+  const etiqueta = (c) => `${c.mes == null ? "Sin mes" : MESES[c.mes - 1]}${anio !== anioActual ? ` ${anio}` : ""} · ${c.actividadNombre}`;
 
   $: lineas = (resumen?.porEstacion ?? []).map((e) => {
     const altas = e.cambios.filter((c) => c.tipo === "ALTA").map(etiqueta);

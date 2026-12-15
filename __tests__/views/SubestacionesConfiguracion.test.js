@@ -6,7 +6,8 @@ const authStore = writable({ currentUser: { name: 'admin', role: 'ADMIN' } });
 vi.mock('../../stores/auth.js', () => ({ auth: { subscribe: (fn) => authStore.subscribe(fn) } }));
 
 const push = vi.fn();
-vi.mock('svelte-spa-router', () => ({ push: (...a) => push(...a) }));
+const querystring = writable('');
+vi.mock('svelte-spa-router', () => ({ push: (...a) => push(...a), querystring: { subscribe: (fn) => querystring.subscribe(fn) } }));
 
 vi.mock('../../stores/substationAdmin.js', () => ({
   substationAdmin: {
@@ -38,6 +39,9 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     crearSubsistema: vi.fn(),
     actualizarSubsistema: vi.fn(),
     cambiarEstadoSubsistema: vi.fn(),
+    listarMotivosRetraso: vi.fn(() => Promise.resolve([])),
+    listarTiposEquipo: vi.fn(() => Promise.resolve([])),
+    porRevisar: vi.fn(() => Promise.resolve({ elementos: [], repuestos: [], criticos: [], total: 0 })),
   },
 }));
 
@@ -115,18 +119,7 @@ describe('SubestacionesConfiguracion', () => {
     expect(screen.queryByText('Código')).toBeNull();
   });
 
-  it('pestaña Actividades: nombre corto, captura móvil y citas del año del servidor', async () => {
-    render(SubestacionesConfiguracion);
-    await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Actividades' }));
-
-    expect(screen.getByText('Pintura muros')).toBeTruthy();
-    expect(screen.getByText('No — solo web')).toBeTruthy();
-    expect(screen.getByText('Citas 2026')).toBeTruthy();
-    expect(screen.getByText('12')).toBeTruthy();
-  });
-
-  it('las tablas de estaciones y actividades se ordenan con clic en el encabezado', async () => {
+  it('la tabla de estaciones se ordena con clic en el encabezado', async () => {
     const { container } = render(SubestacionesConfiguracion);
     await screen.findByText('Ayalas');
     const primera = () => container.querySelector('.sub-tr.clickable span').textContent.trim();
@@ -137,86 +130,39 @@ describe('SubestacionesConfiguracion', () => {
     expect(primera()).toBe('CLAN');
     await fireEvent.click(screen.getByRole('button', { name: /^Frecuencia base/ }));
     expect(primera()).toBe('Ayalas'); // trimestral antes que anual
-
-    await fireEvent.click(screen.getByRole('tab', { name: 'Actividades' }));
-    expect(primera()).toBe('Pintura muros estaciones (segun estado)');
-    await fireEvent.click(screen.getByRole('button', { name: /^Nombre corto/ }));
-    expect(primera()).toBe('Pintura muros estaciones (segun estado)'); // sin nombre corto, al final
-    await fireEvent.click(screen.getByRole('button', { name: /^Citas 2026/ }));
-    await fireEvent.click(screen.getByRole('button', { name: /^Citas 2026/ }));
-    expect(primera()).toBe('Inspección infraestructura presa'); // 0 citas primero en ascendente
   });
 
-  it('nueva estación: guarda y vuelve a cargar', async () => {
-    substationAdmin.crearEstacion.mockResolvedValue({ id: 3 });
-    render(SubestacionesConfiguracion);
-    await screen.findByText('Ayalas');
-
-    await fireEvent.click(screen.getByText('+ Nueva estación'));
-    const nombre = screen.getByLabelText('Nombre');
-    await fireEvent.input(nombre, { target: { value: 'Duitama' } });
-    await fireEvent.click(screen.getByText('Guardar'));
-
-    await waitFor(() => expect(substationAdmin.crearEstacion).toHaveBeenCalledWith(
-      { nombre: 'Duitama', tipo: 'BOMBEO', frecuenciaBase: 'TRIMESTRAL' }));
-    await waitFor(() => expect(substationAdmin.listarEstaciones).toHaveBeenCalledTimes(2));
-  });
-
-  it('desactivar una estación pide confirmación en dos pasos y avisa las citas futuras retiradas', async () => {
-    substationAdmin.cambiarEstadoEstacion.mockResolvedValue({ id: 1, activa: false, citasRetiradas: 3 });
+  it('la fila de una estación abre su página y «+ Nueva estación» abre la de crear', async () => {
     render(SubestacionesConfiguracion);
     await fireEvent.click(await screen.findByText('Ayalas'));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/estacion/1');
 
-    await fireEvent.click(screen.getByText('Desactivar'));
-    expect(substationAdmin.cambiarEstadoEstacion).not.toHaveBeenCalled();
-    expect(screen.getByText(/¿Confirmar\? Sus citas de los próximos meses quedan en borrador/)).toBeTruthy();
-
-    await fireEvent.click(screen.getByText('Confirmar'));
-    await waitFor(() => expect(substationAdmin.cambiarEstadoEstacion).toHaveBeenCalledWith(1, false));
-    expect(get(subestacionesToast)?.text)
-      .toBe('Estación desactivada · 3 cita(s) futura(s) quedan en borrador para quitarse al publicar');
+    await fireEvent.click(screen.getByText('+ Nueva estación'));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/estacion/nuevo');
   });
 
-  it('una estación inactiva se reactiva en un solo paso', async () => {
-    substationAdmin.cambiarEstadoEstacion.mockResolvedValue({});
-    render(SubestacionesConfiguracion);
-    await fireEvent.click(await screen.findByText('CLAN'));
-
-    await fireEvent.click(screen.getByText('Reactivar'));
-    await waitFor(() => expect(substationAdmin.cambiarEstadoEstacion).toHaveBeenCalledWith(2, true));
-  });
-
-  it('actividad en uso: la disciplina queda bloqueada; sin uso se puede cambiar', async () => {
-    render(SubestacionesConfiguracion);
+  it('cada estación dice sus líneas, sus equipos y lo que falta por llenar', async () => {
+    substationAdmin.listarEquipos.mockResolvedValue([
+      { id: 1, estacionId: 1, nombre: 'Motor 1', subsistemaId: 5, activo: true, tipoEquipoId: 9, serie: 'A1' },
+      { id: 2, estacionId: 1, nombre: 'Bomba 1', subsistemaId: 5, activo: true, tipoEquipoId: null, serie: '' },
+      { id: 3, estacionId: 1, nombre: 'Motor 2', subsistemaId: 6, activo: true, tipoEquipoId: null, serie: 'B2' },
+      { id: 4, estacionId: 1, nombre: 'Viejo', subsistemaId: 7, activo: false, tipoEquipoId: null, serie: '' },
+    ]);
+    const { container } = render(SubestacionesConfiguracion);
     await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Actividades' }));
 
-    await fireEvent.click(screen.getByText('Pintura muros estaciones (segun estado)'));
-    expect(screen.getByLabelText(/Disciplina/).disabled).toBe(true);
-    expect(screen.getByText(/No se puede cambiar: la actividad ya tiene citas o ejecuciones/)).toBeTruthy();
-    await fireEvent.click(screen.getByLabelText('Cerrar'));
-
-    await fireEvent.click(screen.getByText('Inspección infraestructura presa'));
-    expect(screen.getByLabelText(/Disciplina/).disabled).toBe(false);
+    const fila = [...container.querySelectorAll('.sub-tr.clickable')].find((f) => f.textContent.includes('Ayalas'));
+    const celdas = [...fila.children].map((c) => c.textContent.trim());
+    expect(celdas.slice(3, 6)).toEqual(['2', '3', '2 equipos sin tipo · 1 sin serie']);
+    const otra = [...container.querySelectorAll('.sub-tr.clickable')].find((f) => f.textContent.includes('CLAN'));
+    expect([...otra.children][4].textContent.trim()).toBe('—');
   });
 
-  it('actividad: un nombre corto de más de 24 caracteres deshabilita Guardar', async () => {
-    render(SubestacionesConfiguracion);
-    await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Actividades' }));
-    await fireEvent.click(screen.getByText('Pintura muros estaciones (segun estado)'));
-
-    const corto = screen.getByLabelText(/Nombre corto/);
-    await fireEvent.input(corto, { target: { value: 'x'.repeat(25) } });
-
-    expect(screen.getByText('Guardar').disabled).toBe(true);
-  });
-
-  it('Programación: copia el año siguiente y abre el Cronograma en ese año', async () => {
+  it('Calendario: copia el año siguiente y abre el Cronograma en ese año', async () => {
     substationAdmin.copiarAnio.mockResolvedValue({ creadas: 2 });
     render(SubestacionesConfiguracion);
     await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Programación' }));
+    await fireEvent.click(screen.getByRole('tab', { name: 'Calendario' }));
 
     expect(screen.getByText('Preparar cronograma 2027')).toBeTruthy();
     expect(screen.getByText(/Omitir estaciones inactivas \(1\)/)).toBeTruthy();
@@ -229,10 +175,10 @@ describe('SubestacionesConfiguracion', () => {
     expect(push).toHaveBeenCalledWith('/subestaciones');
   });
 
-  it('Programación: el origen cuenta solo las citas publicadas', async () => {
+  it('Calendario: el origen cuenta solo las citas publicadas', async () => {
     render(SubestacionesConfiguracion);
     await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Programación' }));
+    await fireEvent.click(screen.getByRole('tab', { name: 'Calendario' }));
 
     expect(screen.getByText(/Copia las 2 citas de 2026 a 2027/)).toBeTruthy();
   });
@@ -246,139 +192,106 @@ describe('SubestacionesConfiguracion', () => {
     expect(await screen.findByText('Ayalas')).toBeTruthy();
   });
 
-  it('en el modal, Enter guarda y el cursor empieza en "Nombre"', async () => {
-    substationAdmin.crearEstacion.mockResolvedValue({ id: 3 });
+  it('cinco pestañas, cada una con su pregunta', async () => {
     render(SubestacionesConfiguracion);
     await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByText('+ Nueva estación'));
-
-    const nombre = screen.getByLabelText('Nombre');
-    expect(document.activeElement).toBe(nombre);
-    await fireEvent.input(nombre, { target: { value: 'Tunja' } });
-    await fireEvent.submit(nombre.closest('form'));
-    await waitFor(() => expect(substationAdmin.crearEstacion).toHaveBeenCalled());
+    expect(screen.getAllByRole('tab').map((t) => t.textContent.trim()))
+      .toEqual(['Estaciones', 'Disciplinas', 'Tipos de equipo', 'Repuestos', 'Calendario']);
+    expect(screen.getByText(/¿Qué hay en cada estación\?/)).toBeTruthy();
   });
 
-  it('desactivar desde el modal no guarda el formulario por error', async () => {
-    substationAdmin.cambiarEstadoEstacion.mockResolvedValue({});
+  it('Tipos de equipo: cada tipo con sus componentes, su preventivo y sus equipos; la fila abre su página', async () => {
+    substationAdmin.listarTiposEquipo.mockResolvedValue([
+      { id: 3, nombre: 'Motor', activo: true, equipos: 12, componentes: [{ id: 1 }, { id: 2 }], preventivo: [{ id: 1 }] },
+      { id: 4, nombre: 'Válvula de aire', activo: false, equipos: 0, componentes: [], preventivo: [] },
+    ]);
+    configuracionTab.set('tipos');
     render(SubestacionesConfiguracion);
-    await fireEvent.click(await screen.findByText('Ayalas'));
-    await fireEvent.click(screen.getByText('Desactivar'));
-    expect(substationAdmin.actualizarEstacion).not.toHaveBeenCalled();
+    const motor = await screen.findByRole('button', { name: 'Abrir Motor' });
+    expect([...motor.children].map((c) => c.textContent.trim())).toEqual(['Motor', '2', '1', '12', '✓ Activo']);
+    expect(screen.getByRole('button', { name: 'Abrir Válvula de aire' }).textContent).toContain('Ninguno');
+    await fireEvent.click(motor);
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/3');
+    await fireEvent.click(screen.getByText('+ Nuevo tipo'));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/nuevo');
   });
 
-  it('pestaña Conjuntos: nombre, disciplina y estado (sin la columna "¿Ya se usó?")', async () => {
+  it('avisa arriba lo que hay por revisar y lleva a su página', async () => {
+    substationAdmin.porRevisar.mockResolvedValueOnce({ elementos: [{}], repuestos: [{}, {}], criticos: [], total: 3 });
     render(SubestacionesConfiguracion);
-    await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Conjuntos y elementos' }));
-
-    expect(screen.getByText('Gabinetes de control')).toBeTruthy();
-    expect(screen.queryByText('¿Ya se usó?')).toBeNull();
-    expect(screen.getByText('✓ Activo')).toBeTruthy();
-    expect(screen.getByText('○ Inactivo')).toBeTruthy();
-    expect(screen.getAllByText('Eléctrico').length).toBe(2);
+    expect(await screen.findByText('Hay 3 cosas escritas a mano por revisar')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/por-revisar');
   });
 
-  it('no hay pestaña Elementos: viven dentro de cada conjunto', async () => {
-    render(SubestacionesConfiguracion);
-    await screen.findByText('Ayalas');
-
-    expect(screen.queryByRole('tab', { name: 'Elementos' })).toBeNull();
-    await fireEvent.click(screen.getByRole('tab', { name: 'Conjuntos y elementos' }));
-    expect(screen.getByText('Elementos')).toBeTruthy();
-    expect(screen.getByText('1 por revisar')).toBeTruthy();
-    expect(screen.getByText('Sin elementos')).toBeTruthy();
-  });
-
-  it('quien tenía abierta la pestaña Elementos llega a Conjuntos y elementos', async () => {
-    configuracionTab.set('elem');
-    render(SubestacionesConfiguracion);
-
-    expect(await screen.findByText('Gabinetes de control')).toBeTruthy();
-    expect(get(configuracionTab)).toBe('conj');
-  });
-
-  it('el buscador de conjuntos también encuentra por sus elementos, sin tildes', async () => {
+  it('sin nada por revisar (o si falla) no hay aviso', async () => {
+    substationAdmin.porRevisar.mockRejectedValueOnce(new Error('404'));
     render(SubestacionesConfiguracion);
     await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Conjuntos y elementos' }));
-
-    await fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar conjunto' }), { target: { value: 'BREAKER' } });
-    expect(screen.getByText('Gabinetes de control')).toBeTruthy();
-    expect(screen.queryByText('Postes')).toBeNull();
-    await fireEvent.input(screen.getByRole('searchbox', { name: 'Buscar conjunto' }), { target: { value: 'zzz' } });
-    expect(screen.getByText('Ningún conjunto coincide con «zzz».')).toBeTruthy();
+    expect(screen.queryByText(/por revisar/)).toBeNull();
   });
 
-  it('abrir un conjunto lleva a su página; «+ Nuevo conjunto», a la página para crearlo', async () => {
+  it('el buscador lleva a la página de lo que encuentra', async () => {
+    substationAdmin.listarEquipos.mockResolvedValue([{ id: 70, nombre: 'Motor 1', serie: '811812', estacionId: 1, estacionNombre: 'Ayalas', activo: true }]);
     render(SubestacionesConfiguracion);
     await screen.findByText('Ayalas');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Conjuntos y elementos' }));
+    const caja = screen.getByRole('combobox', { name: 'Buscar en Configuración' });
+    await fireEvent.input(caja, { target: { value: '8118' } });
+    expect(screen.getByRole('option', { name: /Motor 1.*serie 811812/ })).toBeTruthy();
+    await fireEvent.keyDown(caja, { key: 'Enter' });
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/70');
 
-    await fireEvent.click(screen.getByText('Gabinetes de control'));
+    await fireEvent.input(caja, { target: { value: 'gabinet' } });
+    await fireEvent.click(screen.getByRole('option', { name: /Gabinetes de control/ }));
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/conjunto/21');
-    await fireEvent.click(screen.getByText('+ Nuevo conjunto'));
-    expect(push).toHaveBeenLastCalledWith('/subestaciones/configuracion/conjunto/nuevo?disciplina=ELECTRICO');
+    await fireEvent.input(caja, { target: { value: 'zzz' } });
+    expect(screen.getByText('Nada coincide con «zzz».')).toBeTruthy();
   });
 
-  // ---- Hoja de vida (V55): Eléctrico marca equipos y pregunta por repuestos ----
-  describe('hoja de vida', () => {
-    const CON_HOJA_DE_VIDA = DISCIPLINAS_FIXTURE.map((d) =>
-      d.codigo === 'ELECTRICO' ? { ...d, usaEquipos: true, usaRepuestos: true } : d);
-    const MOTORES = {
-      id: 40, nombre: 'Motores', disciplina: 'ELECTRICO', activa: true, enUso: true, icono: 'MOTOR',
-      variosEquipos: true, llevaHoras: true,
-      elementos: [{ id: 31, nombre: 'Borneras de potencia', pideDetalle: false, provisional: false, repuestos: [
-        { id: 70, nombre: 'Terminal de ojo 4/0', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null, provisional: false },
-        { id: 71, nombre: 'Terminal 4/0 grande', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: null, provisional: true },
-      ] }],
-    };
-    const EQUIPOS = [
-      { id: 54, nombre: 'Motor eléctrico 4', estacionId: 1, estacionNombre: 'Ayalas', conjuntoId: 40, serie: '711512', activo: true },
-      { id: 55, nombre: 'Motor eléctrico 5', estacionId: 1, estacionNombre: 'Ayalas', conjuntoId: 40, serie: '711512', activo: true },
-    ];
+  it('Disciplinas: una fila por disciplina con conjuntos y actividades activos; la fila abre su página', async () => {
+    render(SubestacionesConfiguracion);
+    await screen.findByText('Ayalas');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Disciplinas' }));
 
-    beforeEach(() => disciplinas.set(CON_HOJA_DE_VIDA));
-    afterEach(() => disciplinas.set(DISCIPLINAS_FIXTURE));
+    const fila = (n) => screen.getByText(n, { selector: '.nombre' }).closest('.sub-tr');
+    expect(fila('Civil').textContent).toContain('—'); // Civil no usa conjuntos
+    expect(fila('Civil').textContent).toContain('2'); // 2 actividades
+    expect(fila('Eléctrico').textContent).toContain('Puede elegir');
+    expect(fila('Eléctrico').textContent).toContain('1'); // 1 conjunto activo (Postes está inactivo)
+    expect(fila('Electromecánico').textContent).toContain('Solo web');
+    await fireEvent.click(fila('Eléctrico'));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/disciplina/ELECTRICO');
+  });
 
-    it('una sola pestaña «Conjuntos y equipos»: cada conjunto dice sus partes y sus equipos en las estaciones', async () => {
-      substationAdmin.listarConjuntos.mockResolvedValue([MOTORES, { ...CONJUNTOS[0], variosEquipos: false }]);
-      substationAdmin.listarEquipos.mockResolvedValue(EQUIPOS);
-      render(SubestacionesConfiguracion);
-      await screen.findByText('Ayalas');
+  it('las pestañas que se unieron llevan a la nueva: Actividades y Conjuntos a Disciplinas, Programación a Calendario', async () => {
+    configuracionTab.set('elem');
+    const { unmount } = render(SubestacionesConfiguracion);
+    await waitFor(() => expect(get(configuracionTab)).toBe('disc'));
+    unmount();
+    configuracionTab.set('prog');
+    render(SubestacionesConfiguracion);
+    await waitFor(() => expect(get(configuracionTab)).toBe('cal'));
+    expect(await screen.findByText('Preparar cronograma 2027')).toBeTruthy();
+  });
 
-      expect(screen.queryByRole('tab', { name: 'Equipos' })).toBeNull();
-      await fireEvent.click(screen.getByRole('tab', { name: 'Conjuntos y equipos' }));
-      expect(screen.getByText('Cómo se arma un conjunto')).toBeTruthy();
-      expect(screen.getByText('Varios por estación')).toBeTruthy();
-      expect(screen.getByText('2 equipos en 1 estación · con horómetro')).toBeTruthy();
-      expect(screen.getByText('Uno por estación')).toBeTruthy();
-      expect(screen.getByText('Aún ninguno: nadie lo ha marcado')).toBeTruthy();
-      expect(screen.getByText(/1 elemento · 1 con repuestos/)).toBeTruthy();
-    });
+  it('Calendario: copiar el año y los motivos de retraso en la misma página', async () => {
+    substationAdmin.listarMotivosRetraso.mockResolvedValue([{ id: 1, nombre: 'Lluvia', activo: true }]);
+    render(SubestacionesConfiguracion);
+    await screen.findByText('Ayalas');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Calendario' }));
+    expect(screen.getByText('Preparar cronograma 2027')).toBeTruthy();
+    expect(await screen.findByText('Lluvia')).toBeTruthy();
+  });
 
-    it('el buscador encuentra equipos por serie y abre la página del conjunto en esa fila', async () => {
-      substationAdmin.listarConjuntos.mockResolvedValue([MOTORES]);
-      substationAdmin.listarEquipos.mockResolvedValue(EQUIPOS);
-      render(SubestacionesConfiguracion);
-      await screen.findByText('Ayalas');
-      await fireEvent.click(screen.getByRole('tab', { name: 'Conjuntos y equipos' }));
-
-      const buscar = screen.getByLabelText('Buscar conjunto');
-      await fireEvent.focusIn(buscar);
-      await fireEvent.input(buscar, { target: { value: '711512' } });
-      expect(screen.getByText(/Hay equipos con la misma serie \(711512\)/)).toBeTruthy();
-      await fireEvent.click(screen.getByRole('option', { name: /Motor eléctrico 5/ }));
-      expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/conjunto/40?seccion=equipos&equipo=55');
-    });
-
-    it('sin disciplinas con equipos la pestaña sigue siendo «Conjuntos y elementos»', async () => {
-      disciplinas.set(DISCIPLINAS_FIXTURE);
-      render(SubestacionesConfiguracion);
-      await screen.findByText('Ayalas');
-      expect(screen.queryByRole('tab', { name: 'Equipos' })).toBeNull();
-      expect(screen.getByRole('tab', { name: 'Conjuntos y elementos' })).toBeTruthy();
-    });
-
+  it('«¿Cómo está organizado?» sale abierto la primera vez y después plegado', async () => {
+    localStorage.removeItem('subestaciones.configuracion.organizacionVista');
+    const { container, unmount } = render(SubestacionesConfiguracion);
+    const caja = () => container.querySelector('details.organizacion');
+    expect(caja().open).toBe(true);
+    caja().open = false;
+    await fireEvent(caja(), new Event('toggle'));
+    unmount();
+    const segundo = render(SubestacionesConfiguracion);
+    expect(segundo.container.querySelector('details.organizacion').open).toBe(false);
   });
 });

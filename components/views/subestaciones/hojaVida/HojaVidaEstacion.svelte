@@ -6,6 +6,7 @@
    * visitas del móvil.
    */
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
+  import { disciplinas } from "../../../../stores/disciplinas.js";
   import { fechaCorta } from "../../../../utils/cronograma.js";
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
   import { ordenarFilas } from "../../../../utils/ordenTabla.js";
@@ -19,8 +20,23 @@
   import HojaVidaEquipoModal from "./HojaVidaEquipoModal.svelte";
 
   export let estacionId;
-  export let disciplina;
+  /** Disciplina con la que arranca (la del filtro); null = la primera que tiene equipos. */
+  export let disciplina = null;
   export let anio = null;
+
+  // D23: la hoja de vida va por disciplina, con su propio selector (solo las que tienen equipos).
+  // Cambiarla aquí no toca el filtro de arriba.
+  $: conEquipos = $disciplinas.filter((d) => d.usaEquipos);
+  let elegida = null;
+  // Sin la lista de disciplinas todavía, la del filtro.
+  $: inicial = conEquipos.some((d) => d.codigo === disciplina) ? disciplina : conEquipos[0]?.codigo ?? disciplina ?? null;
+  $: if (!elegida || (conEquipos.length && !conEquipos.some((d) => d.codigo === elegida))) elegida = inicial;
+  // Si cambia el filtro de arriba, la hoja de vida lo sigue.
+  let filtroPrevio = disciplina;
+  $: if (disciplina !== filtroPrevio) {
+    filtroPrevio = disciplina;
+    if (disciplina && (!conEquipos.length || conEquipos.some((d) => d.codigo === disciplina))) elegida = disciplina;
+  }
 
   let datos = null;
   let cargando = true;
@@ -29,10 +45,14 @@
 
   async function cargar() {
     const mia = ++secuencia;
+    if (!elegida) {
+      cargando = false;
+      return;
+    }
     cargando = true;
     errorCarga = "";
     try {
-      const r = await substationAdmin.hojaVidaEstacion(estacionId, disciplina, anio);
+      const r = await substationAdmin.hojaVidaEstacion(estacionId, elegida, anio);
       if (mia === secuencia) datos = r;
     } catch (e) {
       if (mia === secuencia) errorCarga = e.message;
@@ -41,7 +61,7 @@
     }
   }
 
-  $: (estacionId, disciplina, anio, cargar());
+  $: (estacionId, elegida, anio, cargar());
 
   // Filtros
   let q = "";
@@ -82,7 +102,18 @@
   const cols = "minmax(0,1.5fr) minmax(0,1fr) 170px 120px 90px minmax(0,1.4fr) 28px";
 </script>
 
-{#if cargando && !datos}
+{#if conEquipos.length > 1}
+  <div class="disciplinas" role="tablist" aria-label="Disciplina de la hoja de vida">
+    {#each conEquipos as d (d.codigo)}
+      <button type="button" role="tab" class="rapido" class:on={elegida === d.codigo} aria-selected={elegida === d.codigo}
+        on:click={() => { elegida = d.codigo; abiertoId = null; }}>{d.nombre}</button>
+    {/each}
+  </div>
+{/if}
+
+{#if !elegida}
+  <div class="sub-card sub-empty">Ninguna disciplina lleva hoja de vida de equipos.</div>
+{:else if cargando && !datos}
   <div class="cargando"><Loader /></div>
 {:else if errorCarga}
   <ErrorCarga que="la hoja de vida" mensaje={errorCarga} on:reintentar={cargar} />
@@ -128,7 +159,7 @@
             {/each}
           </div>
           <BotonExcel claves={["hoja-vida-estacion", "hoja-vida-estacion-f18"]} etiqueta="Descargar Excel" clase="sub-btn"
-            filtros={{ estacionId, disciplina, anio: datos.anio }} />
+            filtros={{ estacionId, disciplina: elegida, anio: datos.anio }} />
         </div>
       </div>
       <div class="sub-th" style="grid-template-columns:{cols}">
@@ -171,12 +202,17 @@
   </div>
 
   {#if abiertoId}
-    <HojaVidaEquipoModal equipoId={abiertoId} {ids} {disciplina} anio={datos.anio}
+    <HojaVidaEquipoModal equipoId={abiertoId} {ids} disciplina={elegida} anio={datos.anio}
       on:navegar={(e) => (abiertoId = e.detail)} on:close={() => (abiertoId = null)} />
   {/if}
 {/if}
 
 <style>
+  .disciplinas {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
   .contenido {
     display: flex;
     flex-direction: column;

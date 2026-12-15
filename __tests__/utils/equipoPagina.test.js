@@ -1,0 +1,104 @@
+import { describe, it, expect } from 'vitest';
+import {
+  fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, gruposPorLinea, proponerLinea, faltaPorLlenar, lugarTexto,
+} from '../../utils/equipoPagina.js';
+
+const CONJUNTOS = [
+  { id: 1, nombre: 'Motores', disciplina: 'ELECTRICO' },
+  { id: 2, nombre: 'Gabinetes', disciplina: 'ELECTRICO' },
+  { id: 3, nombre: 'Motor-Bomba', disciplina: 'ELECTROMECANICO' },
+];
+const EQUIPO = {
+  id: 7, estacionId: 4, estacionNombre: 'Surba', conjuntoId: 1, conjuntoIds: [1, 3], nombre: 'Motor 1', serie: 'S-1',
+  subsistemaId: 9, subsistemaNombre: 'Línea 1', rolPar: 'MOTOR', tipoEquipoId: 12, tieneManual: true,
+  ubicacionManual: 'Oficina', anioAdquisicion: 2013, disciplinas: ['ELECTRICO', 'ELECTROMECANICO'], activo: true,
+};
+
+describe('utils/equipoPagina', () => {
+  it('fichaDe pasa todo a texto y, para uno nuevo, toma lo propuesto', () => {
+    const f = fichaDe(EQUIPO);
+    expect(f).toMatchObject({ estacionId: '4', conjuntoId: '1', subsistemaId: '9', rolPar: 'MOTOR', tieneManual: 'true',
+      anioAdquisicion: 2013, ubicacionManual: 'Oficina', codigo: '' });
+    expect(fichaDe(null, { estacionId: '4', conjuntoId: '1', nombre: 'Motor 3', subsistemaId: '9' }))
+      .toMatchObject({ estacionId: '4', conjuntoId: '1', nombre: 'Motor 3', subsistemaId: '9', tieneManual: '' });
+  });
+
+  it('tipoDe y dondeDe: un conjunto por disciplina, "" donde no aparece', () => {
+    expect(tipoDe(EQUIPO)).toBe('12');
+    expect(tipoDe({})).toBe('');
+    expect(dondeDe(EQUIPO, CONJUNTOS, ['ELECTRICO', 'ELECTROMECANICO'])).toEqual({ ELECTRICO: '1', ELECTROMECANICO: '3' });
+    expect(dondeDe({ conjuntoId: 2 }, CONJUNTOS, ['ELECTRICO', 'ELECTROMECANICO'])).toEqual({ ELECTRICO: '2', ELECTROMECANICO: '' });
+    expect(conjuntosElegidos({ ELECTRICO: '2', ELECTROMECANICO: '' })).toEqual([2]);
+  });
+
+  it('cuerpoEquipo arma el cuerpo completo: origen, otros conjuntos, disciplinas, tipo y lugar', () => {
+    const ficha = { ...fichaDe(EQUIPO), codigo: '  ', marca: ' Siemens ' };
+    const b = cuerpoEquipo({ ficha, tipo: '12', donde: { ELECTRICO: '1', ELECTROMECANICO: '3' }, conjuntos: CONJUNTOS, origenId: 1 });
+    expect(b).toMatchObject({
+      estacionId: 4, conjuntoId: 1, otrosConjuntoIds: [3], disciplinas: ['ELECTRICO', 'ELECTROMECANICO'],
+      codigo: null, marca: 'Siemens', subsistemaId: 9, rolPar: 'MOTOR', tieneManual: true, tipoEquipoId: 12,
+      anioAdquisicion: 2013, ubicacionManual: 'Oficina',
+    });
+  });
+
+  it('cuerpoEquipo: si se quita el conjunto de origen, el origen pasa al que queda', () => {
+    const b = cuerpoEquipo({ ficha: fichaDe(EQUIPO), tipo: '', donde: { ELECTRICO: '', ELECTROMECANICO: '3' }, conjuntos: CONJUNTOS, origenId: 1 });
+    expect(b.conjuntoId).toBe(3);
+    expect(b.otrosConjuntoIds).toEqual([]);
+    expect(b.disciplinas).toEqual(['ELECTROMECANICO']);
+    expect(b.tipoEquipoId).toBe(0); // quita el tipo
+  });
+
+  it('cuerpoEquipo conserva las disciplinas compartidas que «Dónde aparece» no pregunta', () => {
+    const b = cuerpoEquipo({ ficha: fichaDe(EQUIPO), tipo: '', donde: { ELECTRICO: '1' }, conjuntos: CONJUNTOS, origenId: 1,
+      disciplinasPrevias: ['ELECTRICO', 'ELECTROMECANICO'] });
+    expect(b.disciplinas).toEqual(['ELECTRICO', 'ELECTROMECANICO']);
+  });
+
+  it('cuerpoEquipo: sin línea no hay lugar en el par; los vacíos se mandan como "quitar"', () => {
+    const ficha = { ...fichaDe(EQUIPO), subsistemaId: '', rolPar: 'MOTOR', tieneManual: '', ubicacionManual: '  ', anioAdquisicion: '' };
+    const b = cuerpoEquipo({ ficha, tipo: '', donde: { ELECTRICO: '1' }, conjuntos: CONJUNTOS, origenId: 1 });
+    expect(b).toMatchObject({ subsistemaId: null, rolPar: '', tieneManual: null, ubicacionManual: '', anioAdquisicion: null });
+  });
+
+  it('ubicacion y lugarTexto', () => {
+    expect(ubicacion(EQUIPO)).toBe('Surba · Línea 1 · Motor');
+    expect(ubicacion({ estacionNombre: 'Surba' })).toBe('Surba');
+    expect(lugarTexto('BOMBA')).toBe('Bomba');
+    expect(lugarTexto(null)).toBe('—');
+  });
+
+  it('gruposPorLinea: una por línea con su par, las quitadas solo si tienen equipos, y al final «Sin línea»', () => {
+    const lineas = [
+      { id: 2, nombre: 'Línea 2', orden: 2, activo: true },
+      { id: 1, nombre: 'Línea 1', orden: 1, activo: true },
+      { id: 3, nombre: 'Línea 3', orden: 3, activo: false },
+    ];
+    const equipos = [
+      { id: 10, nombre: 'Bomba 1', subsistemaId: 1, rolPar: 'BOMBA', activo: true },
+      { id: 11, nombre: 'Motor 1', subsistemaId: 1, rolPar: 'MOTOR', activo: true },
+      { id: 12, nombre: 'Tablero', subsistemaId: null, activo: true },
+    ];
+    const g = gruposPorLinea(equipos, lineas);
+    expect(g.map((x) => x.titulo)).toEqual(['Línea 1', 'Línea 2', 'Sin línea']);
+    expect(g[0].par).toBe('Motor 1 + Bomba 1');
+    expect(g[1].equipos).toEqual([]);
+    expect(g[2].equipos.map((e) => e.nombre)).toEqual(['Tablero']);
+    expect(gruposPorLinea([], [])).toEqual([{ key: 'sin', linea: null, titulo: 'Sin línea', par: '', equipos: [] }]);
+  });
+
+  it('proponerLinea toma el primer número libre', () => {
+    expect(proponerLinea([])).toBe('Línea 1');
+    expect(proponerLinea([{ nombre: 'Línea 1', activo: true }, { nombre: 'Subsistema 3', activo: true }])).toBe('Línea 2');
+    expect(proponerLinea([{ nombre: 'Línea 1', activo: false }])).toBe('Línea 1');
+  });
+
+  it('faltaPorLlenar cuenta solo los activos', () => {
+    expect(faltaPorLlenar([
+      { activo: true, tipoEquipoId: null, serie: '' },
+      { activo: true, tipoEquipoId: 3, serie: 'X' },
+      { activo: false, tipoEquipoId: null, serie: '' },
+    ])).toBe('1 equipo sin tipo · 1 sin serie');
+    expect(faltaPorLlenar([{ activo: true, tipoEquipoId: 1, serie: 'A' }])).toBe('');
+  });
+});

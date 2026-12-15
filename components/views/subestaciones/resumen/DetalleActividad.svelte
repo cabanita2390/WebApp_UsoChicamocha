@@ -7,7 +7,7 @@
   import { ejecucionesFiltroInicial, subestacionesActiveTab, detalleEstacionId, anioDetalle } from "../../../../stores/subestacionesFilters.js";
   import { alCambiarEjecuciones } from "../../../../stores/subestacionesEventos.js";
   import { MESES, MESES_LARGOS, disciplinaLabel } from "../../../../config/subestaciones.js";
-  import { BADGE, IMPREVISTO, RESULTADO, SEGUIMIENTO, estadoCita, fechaCorta, porcentaje, semaforoMes, aniosParaSelector } from "../../../../utils/cronograma.js";
+  import { BADGE, IMPREVISTO, RESULTADO, SEGUIMIENTO, estadoCita, fechaCorta, porcentaje, semaforoMes, aniosParaSelector, AYUDA_SIN_MES } from "../../../../utils/cronograma.js";
   import { tipoMantenimientoLabel } from "../../../../config/table-definitions/substation.js";
   import { origenEjecucion, seguimientoTexto } from "../../../../utils/ordenes.js";
   import Loader from "../../../shared/Loader.svelte";
@@ -245,9 +245,11 @@
             const imp = g.imprevistos.filter((e) => Number(e.fecha?.slice(5, 7)) === i + 1);
             return { m, i, e: c ? estadoMes(c) : null, fecha: c?.fechaEjecucion, citaId: c?.tieneEjecucion ? c.id : null, imp };
           }),
-          // Avance de la estación: citas ejecutadas de todas las del año (como el Dashboard).
-          ejecutadas: g.citas.filter((c) => c.tieneEjecucion).length,
-          programadas: g.citas.length,
+          // Avance de la estación: citas ejecutadas de todas las del año (como el Dashboard). Las
+          // citas sin mes no cuentan en el avance.
+          ejecutadas: g.citas.filter((c) => c.mes != null && c.tieneEjecucion).length,
+          programadas: g.citas.filter((c) => c.mes != null).length,
+          sinMes: g.citas.filter((c) => c.mes == null),
         };
       })
     : [];
@@ -336,6 +338,8 @@
           {/each}
           {#if f.programadas}
             <span class="der num">{f.ejecutadas} <span class="gris">de {f.programadas}</span></span>
+          {:else if f.sinMes.length}
+            <span class="der gris" title={AYUDA_SIN_MES}>sin mes{f.sinMes.every((c) => c.tieneEjecucion) ? " · ✓ hecha" : ""}</span>
           {:else}
             <span class="der gris" title="Solo tiene imprevistos de esta actividad">sin citas</span>
           {/if}

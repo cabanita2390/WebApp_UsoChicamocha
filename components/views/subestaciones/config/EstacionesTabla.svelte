@@ -9,10 +9,12 @@
 
   /** EstacionResponse[] (activas e inactivas) */
   export let estaciones = [];
+  /** { [estacionId]: { lineas, equipos, falta } }: lo de cada estación (vacío mientras carga). */
+  export let resumen = {};
 
   const dispatch = createEventDispatcher();
   // Sin columna Código (decisión P1/D3).
-  const cols = "minmax(0,1.6fr) 150px 150px 120px";
+  const cols = "minmax(0,1.4fr) 130px 130px 80px 90px minmax(0,1.3fr) 110px";
 
   // Sin orden elegido se respeta el del servidor. Frecuencia: de la más a la menos seguida.
   let orden = null;
@@ -21,6 +23,8 @@
     tipo: (s) => tipoLabel(s.tipo),
     frecuencia: (s) => FRECUENCIAS.findIndex((f) => f.value === s.frecuenciaBase),
     estado: (s) => (s.activa ? 0 : 1),
+    lineas: (s) => resumen[s.id]?.lineas ?? 0,
+    equipos: (s) => resumen[s.id]?.equipos ?? 0,
   };
   $: filas = ordenarFilas(estaciones, orden, VALORES, (s) => s.nombre);
 
@@ -36,7 +40,7 @@
 
 <div class="sub-card scroll-x">
   <div class="sub-table-bar">
-    <span class="sub-table-bar-text">{#if q}<strong>{visibles.length}</strong> de {estaciones.length}{:else}<strong>{estaciones.length}</strong>{/if} estaciones · click en una fila para editar</span>
+    <span class="sub-table-bar-text">{#if q}<strong>{visibles.length}</strong> de {estaciones.length}{:else}<strong>{estaciones.length}</strong>{/if} estaciones · clic en una fila para ver sus líneas y equipos</span>
     <div class="sub-table-bar-acciones">
       <input class="sub-buscar-tabla" type="search" bind:value={q} placeholder="Buscar estación…" aria-label="Buscar estación" />
       <button class="sub-btn-primary" on:click={() => dispatch("nueva")}>+ Nueva estación</button>
@@ -46,6 +50,9 @@
     <ThOrden campo="nombre" {orden} on:orden={(e) => (orden = e.detail)}>Nombre</ThOrden>
     <ThOrden campo="tipo" {orden} on:orden={(e) => (orden = e.detail)}>Tipo</ThOrden>
     <ThOrden campo="frecuencia" {orden} on:orden={(e) => (orden = e.detail)}>Frecuencia base</ThOrden>
+    <ThOrden campo="lineas" {orden} on:orden={(e) => (orden = e.detail)}>Líneas</ThOrden>
+    <ThOrden campo="equipos" {orden} on:orden={(e) => (orden = e.detail)}>Equipos</ThOrden>
+    <span>Falta por llenar</span>
     <ThOrden campo="estado" {orden} on:orden={(e) => (orden = e.detail)}>Estado</ThOrden>
   </div>
   {#each pag as s (s.id)}
@@ -56,6 +63,9 @@
       <span>{s.nombre}</span>
       <span>{tipoLabel(s.tipo)}</span>
       <span>{frecuenciaLabel(s.frecuenciaBase)}</span>
+      <span>{resumen[s.id]?.lineas ?? "—"}</span>
+      <span>{resumen[s.id]?.equipos ?? "—"}</span>
+      <span class="falta">{resumen[s.id]?.falta ?? ""}</span>
       <span>
         {#if s.activa}
           <span class="sub-badge ok">✓ Activa</span>
@@ -76,7 +86,11 @@
   }
   .sub-th,
   .sub-tr {
-    min-width: 670px;
+    min-width: 900px;
+  }
+  .falta {
+    color: #9a6200;
+    font-size: 13px;
   }
   .inactiva {
     color: #898781;

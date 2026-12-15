@@ -2,7 +2,7 @@
   import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { MESES, MESES_LARGOS, disciplinaLabel } from "../../../../config/subestaciones.js";
-  import { BADGE, estadoCita, esNueva, seQuita, mesCerrado, fechaCorta } from "../../../../utils/cronograma.js";
+  import { BADGE, estadoCita, esNueva, seQuita, mesCerrado, fechaCorta, nombreMes, AYUDA_SIN_MES } from "../../../../utils/cronograma.js";
 
   /** { estacionId?, actividadId?, mes, x, y } */
   export let celda;
@@ -21,12 +21,15 @@
   const esPorActividad = celda.actividadId != null;
 
   let actividadId = "";
-  let meses = mesCerrado(anio, celda.mes, hoy) ? [] : [celda.mes];
+  const celdaSinMes = celda.mes == null;
+  // «Sin mes» y los meses se excluyen: la cita es de un mes o de ninguno.
+  let sinMes = celdaSinMes && !mesCerrado(anio, null, hoy);
+  let meses = celdaSinMes || mesCerrado(anio, celda.mes, hoy) ? [] : [celda.mes];
 
   $: titulo = esPorActividad
     ? actividadesPorId.get(celda.actividadId)?.nombre
     : estacionesPorId.get(celda.estacionId)?.nombre;
-  $: sub = `${MESES_LARGOS[celda.mes - 1]} ${anio} · ${citas.length} ${
+  $: sub = `${celdaSinMes ? "Sin mes fijo ·" : MESES_LARGOS[celda.mes - 1]} ${anio} · ${citas.length} ${
     esPorActividad ? (citas.length === 1 ? "estación" : "estaciones") : citas.length === 1 ? "actividad" : "actividades"
   }`;
   $: left = `${Math.max(12, Math.min(celda.x, (typeof window !== "undefined" ? window.innerWidth : 1400) - 392))}px`;
@@ -45,7 +48,9 @@
             ? { ...BADGE.bad, g: "✕", l: "No ejecutada" }
             : anio === hoy.anioActual && c.mes === hoy.mesActual
               ? { ...BADGE.warn, g: "⧗", l: "En curso" }
-              : { ...BADGE.neu, g: "○", l: "Programada" },
+              : c.mes == null
+                ? { ...BADGE.neu, g: "○", l: "Hasta el 31/12" }
+                : { ...BADGE.neu, g: "○", l: "Programada" },
       borrador: esNueva(c) ? "Nueva · borrador" : seQuita(c) ? "Se quitará al publicar" : "",
       soloWeb: act && !act.capturaMovilHabilitada,
       puedeQuitar: esAdmin && !c.tieneEjecucion && !seQuita(c) && !cerrado,
@@ -53,11 +58,17 @@
       mesCerrado: !c.tieneEjecucion && cerrado,
     };
   });
-  $: puedeAsignar = !!actividadId && meses.length > 0 && !ocupado;
+  $: puedeAsignar = !!actividadId && (meses.length > 0 || sinMes) && !ocupado;
 
   function toggleMes(m) {
     if (mesCerrado(anio, m, hoy)) return;
+    sinMes = false;
     meses = meses.includes(m) ? meses.filter((x) => x !== m) : [...meses, m];
+  }
+
+  function toggleSinMes() {
+    sinMes = !sinMes;
+    if (sinMes) meses = [];
   }
 
   function onKeydown(e) {
@@ -80,7 +91,7 @@
 
   <div class="lista">
     {#if !items.length}
-      <div class="vacio">Sin actividades este mes.</div>
+      <div class="vacio">{celdaSinMes ? "Sin actividades sin mes fijo." : "Sin actividades este mes."}</div>
     {/if}
     {#each items as it (it.cita.id)}
       <div class="item">
@@ -105,7 +116,10 @@
         </span>
       </div>
     {/each}
-    {#if items.length && !esPorActividad}
+    {#if celdaSinMes}
+      <div class="nota-sin-mes">{AYUDA_SIN_MES}</div>
+    {/if}
+    {#if items.length && !esPorActividad && !celdaSinMes}
       <button class="lnk azul ver" title="Todo lo que se registró en la estación ese mes: citas de este u otros meses e imprevistos"
         on:click={() => dispatch("verEjecuciones")}>Todo lo registrado en {MESES_LARGOS[celda.mes - 1]} →</button>
     {/if}
@@ -133,10 +147,14 @@
           <button class="mes" class:on class:cerrado title={cerrado ? "Mes cerrado" : ""} disabled={cerrado}
             on:click={() => toggleMes(m)}>{l}</button>
         {/each}
+        <button class="mes sin-mes" class:on={sinMes} title={AYUDA_SIN_MES} aria-pressed={sinMes}
+          disabled={mesCerrado(anio, null, hoy)} on:click={toggleSinMes}>Sin mes</button>
       </div>
       <button class="primario asignar" disabled={!puedeAsignar}
-        on:click={() => dispatch("asignar", { actividadId: Number(actividadId), meses: [...meses].sort((a, b) => a - b) })}>
-        Asignar{meses.length > 1 ? ` en ${meses.length} meses` : ""}
+        on:click={() => dispatch("asignar", sinMes
+          ? { actividadId: Number(actividadId), meses: [], sinMes: true }
+          : { actividadId: Number(actividadId), meses: [...meses].sort((a, b) => a - b) })}>
+        Asignar{sinMes ? " sin mes fijo" : meses.length > 1 ? ` en ${meses.length} meses` : ""}
       </button>
       <button class="enlace-varias" on:click={() => dispatch("masivaEstacionAqui")}>Asignar varias actividades…</button>
     </div>
@@ -317,6 +335,18 @@
     border-color: #2a78d6;
     background: #2a78d6;
     color: #fff;
+  }
+  .mes.sin-mes {
+    grid-column: span 2;
+  }
+  .mes.sin-mes:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .nota-sin-mes {
+    padding: 6px 16px;
+    font-size: 12px;
+    color: #6b5a2e;
   }
   .mes.cerrado {
     border-color: transparent;

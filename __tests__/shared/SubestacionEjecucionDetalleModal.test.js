@@ -247,8 +247,34 @@ describe('SubestacionEjecucionDetalleModal: Electromecánico (V59)', () => {
         },
       },
     });
-    expect(screen.getByText('Desalineación horizontal inicial 0.12 mm · Pata coja Sí', { exact: false })).toBeTruthy();
+    expect(screen.getByText('Desalineación horizontal inicial 0.12 mm; Pata coja Sí', { exact: false })).toBeTruthy();
     expect(screen.getByText('· crítico')).toBeTruthy();
     expect(screen.getAllByText('· crítico')).toHaveLength(1);
+  });
+
+  it('cómo quedó cada elemento, las medidas por grupo y el crítico escrito (V61)', () => {
+    render(SubestacionEjecucionDetalleModal, {
+      props: {
+        isLoading: false,
+        ejecucion: {
+          ...ejecucionBase, disciplina: 'ELECTROMECANICO', resultado: 'CONFORME',
+          conjuntos: [{ id: 60, nombre: 'Motor' }],
+          elementos: [
+            { id: 1, nombre: 'Alineación láser', conjuntoId: 60, estado: 'REGULAR', medidas: [
+              { medidaId: 1, nombre: 'Horizontal', unidad: 'mm', valor: '0.42', grupo: 'Antes de alinear' },
+              { medidaId: 2, nombre: 'Vertical', unidad: 'mm', valor: '0.10', grupo: 'Antes de alinear' },
+              { medidaId: 3, nombre: 'Horizontal', unidad: 'mm', valor: '0.03', grupo: 'Después de alinear' },
+            ] },
+            { id: 2, nombre: 'Rodamientos', conjuntoId: 60, estado: null, medidas: [] },
+          ],
+          criticoOtro: 'Acople del ventilador', criticoOtroVisto: false,
+        },
+      },
+    });
+    expect(screen.getByText('· Regular')).toBeTruthy();
+    expect(screen.queryByText('· Bueno')).toBeNull();
+    expect(screen.getByText('Antes de alinear: Horizontal 0.42 mm; Vertical 0.10 mm · Después de alinear: Horizontal 0.03 mm', { exact: false })).toBeTruthy();
+    expect(screen.getByText('Acople del ventilador', { exact: false })).toBeTruthy();
+    expect(screen.getByText('Por revisar')).toBeTruthy();
   });
 });

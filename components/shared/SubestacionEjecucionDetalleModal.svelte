@@ -12,7 +12,7 @@
     tipoActividadLabel,
   } from "../../config/table-definitions/substation.js";
   import { origenEjecucion } from "../../utils/ordenes.js";
-  import { cantidadTexto, horasTexto, medidasTexto } from "../../utils/hojaVida.js";
+  import { cantidadTexto, horasTexto, medidasTexto, estadoElemento } from "../../utils/hojaVida.js";
   import { fechaCorta } from "../../utils/cronograma.js";
   import SeguimientoHallazgo from "../views/subestaciones/ordenes/SeguimientoHallazgo.svelte";
 
@@ -41,6 +41,8 @@
       // Pregunta 21 y lo medido (V59, D13).
       critico: !!m.critico,
       medidas: medidasTexto(m.medidas),
+      // Cómo quedó (V61): Bueno / Regular / Malo; null si no se preguntó.
+      estado: estadoElemento(m.estado),
     });
     // Un grupo por conjunto y, si el conjunto tiene varios equipos, por equipo («Motores › Motor eléctrico 3»).
     const grupos = (e.conjuntos ?? []).flatMap((c) => {
@@ -158,7 +160,7 @@
                 <div class="dl">
                   <span class="dl-lab equipo">{grupo.titulo}</span>
                   <span class="chips">
-                    {#each grupo.items as it}<span class="chip-item" class:problema={it.problema}>{it.t}{#if it.problema}<span class="problema-que">· problema{#if it.que}: {it.que}{/if}</span>{/if}{#if it.critico}<span class="critico">· crítico</span>{/if}</span>{:else}<span class="sin-elem">Sin elementos marcados</span>{/each}
+                    {#each grupo.items as it}<span class="chip-item" class:problema={it.problema}>{it.t}{#if it.problema}<span class="problema-que">· problema{#if it.que}: {it.que}{/if}</span>{/if}{#if it.critico}<span class="critico">· crítico</span>{/if}{#if it.estado}<span class="estado {it.estado.clase}">· {it.estado.label}</span>{/if}</span>{:else}<span class="sin-elem">Sin elementos marcados</span>{/each}
                   </span>
                   {#each grupo.items.filter((it) => it.medidas) as it}
                     <span class="medidas"><strong>{it.nombre}:</strong> {it.medidas}</span>
@@ -169,6 +171,12 @@
           {:else}
             <p class="no-data">No aplica: no se marcó ningún conjunto ni elemento.</p>
           {/if}
+        {/if}
+        {#if ejecucion.criticoOtro}
+          <p class="critico-otro">
+            <strong>Otro componente crítico:</strong> {ejecucion.criticoOtro}
+            {#if !ejecucion.criticoOtroVisto}<span class="sub-badge warn">Por revisar</span>{/if}
+          </p>
         {/if}
 
         {#if ejecucion.repuestos?.length}
@@ -361,6 +369,27 @@
     margin-left: 4px;
     color: #8a4500;
     font-weight: 700;
+  }
+  .estado {
+    margin-left: 4px;
+    font-weight: 700;
+  }
+  .estado.ok {
+    color: #1f7a3d;
+  }
+  .estado.warn {
+    color: #7a5000;
+  }
+  .estado.bad {
+    color: #b42f2f;
+  }
+  .critico-otro {
+    margin: 8px 0 0;
+    font-size: 13.5px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
   }
   .medidas {
     font-size: 12.5px;

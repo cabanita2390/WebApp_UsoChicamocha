@@ -1,10 +1,14 @@
 <script>
+  /**
+   * Configuración de Estaciones de Bombeo, ordenada como el mundo real (rediseño del 11/12): cada pestaña
+   * responde una pregunta. Las actividades y los conjuntos viven dentro de su disciplina; la programación
+   * y los motivos de retraso, en Calendario.
+   */
   import { push } from "svelte-spa-router";
   import { auth } from "../../../stores/auth.js";
   import { substationAdmin } from "../../../stores/substationAdmin.js";
   import { flash } from "../../../stores/subestacionesToast.js";
   import {
-    disciplinaFiltro,
     configuracionTab,
     cronogramaAnioInicial,
     subestacionesActiveTab,
@@ -13,33 +17,23 @@
   import SubToast from "./SubToast.svelte";
   import ErrorCarga from "./ErrorCarga.svelte";
   import EstacionesTabla from "./config/EstacionesTabla.svelte";
-  import ActividadesTabla from "./config/ActividadesTabla.svelte";
-  import ItemsCatalogoTabla from "./config/ItemsCatalogoTabla.svelte";
+  import DisciplinasTabla from "./config/DisciplinasTabla.svelte";
+  import TiposEquipoTabla from "./config/TiposEquipoTabla.svelte";
+  import RepuestosConfig from "./config/RepuestosConfig.svelte";
+  import BuscadorConfig from "./config/BuscadorConfig.svelte";
   import MotivosRetrasoTabla from "./config/MotivosRetrasoTabla.svelte";
   import ProgramacionPanel from "./config/ProgramacionPanel.svelte";
-  import CatalogoModal from "./config/CatalogoModal.svelte";
-  import { rutaConjunto } from "../../../utils/conjuntoPagina.js";
+  import OrganizacionConfig from "./config/OrganizacionConfig.svelte";
   import EsperaDisciplinas from "./EsperaDisciplinas.svelte";
-  import { disciplinas, usaConjuntos, usaEquipos } from "../../../stores/disciplinas.js";
+  import { disciplinas } from "../../../stores/disciplinas.js";
+  import { PESTANAS, pestanaVigente, filasDisciplinas, rutaDisciplina, rutaEstacion, rutaTipoEquipo, rutaPorRevisar } from "../../../utils/configuracion.js";
+  import { avisoPorRevisar } from "../../../utils/porRevisar.js";
+  import { faltaPorLlenar } from "../../../utils/equipoPagina.js";
 
-  // Con hoja de vida por equipo (lo dice el back), los equipos viven dentro de cada conjunto: una sola pestaña.
-  $: conEquipos = $disciplinas.some((d) => usaEquipos(d.codigo));
-  $: TABS = [
-    ["est", "Estaciones"],
-    ["act", "Actividades"],
-    ["conj", conEquipos ? "Conjuntos y equipos" : "Conjuntos y elementos"],
-    ["prog", "Programación"],
-    ["motivos", "Motivos de retraso"],
-  ];
-  // Lo que el operario marca en el paso «¿Qué se intervino?» del móvil: el conjunto y, adentro, sus elementos.
-  $: TEXTOS_CONJUNTOS = {
-    singular: "conjunto",
-    plural: "conjuntos",
-    ayuda: conEquipos ? "clic en una fila para abrir su página" : "cada conjunto con los elementos que el operario revisa adentro",
-  };
-  // La pestaña "Elementos" se unió a Conjuntos: quien la tenía abierta llega a la nueva.
-  // «Elementos» y «Equipos» se unieron a Conjuntos: quien las tenía abiertas llega a la nueva.
-  $: if ($configuracionTab === "elem" || $configuracionTab === "eq") configuracionTab.set("conj");
+  const TABS = PESTANAS;
+  // Las pestañas que se unieron (Actividades, Conjuntos, Programación…): quien las tenía abiertas llega a la nueva.
+  $: if (!TABS.some((t) => t.id === $configuracionTab)) configuracionTab.set(pestanaVigente($configuracionTab));
+  $: pestana = TABS.find((t) => t.id === $configuracionTab) ?? TABS[0];
 
   $: esAdmin = $auth?.currentUser?.role === "ADMIN";
 
@@ -49,13 +43,34 @@
   let actividades = [];
   let conjuntos = [];
   let equipos = [];
+  let tipos = [];
+  /** «Hay N cosas escritas a mano por revisar» (vacío si no hay o si falla: no estorba el resto). */
+  let aviso = "";
   let anioActual = new Date().getFullYear();
   let citasOrigen = 0;
   let citasDestino = 0;
-  /** { tipo: "est" | "act", registro } | null (los conjuntos tienen su propia página) */
-  let modal = null;
 
   $: estacionesInactivas = estaciones.filter((e) => !e.activa).length;
+  $: filasDisc = filasDisciplinas($disciplinas, conjuntos, actividades);
+  $: resumenEstaciones = resumirEstaciones(equipos);
+
+  /**
+   * Por estación: líneas (las que tienen equipos: la lista completa de líneas se pide estación por estación),
+   * equipos activos y lo que falta por llenar.
+   */
+  function resumirEstaciones(lista) {
+    const r = {};
+    for (const e of lista) {
+      const x = (r[e.estacionId] ??= { lineas: new Set(), suyos: [] });
+      x.suyos.push(e);
+      if (e.subsistemaId != null && e.activo) x.lineas.add(e.subsistemaId);
+    }
+    return Object.fromEntries(Object.entries(r).map(([id, x]) => [id, {
+      lineas: x.lineas.size,
+      equipos: x.suyos.filter((e) => e.activo).length,
+      falta: faltaPorLlenar(x.suyos),
+    }]));
+  }
 
   async function cargarCronogramas() {
     // "Año actual" lo decide el servidor (hora de Colombia): se pide con el año del
@@ -73,13 +88,19 @@
   async function cargar() {
     errorCarga = "";
     try {
-      [estaciones, actividades, conjuntos, equipos] = await Promise.all([
+      let revisar;
+      [estaciones, actividades, conjuntos, equipos, tipos, revisar] = await Promise.all([
         substationAdmin.listarEstaciones(),
         substationAdmin.listarActividades(),
         substationAdmin.listarConjuntos(),
-        substationAdmin.listarEquipos(),
+        // Solo para el resumen de la lista: si falla, la lista se ve igual sin él.
+        substationAdmin.listarEquipos().catch(() => []),
+        substationAdmin.listarTiposEquipo().catch(() => []),
+        substationAdmin.porRevisar().catch(() => null),
         cargarCronogramas(),
       ]);
+      equipos = equipos ?? [];
+      aviso = avisoPorRevisar(revisar);
     } catch (e) {
       // Primera carga: pantalla de error con "Reintentar". Recarga tras guardar: se
       // conservan los datos y se avisa.
@@ -95,11 +116,6 @@
     cargar();
   }
 
-  async function guardado() {
-    modal = null;
-    await cargar();
-  }
-
   function irAlCronograma(anio) {
     cronogramaAnioInicial.set(anio);
     subestacionesActiveTab.set("cronograma");
@@ -111,16 +127,6 @@
   $: if (esAdmin && !iniciado) {
     iniciado = true;
     cargar();
-  }
-
-  /**
-   * Disciplina con la que abre un registro nuevo: la del filtro si sirve para ese catálogo; si no,
-   * la primera que lo usa (conjuntos y elementos) o la primera de todas (actividades).
-   */
-  function disciplinaDelModal(tipo, filtro) {
-    const sirve = tipo === "conj" ? usaConjuntos : () => true;
-    if (filtro && sirve(filtro)) return filtro;
-    return $disciplinas.find((d) => sirve(d.codigo))?.codigo ?? "";
   }
 </script>
 
@@ -139,64 +145,76 @@
     <div class="sub-head">
       <div class="sub-head-text">
         <h1 class="sub-title">Configuración de Estaciones de Bombeo</h1>
-        <p class="sub-subtitle">Catálogos por disciplina. Los registros no se eliminan: se desactivan.</p>
+        <p class="sub-subtitle">{pestana.pregunta} Los registros no se eliminan: se desactivan.</p>
       </div>
-      <div class="sub-seg" role="tablist">
-        {#each TABS as [id, label]}
-          <button role="tab" aria-selected={$configuracionTab === id} class:on={$configuracionTab === id}
-            on:click={() => configuracionTab.set(id)}>{label}</button>
+      <div class="sub-seg" role="tablist" aria-label="Configuración">
+        {#each TABS as t (t.id)}
+          <button role="tab" aria-selected={$configuracionTab === t.id} class:on={$configuracionTab === t.id}
+            on:click={() => configuracionTab.set(t.id)}>{t.label}</button>
         {/each}
       </div>
     </div>
+
+    <div class="barra-sup">
+      <BuscadorConfig {estaciones} {equipos} {conjuntos} />
+    </div>
+
+    {#if aviso}
+      <div class="aviso-revisar" role="status">
+        <span>{aviso}</span>
+        <button class="sub-btn" on:click={() => push(rutaPorRevisar())}>Revisar</button>
+      </div>
+    {/if}
+
+    <OrganizacionConfig />
 
     {#if cargando}
       <div class="cargando"><Loader /></div>
     {:else if errorCarga}
       <ErrorCarga que="la configuración" mensaje={errorCarga} on:reintentar={reintentar} />
     {:else if $configuracionTab === "est"}
-      <EstacionesTabla {estaciones}
-        on:nueva={() => (modal = { tipo: "est", registro: null })}
-        on:editar={(e) => (modal = { tipo: "est", registro: e.detail })} />
-    {:else if $configuracionTab === "act"}
-      <ActividadesTabla {actividades} {anioActual}
-        on:nueva={() => (modal = { tipo: "act", registro: null })}
-        on:editar={(e) => (modal = { tipo: "act", registro: e.detail })} />
-    {:else if $configuracionTab === "conj"}
-      {#if conEquipos}
-        <div class="sub-card pasos-conjunto">
-          <span class="pasos-t">Cómo se arma un conjunto</span>
-          <ol class="pasos-lista">
-            <li><span class="paso-n">1</span><span><strong>Crea el conjunto</strong>Nombre, disciplina y el ícono que verá el operario en el teléfono.</span></li>
-            <li><span class="paso-n">2</span><span><strong>Agrega sus elementos</strong>Lo que el operario marca en la visita y, si quieres, los repuestos de cada elemento.</span></li>
-            <li><span class="paso-n">3</span><span><strong>Dile cuántos hay en cada estación</strong>Si hay varios (Motores) los cargas en «Equipos». Si hay uno, se crea solo con la primera visita.</span></li>
-          </ol>
-        </div>
-      {/if}
-      <ItemsCatalogoTabla items={conjuntos} textos={TEXTOS_CONJUNTOS} conIcono conElementos {equipos} {conEquipos}
-        on:nueva={() => push(rutaConjunto("nuevo", { disciplina: disciplinaDelModal("conj", $disciplinaFiltro) }))}
-        on:editar={(e) => push(rutaConjunto(e.detail.id))}
-        on:abrirEquipo={(e) => push(rutaConjunto(e.detail.conjuntoId, { seccion: "equipos", equipo: e.detail.id }))} />
-    {:else if $configuracionTab === "motivos"}
-      <MotivosRetrasoTabla />
+      <EstacionesTabla {estaciones} resumen={resumenEstaciones}
+        on:nueva={() => push(rutaEstacion("nuevo"))}
+        on:editar={(e) => push(rutaEstacion(e.detail.id))} />
+    {:else if $configuracionTab === "disc"}
+      <DisciplinasTabla filas={filasDisc} on:abrir={(e) => push(rutaDisciplina(e.detail.codigo))} />
+    {:else if $configuracionTab === "tipos"}
+      <TiposEquipoTabla {tipos} on:nuevo={() => push(rutaTipoEquipo("nuevo"))} on:abrir={(e) => push(rutaTipoEquipo(e.detail.id))} />
+    {:else if $configuracionTab === "rep"}
+      <RepuestosConfig />
     {:else}
+      <p class="cal-nota">Las actividades de cada disciplina se crean en <strong>Disciplinas</strong>; las citas del año, en el <strong>Cronograma</strong>.</p>
       <ProgramacionPanel {anioActual} {citasOrigen} {citasDestino} {estacionesInactivas}
         on:copiado={(e) => irAlCronograma(e.detail)}
         on:abrirCronograma={(e) => irAlCronograma(e.detail)} />
+      <div class="motivos">
+        <MotivosRetrasoTabla />
+      </div>
     {/if}
 
-    {#if modal}
-      {#key modal}
-        <CatalogoModal tipo={modal.tipo} registro={modal.registro}
-          disciplinaInicial={disciplinaDelModal(modal.tipo, $disciplinaFiltro)}
-          on:close={() => (modal = null)} on:saved={guardado} />
-      {/key}
-    {/if}
   {/if}
   <SubToast />
 </div>
 </EsperaDisciplinas>
 
 <style>
+  .barra-sup {
+    display: flex;
+    margin-bottom: 12px;
+  }
+  .aviso-revisar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #fdf8ec;
+    border: 1px solid #f0e0bd;
+    color: #7a5000;
+    font-size: 14px;
+    font-weight: 600;
+  }
   .denegado {
     padding: 48px;
     text-align: center;
@@ -222,53 +240,12 @@
     justify-content: center;
     padding: 48px;
   }
-  .pasos-conjunto {
-    padding: 14px 18px;
-    margin-bottom: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .pasos-t {
-    font-size: 15px;
-    font-weight: 800;
-  }
-  .pasos-lista {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-  }
-  .pasos-lista li {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    font-size: 13px;
+  .cal-nota {
+    margin: 0 0 12px;
+    font-size: 14px;
     color: #3f3e3b;
   }
-  .pasos-lista strong {
-    display: block;
-    font-size: 14px;
-    color: #0b0b0b;
-  }
-  .paso-n {
-    flex-shrink: 0;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #1f5fae;
-    color: #fff;
-    font-size: 12.5px;
-    font-weight: 800;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  @media (max-width: 760px) {
-    .pasos-lista {
-      grid-template-columns: 1fr;
-    }
+  .motivos {
+    margin-top: 18px;
   }
 </style>

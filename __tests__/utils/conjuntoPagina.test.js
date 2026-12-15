@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, partesDe, cuerpoEquipo,
-  borradorEquipo, esChoqueDeVersion, buscarEquipos, seriesRepetidas, estadoFicha, faltaEnFicha, medidaDe, problemaMedida,
+  rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, partesDe, gruposUsados, resumenElemento,
+  esChoqueDeVersion, buscarEquipos, seriesRepetidas, estadoFicha, faltaEnFicha, medidaDe, problemaMedida,
 } from '../../utils/conjuntoPagina.js';
 
 const eq = (id, nombre, estacionId = 1, extra = {}) => ({
@@ -12,7 +12,7 @@ const MOTORES = { id: 40, nombre: 'Motores', disciplina: 'ELECTRICO', variosEqui
 describe('página de un conjunto: lógica', () => {
   it('la dirección lleva la sección y el equipo a abrir', () => {
     expect(rutaConjunto(40)).toBe('/subestaciones/configuracion/conjunto/40');
-    expect(rutaConjunto(40, { seccion: 'equipos', equipo: 55 })).toBe('/subestaciones/configuracion/conjunto/40?seccion=equipos&equipo=55');
+    expect(rutaConjunto(40, { seccion: 'equipos' })).toBe('/subestaciones/configuracion/conjunto/40?seccion=equipos');
     expect(rutaConjunto('nuevo', { disciplina: 'ELECTRICO' })).toBe('/subestaciones/configuracion/conjunto/nuevo?disciplina=ELECTRICO');
   });
 
@@ -50,9 +50,10 @@ describe('página de un conjunto: lógica', () => {
   it('las partes se envían sin repuestos vacíos; sin hoja de vida no se mandan repuestos', () => {
     const partes = [{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, repuestos: [
       { id: 70, nombre: ' Terminal ', unidad: 'unidad', vida: 'm6' }, { id: null, nombre: '', unidad: 'unidad', vida: '' }] }];
-    expect(cuerpoPartes(partes, true)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [
+    expect(cuerpoPartes(partes, true)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, pasoPropio: false,
+      vidaUtilMeses: null, vidaUtilHoras: null, listaRepuestosId: 0, repuestos: [
       { id: 70, nombre: 'Terminal', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null }], medidas: [] }]);
-    expect(cuerpoPartes(partes, false)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, medidas: [] }]);
+    expect(cuerpoPartes(partes, false)).toEqual([{ elementoId: 31, nombre: 'Borneras', pideDetalle: false, pasoPropio: false, medidas: [] }]);
   });
 
   it('la vida útil del elemento («Se cambió completo») se lee del servidor y se envía con los repuestos', () => {
@@ -64,14 +65,6 @@ describe('página de un conjunto: lógica', () => {
     expect(partes.map((p) => p.vida)).toEqual(['m6', 'h2000', '']);
     expect(cuerpoPartes(partes, true).map((e) => [e.vidaUtilMeses, e.vidaUtilHoras])).toEqual([[6, null], [null, 2000], [null, null]]);
     expect(cuerpoPartes(partes, false)[0]).not.toHaveProperty('vidaUtilMeses');
-  });
-
-  it('el cuerpo del equipo siempre incluye la disciplina del conjunto y limpia los vacíos', () => {
-    const b = { ...borradorEquipo(eq(1, ' Motor 3 ')), marca: ' ', anioAdquisicion: '2013', tieneManual: 'true', disciplinas: ['ELECTROMECANICO'] };
-    expect(cuerpoEquipo(b, { estacionId: '1', conjunto: MOTORES })).toMatchObject({
-      estacionId: 1, conjuntoId: 40, nombre: 'Motor 3', marca: null, anioAdquisicion: 2013, tieneManual: true,
-      disciplinas: ['ELECTRICO', 'ELECTROMECANICO'],
-    });
   });
 
   it('reconoce el aviso de versión del servidor y no lo confunde con otros 409', () => {
@@ -115,9 +108,42 @@ describe('Electromecánico (V59): medidas y equipos compartidos', () => {
     partes[0].medidas[0].minimo = '-12,5';
     partes[0].medidas.push(medidaDe()); // fila recién abierta, sin nombre: no se envía
     expect(cuerpoPartes(partes, false)[0].medidas).toEqual([
-      { id: 1, nombre: 'Desalineación horizontal inicial', tipo: 'NUMERO', unidad: 'mm', minimo: -12.5, maximo: 10, entero: false },
-      { id: 2, nombre: 'Resultado', tipo: 'OPCION', opciones: ['Dentro de tolerancia', 'Fuera de tolerancia'] },
+      { id: 1, nombre: 'Desalineación horizontal inicial', tipo: 'NUMERO', grupo: null, unidad: 'mm', minimo: -12.5, maximo: 10, entero: false },
+      { id: 2, nombre: 'Resultado', tipo: 'OPCION', grupo: null, opciones: ['Dentro de tolerancia', 'Fuera de tolerancia'] },
     ]);
+  });
+
+  it('V61: de quién es (solo en un par), su propio paso, la lista compartida y «¿Antes o después?»', () => {
+    const partes = partesDe({ elementos: [
+      { id: 31, nombre: 'Rodamientos', destino: 'BOMBA', pasoPropio: false, listaRepuestosId: 4, repuestos: [],
+        medidas: [{ id: 9, nombre: 'Longitud', tipo: 'NUMERO', unidad: 'cm', grupo: 'Antes de alinear' }] },
+      { id: 32, nombre: 'Alineación', pasoPropio: true, repuestos: [{ id: 5, nombre: 'Laina', unidad: 'unidad' }] },
+    ] });
+    expect(partes[0]).toMatchObject({ destino: 'BOMBA', usaLista: true, listaRepuestosId: '4' });
+    expect(partes[0].medidas[0].grupo).toBe('Antes de alinear');
+    expect(partes[1]).toMatchObject({ destino: '', pasoPropio: true, usaLista: false, listaRepuestosId: '' });
+
+    const par = cuerpoPartes(partes, true, { esPar: true });
+    expect(par[0]).toMatchObject({ destino: 'BOMBA', pasoPropio: false, listaRepuestosId: 4 });
+    expect(par[0].medidas[0].grupo).toBe('Antes de alinear');
+    expect(par[1]).toMatchObject({ destino: '', pasoPropio: true, listaRepuestosId: 0 });
+    // Fuera de un par no se toca el destino.
+    expect(cuerpoPartes(partes, true)[0]).not.toHaveProperty('destino');
+    // Elegir «Piezas propias» deja de usar la lista aunque recuerde cuál era.
+    expect(cuerpoPartes([{ ...partes[0], usaLista: false }], true)[0].listaRepuestosId).toBe(0);
+    expect(gruposUsados([...partes, { medidas: [{ grupo: ' Después de alinear ' }, { grupo: 'Antes de alinear' }] }]))
+      .toEqual(['Antes de alinear', 'Después de alinear']);
+  });
+
+  it('el resumen en una frase dice lo que hará el operario', () => {
+    const listas = [{ id: 4, nombre: 'Rodamientos' }];
+    const e = { nombre: 'Rodamientos', destino: 'BOMBA', pasoPropio: false, usaLista: true, listaRepuestosId: '4', pideDetalle: false,
+      repuestos: [], medidas: [{ nombre: 'Longitud', tipo: 'NUMERO', unidad: 'cm' }, { nombre: 'Anillos', tipo: 'SI_NO', unidad: '' }] };
+    expect(resumenElemento(e, { esPar: true, conRepuestos: true, listas }))
+      .toBe('Es de la bomba. El operario lo marca, anota Longitud (cm) y Anillos y si cambió piezas elige de Rodamientos.');
+    expect(resumenElemento({ nombre: 'Muro', medidas: [], pideDetalle: true }))
+      .toBe('El operario lo marca y escribe cómo está.');
+    expect(resumenElemento({ nombre: 'Alineación', pasoPropio: true, medidas: [] })).toBe('El operario lo marca en su propio paso.');
   });
 
   it('avisa lo que el servidor rechazaría', () => {
@@ -127,15 +153,6 @@ describe('Electromecánico (V59): medidas y equipos compartidos', () => {
     expect(problemaMedida({ ...medidaDe(), nombre: 'Pata coja', tipo: 'SI_NO' })).toBeNull();
   });
 
-  it('editar desde otro conjunto donde está compartido conserva su origen y manda sus otros conjuntos y su subsistema', () => {
-    const MOTOR_EM = { id: 60, nombre: 'Motor', disciplina: 'ELECTROMECANICO' };
-    const motor1 = eq(7, 'Motor eléctrico 1', 1, { conjuntoIds: [40, 60], subsistemaId: 3, disciplinas: ['ELECTRICO', 'ELECTROMECANICO'] });
-    const cuerpo = cuerpoEquipo(borradorEquipo(motor1), { estacionId: 1, conjunto: MOTOR_EM });
-    expect(cuerpo).toMatchObject({ conjuntoId: 40, otrosConjuntoIds: [60], subsistemaId: 3 });
-    // Uno nuevo nace en el conjunto de la página, sin compartir ni subsistema.
-    expect(cuerpoEquipo(borradorEquipo({ nombre: 'Bomba 1' }), { estacionId: 1, conjunto: MOTOR_EM }))
-      .toMatchObject({ conjuntoId: 60, otrosConjuntoIds: [], subsistemaId: null });
-  });
 });
 
 import { esHashDeConjunto, rutaDeHash } from '../../utils/conjuntoPagina.js';

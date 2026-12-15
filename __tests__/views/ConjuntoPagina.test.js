@@ -29,6 +29,7 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     cambiarEstadoEquipo: vi.fn(),
     unirRepuesto: vi.fn(),
     listarSubsistemas: vi.fn(() => Promise.resolve([])),
+    listarListasRepuestos: vi.fn(() => Promise.resolve([])),
     crearSubsistema: vi.fn(),
     actualizarSubsistema: vi.fn(),
     cambiarEstadoSubsistema: vi.fn(),
@@ -100,7 +101,7 @@ describe('Página de un conjunto', () => {
     await fireEvent.click(screen.getByText('Crear conjunto'));
 
     await waitFor(() => expect(substationAdmin.crearConjunto).toHaveBeenCalledWith({
-      nombre: 'Tablero de bombas', disciplina: 'ELECTRICO', icono: null, variosEquipos: false, llevaHoras: false,
+      nombre: 'Tablero de bombas', disciplina: 'ELECTRICO', icono: null, variosEquipos: false, llevaHoras: false, esPar: false,
     }));
     expect(replace).toHaveBeenCalledWith('/subestaciones/configuracion/conjunto/45?creado=1');
   });
@@ -117,7 +118,7 @@ describe('Página de un conjunto', () => {
     await fireEvent.click(screen.getByText('Guardar datos'));
 
     await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(40, {
-      nombre: 'Motores', disciplina: 'ELECTRICO', icono: 'GABINETE', variosEquipos: true, llevaHoras: true, version: 3,
+      nombre: 'Motores', disciplina: 'ELECTRICO', icono: 'GABINETE', variosEquipos: true, llevaHoras: true, esPar: false, version: 3,
     }));
     expect(substationAdmin.guardarElementosConjunto).not.toHaveBeenCalled();
   });
@@ -160,12 +161,15 @@ describe('Página de un conjunto', () => {
     await fireEvent.click(screen.getByText('Guardar elementos'));
 
     await waitFor(() => expect(substationAdmin.guardarElementosConjunto).toHaveBeenCalledWith(40, [
-      { elementoId: 31, nombre: 'Borneras de potencia', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [
+      { elementoId: 31, nombre: 'Borneras de potencia', pideDetalle: false, pasoPropio: false, vidaUtilMeses: null, vidaUtilHoras: null,
+        listaRepuestosId: 0, repuestos: [
         { id: 70, nombre: 'Terminal de ojo 4/0', unidad: 'unidad', vidaUtilMeses: 6, vidaUtilHoras: null },
         { id: 71, nombre: 'Terminal 4/0 grande', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: null },
       ], medidas: [] },
-      { elementoId: 32, nombre: 'Fusibles', pideDetalle: false, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [], medidas: [] },
-      { elementoId: null, nombre: 'Rodamientos', pideDetalle: true, vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [], medidas: [] },
+      { elementoId: 32, nombre: 'Fusibles', pideDetalle: false, pasoPropio: false, vidaUtilMeses: null, vidaUtilHoras: null,
+        listaRepuestosId: 0, repuestos: [], medidas: [] },
+      { elementoId: null, nombre: 'Rodamientos', pideDetalle: true, pasoPropio: false, vidaUtilMeses: null, vidaUtilHoras: null,
+        listaRepuestosId: 0, repuestos: [], medidas: [] },
     ], 3));
     expect(get(subestacionesToast)?.text).toMatch(/Elementos guardados/);
   });
@@ -180,18 +184,19 @@ describe('Página de un conjunto', () => {
     const nombres = screen.getAllByLabelText('Nombre del repuesto');
     await fireEvent.input(nombres[nombres.length - 1], { target: { value: 'Tornillo de bornera' } });
 
-    // Abrir las medidas cierra los repuestos: un panel a la vez.
+    // El detalle del elemento tiene sus preguntas juntas: medidas y piezas a la vez.
     await fireEvent.click(screen.getByRole('button', { name: 'Agregar medidas a Borneras de potencia' }));
-    expect(screen.queryByRole('button', { name: '+ Agregar otro repuesto' })).toBeNull();
+    expect(screen.getByRole('button', { name: '+ Agregar otro repuesto' })).toBeTruthy();
     await fireEvent.input(screen.getByLabelText('Nombre de la medida'), { target: { value: 'Temperatura' } });
-    await fireEvent.input(screen.getByLabelText('Unidad'), { target: { value: '°C' } });
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Unidad' }), { target: { value: '°C' } });
     await fireEvent.click(screen.getByText('Guardar elementos'));
 
     await waitFor(() => expect(substationAdmin.guardarElementosConjunto).toHaveBeenCalled());
     const [, partes] = substationAdmin.guardarElementosConjunto.mock.calls[0];
     expect(partes[0].repuestos.map((r) => r.nombre)).toEqual(['Terminal de ojo 4/0', 'Terminal 4/0 grande', 'Tornillo de bornera']);
     expect(partes[0].medidas).toEqual([expect.objectContaining({ nombre: 'Temperatura', tipo: 'NUMERO', unidad: '°C' })]);
-  });
+    // Abre los dos paneles: sola tarda ~1 s, con toda la suite en paralelo pasa de 5 s.
+  }, 15000);
 
   it('un repuesto por revisar se une al momento con «Es …»', async () => {
     substationAdmin.unirRepuesto.mockResolvedValue({ id: 70, nombre: 'Terminal de ojo 4/0' });
@@ -207,46 +212,23 @@ describe('Página de un conjunto', () => {
     expect(screen.queryByText(/Cambios sin guardar en los elementos/)).toBeNull();
   });
 
-  it('los equipos van por estación y cada uno se guarda en su fila', async () => {
-    substationAdmin.actualizarEquipo.mockResolvedValue({});
+  it('los equipos van por estación y solo se ven: cada uno abre su página', async () => {
     abrir('40', 'seccion=equipos');
     await screen.findByText('Equipos de cada estación');
 
     expect(document.querySelector('.resumen').textContent).toBe('3 equipos en 2 estaciones');
     // Ayalas está desplegada (la primera); Cuche plegada.
-    expect(screen.getByText('Motor eléctrico 3')).toBeTruthy();
     expect(screen.getByText('1.240 h')).toBeTruthy();
-    const fila = screen.getByText('Motor eléctrico 3').closest('tr');
-    await fireEvent.click(within(fila).getByRole('button', { name: 'Editar ▾' }));
-    await fireEvent.input(screen.getByLabelText('Potencia o capacidad'), { target: { value: '200 HP' } });
-    expect(screen.getByText('Sin guardar')).toBeTruthy();
-    await fireEvent.click(screen.getByText('Guardar este equipo'));
-
-    await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalledWith(53, expect.objectContaining({
-      estacionId: 1, conjuntoId: 40, nombre: 'Motor eléctrico 3', marca: 'Siemens', serie: '811812', potencia: '200 HP',
-      disciplinas: ['ELECTRICO'],
-    })));
-    await waitFor(() => expect(substationAdmin.listarEquipos).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('Editar ▾')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Motor eléctrico 3' }));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/53');
   });
 
-  it('agregar un equipo propone el siguiente nombre y avisa si no sigue el patrón', async () => {
-    substationAdmin.crearEquipo.mockResolvedValue({ id: 59, nombre: 'Motor eléctrico 4' });
+  it('«+ Equipo en …» abre la página de crear con la estación, el conjunto y el nombre propuesto', async () => {
     abrir('40', 'seccion=equipos');
     await screen.findByText('Equipos de cada estación');
-
-    await fireEvent.click(screen.getByRole('button', { name: '+ Agregar en Ayalas' }));
-    const nombre = screen.getByLabelText('Nombre del equipo nuevo');
-    expect(nombre.value).toBe('Motor eléctrico 4');
-    await fireEvent.input(nombre, { target: { value: 'M7' } });
-    expect(screen.getByText(/no sigue el nombre de los demás de Ayalas/)).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
-    expect(substationAdmin.crearEquipo).not.toHaveBeenCalled(); // primero pide confirmar
-    await fireEvent.input(nombre, { target: { value: 'Motor eléctrico 4' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
-
-    await waitFor(() => expect(substationAdmin.crearEquipo).toHaveBeenCalledWith(expect.objectContaining({
-      estacionId: 1, conjuntoId: 40, nombre: 'Motor eléctrico 4',
-    })));
+    await fireEvent.click(screen.getByRole('button', { name: '+ Equipo en Ayalas' }));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/nuevo?estacion=1&conjunto=40&nombre=Motor+el%C3%A9ctrico+4');
   });
 
   it('una estación plegada se despliega con ▸ (prueba de punta a punta 01/12/2026)', async () => {
@@ -260,13 +242,12 @@ describe('Página de un conjunto', () => {
     expect(screen.getAllByText('Motor eléctrico 1').length).toBe(2);
   });
 
-  it('«+ Agregar en …» abre el campo aunque esa estación esté plegada', async () => {
+  it('«+ Equipo en …» funciona aunque esa estación esté plegada', async () => {
     substationAdmin.listarEquipos.mockResolvedValue([]);
     abrir('40', 'seccion=equipos');
     await screen.findByText('Equipos de cada estación');
-    await fireEvent.click(screen.getByRole('button', { name: '+ Agregar en Cuche' }));
-    expect(screen.getByLabelText('Nombre del equipo nuevo')).toBeTruthy();
-    expect(screen.getByText('Nuevo en Cuche')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: '+ Equipo en Cuche' }));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/nuevo?estacion=2&conjunto=40&nombre=Motores+1');
   });
 
   it('un conjunto de uno por estación explica que no hay que cargarlo y muestra las estaciones que faltan', async () => {
@@ -276,33 +257,34 @@ describe('Página de un conjunto', () => {
 
     expect(screen.getByText('No hay que cargar nada.')).toBeTruthy();
     expect(screen.getByText('Primera visita')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '+ Agregar en Cuche' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '+ Agregar en Ayalas' })).toBeNull();
+    expect(screen.getByRole('button', { name: '+ Equipo en Cuche' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '+ Equipo en Ayalas' })).toBeNull();
   });
 
-  it('al llegar desde el buscador abre la ficha de ese equipo', async () => {
+  it('un enlace de antes a un equipo dentro del conjunto lleva a la página del equipo', async () => {
     abrir('40', 'seccion=equipos&equipo=53');
-    await screen.findByText('Equipos de cada estación');
-    expect(await screen.findByText(/Ficha técnica de Motor eléctrico 3/)).toBeTruthy();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/53'));
   });
 
   it('salir con cambios sin guardar pregunta antes', async () => {
+    const RUTA_DISC = `/subestaciones/configuracion/disciplina/${MOTORES.disciplina}?seccion=conjuntos`;
     abrir('40', 'seccion=datos');
     await screen.findByText('Datos del conjunto');
-    await fireEvent.click(screen.getByText('← Conjuntos y equipos'));
-    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion');
+    await fireEvent.click(screen.getByText(/^← Conjuntos de /));
+    // Vuelve a los conjuntos de su disciplina.
+    expect(push).toHaveBeenCalledWith(RUTA_DISC);
 
     push.mockClear();
     await fireEvent.input(screen.getByLabelText('Nombre'), { target: { value: 'Motores eléctricos' } });
-    await fireEvent.click(screen.getByText('← Conjuntos y equipos'));
+    await fireEvent.click(screen.getByText(/^← Conjuntos de /));
     expect(push).not.toHaveBeenCalled();
     const dialogo = screen.getByRole('alertdialog', { name: '¿Salir sin guardar?' });
     expect(within(dialogo).getByText(/cambios sin guardar en Datos/)).toBeTruthy();
     await fireEvent.click(within(dialogo).getByText('Quedarme'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    await fireEvent.click(screen.getByText('← Conjuntos y equipos'));
+    await fireEvent.click(screen.getByText(/^← Conjuntos de /));
     await fireEvent.click(screen.getByText('Salir sin guardar'));
-    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion');
+    expect(push).toHaveBeenCalledWith(RUTA_DISC);
   });
 
   it('desactivar pide confirmar; uno inactivo se reactiva en un paso', async () => {
@@ -337,18 +319,66 @@ describe('Página de un conjunto', () => {
     substationAdmin.listarEquipos.mockResolvedValue([]);
     abrir('40', 'seccion=equipos');
     await screen.findByText('Equipos de cada estación');
-    expect(screen.getByRole('button', { name: '+ Agregar en Ayalas' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '+ Agregar en Cuche' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ Equipo en Ayalas' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ Equipo en Cuche' })).toBeTruthy();
     expect(screen.getAllByText('Sin equipos cargados').length).toBe(2);
   });
 
-  it('uno por estación: donde ya lo tiene dice por qué no hay «Agregar» y lleva a Datos', async () => {
+  it('uno por estación: donde ya lo tiene dice por qué no hay «+ Equipo» y lleva a Datos', async () => {
     substationAdmin.listarEquipos.mockResolvedValue([{ ...motor(80, 1), conjuntoId: 41, nombre: 'Transformador', origen: 'PRIMERA_VISITA' }]);
     abrir('41', 'seccion=equipos');
     await screen.findByText('Equipos de cada estación');
     expect(screen.getByText('Ya tiene su equipo · uno por estación')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: '¿Hay más de uno?' }));
     expect(screen.getByRole('tab', { name: /Datos/ }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('par motor-bomba: cada elemento dice de quién es, su paso, su lista y «¿Antes o después?»', async () => {
+    const PAR = { ...MOTORES, id: 42, nombre: 'Motor-Bomba', esPar: true, elementos: [
+      { id: 31, nombre: 'Borneras de potencia', pideDetalle: false, provisional: false, destino: null, repuestos: [], medidas: [] }] };
+    substationAdmin.listarConjuntos.mockResolvedValue([PAR]);
+    substationAdmin.listarListasRepuestos.mockResolvedValue([
+      { id: 4, nombre: 'Rodamientos', disciplina: 'ELECTRICO', activa: true, repuestos: [], usadaEn: ['Motor-Bomba › Rodamientos', 'X › Y'] }]);
+    substationAdmin.guardarElementosConjunto.mockResolvedValue({ ...PAR, version: 4 });
+    abrir('42', 'seccion=partes');
+    await screen.findByText('Elementos y repuestos', { selector: '.sec-titulo' });
+    expect(screen.getByText('Falta decirlo')).toBeTruthy();
+    await waitFor(() => expect(substationAdmin.listarListasRepuestos).toHaveBeenCalledWith('ELECTRICO'));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Detalle de Borneras de potencia' }));
+    await fireEvent.change(screen.getByLabelText('¿De quién es? Borneras de potencia'), { target: { value: 'BOMBA' } });
+    await fireEvent.click(screen.getByLabelText('¿Tiene su propio paso en el celular?'));
+    await fireEvent.click(screen.getByLabelText('Usar una lista compartida'));
+    expect(screen.getByLabelText('Lista de repuestos de Borneras de potencia').value).toBe('4');
+    expect(screen.getByText(/Rodamientos · la usan 2 elementos/)).toBeTruthy();
+    await fireEvent.click(screen.getByText('+ Agregar otra medida'));
+    await fireEvent.input(screen.getByLabelText('Nombre de la medida'), { target: { value: 'Longitud' } });
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Unidad' }), { target: { value: 'cm' } });
+    await fireEvent.input(screen.getByLabelText('¿Antes o después? Longitud'), { target: { value: 'Antes de alinear' } });
+    expect(screen.getByText('Es de la bomba. El operario lo marca en su propio paso, anota Longitud (cm) y si cambió piezas elige de Rodamientos.'))
+      .toBeTruthy();
+    await fireEvent.click(screen.getByText('Guardar elementos'));
+
+    await waitFor(() => expect(substationAdmin.guardarElementosConjunto).toHaveBeenCalled());
+    const [, partes] = substationAdmin.guardarElementosConjunto.mock.calls[0];
+    expect(partes[0]).toMatchObject({ destino: 'BOMBA', pasoPropio: true, listaRepuestosId: 4 });
+    expect(partes[0].medidas).toEqual([expect.objectContaining({ nombre: 'Longitud', unidad: 'cm', grupo: 'Antes de alinear' })]);
+  });
+
+  it('«Es un par motor-bomba» deja fijo «Hay varios por estación» y se guarda con los datos', async () => {
+    substationAdmin.actualizarConjunto.mockResolvedValue({ ...TRANSFORMADOR, esPar: true, variosEquipos: true, version: 1 });
+    substationAdmin.listarEquipos.mockResolvedValue([]);
+    abrir('41', 'seccion=datos');
+    await screen.findByText('Datos del conjunto');
+    const varios = screen.getByLabelText(/Hay varios por estación/);
+    expect(varios.checked).toBe(false);
+    await fireEvent.click(screen.getByLabelText('Es un par motor-bomba'));
+    expect(varios.checked).toBe(true);
+    expect(varios.disabled).toBe(true);
+    await fireEvent.click(screen.getByText('Guardar datos'));
+    await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(41, expect.objectContaining({
+      esPar: true, variosEquipos: true,
+    })));
   });
 
   it('un rol distinto de ADMIN no ve la página', async () => {

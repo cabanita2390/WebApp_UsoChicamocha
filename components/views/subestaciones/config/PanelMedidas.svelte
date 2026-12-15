@@ -7,6 +7,11 @@
 
   /** { nombre, medidas: [ver medidaDe en utils/conjuntoPagina.js] } */
   export let elemento;
+  /** Grupos («¿Antes o después?») ya usados en el conjunto, para elegir en vez de escribir otra vez. */
+  export let grupos = [];
+
+  // Una lista de sugerencias por panel (los id deben ser únicos en la página).
+  const idGrupos = `grupos-medida-${Math.random().toString(36).slice(2, 8)}`;
 
   const TIPOS_MEDIDA = [
     { value: "NUMERO", label: "Número" },
@@ -32,7 +37,6 @@
 </script>
 
 <div class="reps">
-  <span class="reps-titulo">Medidas de «{elemento.nombre}»</span>
   <span class="sub-field-hint">
     Lo que el operario mide al marcar este elemento en la visita (ej. la desalineación en mm o si quedó dentro de
     tolerancia). Se guardan por equipo y salen en la hoja de vida. Todas son opcionales para el operario.
@@ -66,12 +70,17 @@
             placeholder={"Dentro de tolerancia\nAceptable con observación\nFuera de tolerancia"}></textarea>
         </label>
       {/if}
+      <label class="med-grupo">¿Antes o después?
+        <input class="sub-input" bind:value={m.grupo} maxlength="60" list={idGrupos} placeholder="— (ej. Antes de alinear)"
+          aria-label="¿Antes o después? {m.nombre}" />
+      </label>
       {#if String(m.nombre ?? "").trim() && problemaMedida(m)}
         <span class="rep-aviso">{problemaMedida(m)}</span>
       {/if}
     </div>
   {/each}
   <button type="button" class="sub-btn agregar-rep" on:click={agregar}>+ Agregar otra medida</button>
+  <datalist id={idGrupos}>{#each grupos as g}<option value={g}></option>{/each}</datalist>
 </div>
 
 <style>
@@ -79,11 +88,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 14px 14px 74px;
-  }
-  .reps-titulo {
-    font-size: 13px;
-    font-weight: 600;
+    padding: 4px 0 0;
   }
   .rep-aviso {
     font-size: 12px;
@@ -117,6 +122,17 @@
     gap: 8px;
     align-items: end;
     padding-left: 64px;
+  }
+  .med-grupo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 64px;
+    font-size: 11.5px;
+    color: #6b6a66;
+  }
+  .med-grupo .sub-input {
+    max-width: 260px;
   }
   .med-num label,
   .med-opc {

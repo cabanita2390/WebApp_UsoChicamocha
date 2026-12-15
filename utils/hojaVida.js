@@ -157,9 +157,51 @@ export function totalesResumenHojaVida(filas) {
 /** Un valor medido para leerlo (D13): «SI» / «NO» guardados son «Sí» / «No»; lo demás tal cual. */
 export const valorMedida = (v) => (v === 'SI' ? 'Sí' : v === 'NO' ? 'No' : v);
 
-/** «Desalineación horizontal inicial 0.12 mm · Pata coja Sí»; '' si no se midió nada. */
+/**
+ * Lo medido, igual que el back (FormatoMedidas), para que el detalle, la hoja de vida, el Excel y el
+ * F18 digan lo mismo: «Pata coja Sí; Desalineación horizontal 0.12 mm». Con grupo (V61), cada grupo
+ * con su título y en el orden de su primera medida: «Antes de alinear: Horizontal 0.42 mm; Vertical
+ * 0.10 mm · Después de alinear: Horizontal 0.03 mm». '' si no se midió nada.
+ */
 export function medidasTexto(medidas) {
-    return (medidas ?? [])
-        .map((m) => `${m.nombre} ${valorMedida(m.valor)}${m.unidad ? ` ${m.unidad}` : ''}`)
+    const porGrupo = new Map();
+    for (const m of medidas ?? []) {
+        const g = m.grupo ?? '';
+        porGrupo.set(g, [...(porGrupo.get(g) ?? []), m]);
+    }
+    return [...porGrupo]
+        .map(([g, ms]) => (g ? `${g}: ` : '')
+            + ms.map((m) => `${m.nombre} ${valorMedida(m.valor)}${m.unidad ? ` ${m.unidad}` : ''}`).join('; '))
         .join(' · ');
+}
+
+/** Cómo quedó un elemento (V61), con la clase de .sub-badge. */
+export const ESTADO_ELEMENTO = {
+    BUENO: { clase: 'ok', label: 'Bueno' },
+    REGULAR: { clase: 'warn', label: 'Regular' },
+    MALO: { clase: 'bad', label: 'Malo' },
+};
+
+export const estadoElemento = (codigo) => ESTADO_ELEMENTO[codigo] ?? null;
+
+/**
+ * El otro del par motor-bomba de un equipo (V61, D25): el de la misma estación y la misma línea con
+ * el rol contrario, activo. null si el equipo no es de un par o su pareja no está.
+ * @param {{id, estacionId, subsistemaId, rolPar}} equipo
+ * @param {Array} equipos los de su estación (GET /equipos/configuracion)
+ */
+export function parDe(equipo, equipos) {
+    if (!equipo?.rolPar || !equipo.subsistemaId) return null;
+    const otro = equipo.rolPar === 'MOTOR' ? 'BOMBA' : 'MOTOR';
+    return (equipos ?? []).find((e) => e.id !== equipo.id && e.activo !== false && e.estacionId === equipo.estacionId
+        && e.subsistemaId === equipo.subsistemaId && e.rolPar === otro) ?? null;
+}
+
+/**
+ * De dónde salen las horas de un equipo: la bomba de un par usa las de su motor (D25). null si no
+ * lleva horas. { equipo, propias } dice de quién son las horas que se muestran.
+ */
+export function horasDe(equipo, par) {
+    if (equipo?.rolPar === 'BOMBA' && par) return { equipo: par, propias: false };
+    return equipo?.llevaHoras ? { equipo, propias: true } : null;
 }

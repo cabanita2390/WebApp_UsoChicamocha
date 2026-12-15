@@ -141,6 +141,10 @@
   $: unaDisciplina = filtros.disciplinas.length === 1 ? filtros.disciplinas[0] : "";
   // Los meses que no se eligieron se ocultan: los que quedan ganan espacio.
   $: mesesVisibles = filtros.meses.length && !verSoloCambios ? [...filtros.meses].sort((a, b) => a - b) : MESES.map((_, i) => i + 1);
+  // Columna «Sin mes»: si hay citas sin mes a la vista, o para asignarlas (modo asignación). El
+  // filtro de meses la oculta (esas citas no tienen mes).
+  $: nSinMes = visibles.filter((c) => c.mes == null && idsVisibles.has(c.estacionId)).length;
+  $: verSinMes = (!filtros.meses.length || verSoloCambios) && (nSinMes > 0 || modoEdicion);
   $: filas =
     por === "est"
       ? filasPorEstacion({
@@ -188,6 +192,7 @@
   );
   $: resumen =
     `${estacionesVisibles.length} estaciones · ${totalVisible} citas en ${anio}` +
+    (nSinMes ? ` + ${nSinMes} sin mes` : "") +
     (filtros.disciplinas.length ? ` · ${filtros.disciplinas.map(disciplinaLabel).join(", ")}` : " · todas las disciplinas");
   $: nFiltros = filtrosActivos(filtros) + (vista === "count" ? 1 : 0);
   // Chips de los filtros puestos, cada uno con su ×.
@@ -252,19 +257,23 @@
   }
 
   async function asignarEnCelda(e) {
-    const { actividadId: act, meses } = e.detail;
+    const { actividadId: act, meses, sinMes = false } = e.detail;
     const estacionId = celda.estacionId;
     const existentes = new Set(citas.filter((c) => c.actividadId === act && c.estacionId === estacionId).map((c) => c.mes));
-    const nuevos = meses.filter((m) => !existentes.has(m));
-    const r = await ejecutar(() => substationAdmin.asignar({ anio, actividadId: act, estacionIds: [estacionId], meses }));
+    const nuevos = (sinMes ? [null] : meses).filter((m) => !existentes.has(m));
+    const r = await ejecutar(() =>
+      substationAdmin.asignar({ anio, actividadId: act, estacionIds: [estacionId], meses: sinMes ? [] : meses, ...(sinMes ? { sinMes } : {}) }),
+    );
     if (!r) return;
     celda = null;
     flash(
       r.creadas
         ? `${actividadesPorId.get(act)?.nombre} → ${estacionesPorId.get(estacionId)?.nombre} · ${nuevos
-            .map((m) => MESES[m - 1])
+            .map((m) => (m == null ? "sin mes" : MESES[m - 1]))
             .join(", ")} (borrador)`
-        : "Ya estaba asignada en esos meses",
+        : sinMes
+          ? "Ya estaba asignada sin mes"
+          : "Ya estaba asignada en esos meses",
     );
   }
 
@@ -284,7 +293,8 @@
       disciplina: act?.disciplina,
       actividadId: act?.id,
       estacionIds: citasCelda.map((c) => c.estacionId),
-      meses: [celda.mes],
+      meses: celda.mes == null ? [] : [celda.mes],
+      sinMes: celda.mes == null,
     };
     celda = null;
   }
@@ -295,7 +305,8 @@
       modo: "estacion",
       disciplina: unaDisciplina || null,
       estacionIds: [celda.estacionId],
-      meses: mesCerrado(anio, celda.mes, hoy) ? [] : [celda.mes],
+      meses: celda.mes == null || mesCerrado(anio, celda.mes, hoy) ? [] : [celda.mes],
+      sinMes: celda.mes == null && !mesCerrado(anio, null, hoy),
     };
     celda = null;
   }
@@ -539,6 +550,7 @@
         orden={ordenFilas}
         on:orden={(e) => (ordenFilas = e.detail)}
         meses={mesesVisibles}
+        sinMes={verSinMes}
         totalesMes={totales}
         total={totalVisible}
         {hoy}

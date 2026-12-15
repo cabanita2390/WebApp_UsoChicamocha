@@ -4,11 +4,10 @@
  */
 import { vidaUtilAValor, valorAVidaUtil } from "./hojaVida.js";
 
-/** Dirección de la página de un conjunto («nuevo» para crear), con la sección y el equipo a abrir. */
-export function rutaConjunto(id, { seccion, equipo, disciplina } = {}) {
+/** Dirección de la página de un conjunto («nuevo» para crear), con la sección a abrir. */
+export function rutaConjunto(id, { seccion, disciplina } = {}) {
     const q = new URLSearchParams();
     if (seccion) q.set("seccion", seccion);
-    if (equipo) q.set("equipo", String(equipo));
     if (disciplina) q.set("disciplina", disciplina);
     const qs = q.toString();
     return `/subestaciones/configuracion/conjunto/${id}${qs ? `?${qs}` : ""}`;
@@ -22,6 +21,8 @@ export function datosDe(conjunto, disciplinaInicial = "") {
         icono: conjunto?.icono ?? null,
         variosEquipos: !!conjunto?.variosEquipos,
         llevaHoras: !!conjunto?.llevaHoras,
+        // Conjunto por par motor-bomba (V61): el operario elige la línea y cada elemento dice si es del motor o de la bomba.
+        esPar: !!conjunto?.esPar,
     };
 }
 
@@ -33,6 +34,11 @@ export function partesDe(conjunto) {
         pideDetalle: !!e.pideDetalle,
         provisional: !!e.provisional,
         vida: vidaUtilAValor(e),
+        // V61: de quién es en un par («» = falta decirlo), su propio paso en el celular y la lista compartida que usa.
+        destino: e.destino ?? "",
+        pasoPropio: !!e.pasoPropio,
+        usaLista: e.listaRepuestosId != null,
+        listaRepuestosId: e.listaRepuestosId != null ? String(e.listaRepuestosId) : "",
         repuestos: (e.repuestos ?? []).map((r) => ({
             id: r.id,
             nombre: r.nombre,
@@ -55,6 +61,8 @@ export function medidaDe(m = {}) {
         maximo: m.maximo ?? "",
         entero: !!m.entero,
         opciones: (m.opciones ?? []).join("\n"),
+        // «¿Antes o después?» (V61): texto libre; «» = sin grupo.
+        grupo: m.grupo ?? "",
     };
 }
 
@@ -62,7 +70,7 @@ const numeroONulo = (v) => (String(v ?? "").trim() === "" ? null : Number(String
 
 /** Lo que se envía de una medida: solo los campos de su tipo. */
 export function cuerpoMedida(m) {
-    const base = { id: m.id, nombre: m.nombre.trim(), tipo: m.tipo };
+    const base = { id: m.id, nombre: m.nombre.trim(), tipo: m.tipo, grupo: String(m.grupo ?? "").trim() || null };
     if (m.tipo === "NUMERO") {
         return { ...base, unidad: m.unidad.trim() || null, minimo: numeroONulo(m.minimo), maximo: numeroONulo(m.maximo), entero: !!m.entero };
     }
@@ -95,15 +103,20 @@ export function problemaMedida(m) {
 /**
  * Lo que se envía al guardar las partes, con las medidas de cada elemento (D13). Sin hoja de vida (conRepuestos = false) no se mandan repuestos y el
  * servidor no los toca (ni la vida útil del elemento, que viaja junto con los repuestos); los repuestos sin nombre (una fila vacía) no se envían.
+ * V61: «¿De quién es?» solo en un par (fuera de un par no se toca); la lista compartida va con los repuestos (0 = piezas propias). Las piezas
+ * propias se conservan aunque se use una lista: el celular ofrece las de la lista.
  */
-export function cuerpoPartes(partes, conRepuestos) {
+export function cuerpoPartes(partes, conRepuestos, { esPar = false } = {}) {
     return partes.map((e) => ({
         elementoId: e.elementoId,
         nombre: e.nombre,
         pideDetalle: e.pideDetalle,
+        pasoPropio: !!e.pasoPropio,
+        ...(esPar ? { destino: e.destino ?? "" } : {}),
         ...(conRepuestos
             ? {
                   ...valorAVidaUtil(e.vida),
+                  listaRepuestosId: e.usaLista && e.listaRepuestosId ? Number(e.listaRepuestosId) : 0,
                   repuestos: (e.repuestos ?? [])
                       .filter((r) => String(r.nombre ?? "").trim())
                       .map((r) => ({ id: r.id, nombre: r.nombre.trim(), unidad: r.unidad, ...valorAVidaUtil(r.vida) })),
@@ -112,6 +125,43 @@ export function cuerpoPartes(partes, conRepuestos) {
         // Las medidas (D13) van siempre; una fila sin nombre (recién abierta) no se envía.
         medidas: (e.medidas ?? []).filter((m) => String(m.nombre ?? "").trim()).map(cuerpoMedida),
     }));
+}
+
+/** «¿De quién es?» en un par motor-bomba. */
+export const DESTINOS = [
+    { value: "MOTOR", label: "Del motor" },
+    { value: "BOMBA", label: "De la bomba" },
+    { value: "AMBOS", label: "De los dos" },
+];
+export const destinoTexto = (d) => DESTINOS.find((x) => x.value === d)?.label ?? "Falta decirlo";
+
+/** Los grupos («¿Antes o después?») que ya se usan en el conjunto, para ofrecerlos al escribir. */
+export const gruposUsados = (partes) =>
+    [...new Set(partes.flatMap((e) => (e.medidas ?? []).map((m) => String(m.grupo ?? "").trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+
+const conY = (xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`);
+
+/**
+ * Lo que hace el operario con un elemento, en una frase, al pie de su detalle: «El operario lo marca en su propio paso,
+ * anota Longitud (cm) y Anillos, y si cambió piezas elige de Rodamientos.»
+ */
+export function resumenElemento(e, { esPar = false, conRepuestos = false, listas = [] } = {}) {
+    const medidas = (e.medidas ?? []).filter((m) => String(m.nombre ?? "").trim())
+        .map((m) => (m.tipo === "NUMERO" && String(m.unidad ?? "").trim() ? `${m.nombre.trim()} (${m.unidad.trim()})` : m.nombre.trim()));
+    const partes = [];
+    if (medidas.length) partes.push(`anota ${conY(medidas)}`);
+    if (e.pideDetalle) partes.push("escribe cómo está");
+    if (conRepuestos) {
+        const lista = e.usaLista ? listas.find((l) => String(l.id) === String(e.listaRepuestosId)) : null;
+        const propias = (e.repuestos ?? []).filter((r) => String(r.nombre ?? "").trim()).length;
+        if (lista) partes.push(`si cambió piezas elige de ${lista.nombre}`);
+        else if (!e.usaLista && propias) partes.push(`si cambió piezas elige entre ${propias === 1 ? "1 propia" : `${propias} propias`}`);
+    }
+    const de = esPar ? ({ MOTOR: "Es del motor. ", BOMBA: "Es de la bomba. ", AMBOS: "Es del motor y de la bomba. " }[e.destino] ?? "") : "";
+    const frase = `El operario lo marca${e.pasoPropio ? " en su propio paso" : ""}`;
+    if (!partes.length) return `${de}${frase}.`;
+    if (partes.length === 1) return `${de}${frase} y ${partes[0]}.`;
+    return `${de}${frase}, ${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}.`;
 }
 
 /** Cambió algo frente a lo guardado (para el punto «sin guardar» y para preguntar antes de salir). */
@@ -185,53 +235,6 @@ export function sigueElPatron(nombre, equiposDeEstacion) {
     if (!bases.size) return true;
     const p = partirNombre(nombre);
     return p.numero != null && bases.has(p.base.toLowerCase());
-}
-
-/** Lo que se edita de un equipo (ficha técnica incluida). */
-export function borradorEquipo(e) {
-    return {
-        // Conjunto de origen (D10): al editar el Motor 1 desde «Motor» de Electromecánico sigue siendo «Motores».
-        conjuntoId: e?.conjuntoId ?? null,
-        otrosConjuntoIds: (e?.conjuntoIds ?? []).filter((id) => id !== e?.conjuntoId),
-        subsistemaId: e?.subsistemaId == null ? "" : String(e.subsistemaId),
-        nombre: e?.nombre ?? "",
-        disciplinas: e?.disciplinas ?? [],
-        codigo: e?.codigo ?? "",
-        marca: e?.marca ?? "",
-        modelo: e?.modelo ?? "",
-        potencia: e?.potencia ?? "",
-        serie: e?.serie ?? "",
-        anioAdquisicion: e?.anioAdquisicion ?? "",
-        tieneManual: e?.tieneManual == null ? "" : String(e.tieneManual),
-        cargoResponsable: e?.cargoResponsable ?? "",
-        observaciones: e?.observaciones ?? "",
-    };
-}
-
-const texto = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim());
-
-/**
- * El cuerpo que espera el servidor para crear o editar un equipo en una estación. Uno nuevo nace en el conjunto de la
- * página; uno que ya existe conserva su conjunto de origen aunque se edite desde otro donde está compartido (D10).
- */
-export function cuerpoEquipo(borrador, { estacionId, conjunto }) {
-    return {
-        estacionId: Number(estacionId),
-        conjuntoId: borrador.conjuntoId ?? conjunto.id,
-        otrosConjuntoIds: [...new Set(borrador.otrosConjuntoIds ?? [])].filter((id) => id !== (borrador.conjuntoId ?? conjunto.id)),
-        subsistemaId: borrador.subsistemaId === "" || borrador.subsistemaId == null ? null : Number(borrador.subsistemaId),
-        nombre: borrador.nombre.trim(),
-        disciplinas: [...new Set([conjunto.disciplina, ...(borrador.disciplinas ?? [])].filter(Boolean))],
-        codigo: texto(borrador.codigo),
-        marca: texto(borrador.marca),
-        modelo: texto(borrador.modelo),
-        potencia: texto(borrador.potencia),
-        serie: texto(borrador.serie),
-        anioAdquisicion: borrador.anioAdquisicion === "" || borrador.anioAdquisicion == null ? null : Number(borrador.anioAdquisicion),
-        tieneManual: borrador.tieneManual === "" ? null : borrador.tieneManual === "true",
-        cargoResponsable: texto(borrador.cargoResponsable),
-        observaciones: texto(borrador.observaciones),
-    };
 }
 
 /** Año fuera de rango (el servidor acepta 1900–2100). */

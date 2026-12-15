@@ -15,7 +15,8 @@
   import { auth } from "../../../../stores/auth.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
-  import { disciplinaFiltro, configuracionTab } from "../../../../stores/subestacionesFilters.js";
+  import { disciplinaFiltro } from "../../../../stores/subestacionesFilters.js";
+  import { RUTA_CONFIGURACION, rutaDisciplina, rutaEquipo } from "../../../../utils/configuracion.js";
   import { disciplinas, disciplinaLabel, usaConjuntos, usaElementos, usaEquipos, usaRepuestos } from "../../../../stores/disciplinas.js";
   import { ICONOS_CONJUNTO } from "../../../../config/iconosConjunto.js";
   import {
@@ -51,7 +52,6 @@
   let partesBase = [];
   /** Cambia para volver a montar la lista de partes (después de guardar o descartar). */
   let llavePartes = 0;
-  let equiposSucio = false;
 
   let seccion = "datos";
   let guardandoDatos = false;
@@ -78,12 +78,25 @@
   $: conRepuestos = conElementos && usaRepuestos(datos.disciplina);
   $: datosSucio = cambio(datos, datosBase);
   $: partesSucio = cambio(partes, partesBase);
-  $: hayCambios = datosSucio || partesSucio || equiposSucio;
+  $: hayCambios = datosSucio || partesSucio;
   $: catalogoDisciplina = catalogoElementos.filter((e) => e.disciplina === datos.disciplina);
+  /** Listas de repuestos compartidas de la disciplina (V61), para «¿Qué piezas se cambian?». */
+  let listas = [];
+  let listasDe = "";
+  $: if (conRepuestos && conjunto && listasDe !== conjunto.disciplina) cargarListas(conjunto.disciplina);
+  async function cargarListas(disciplina) {
+    listasDe = disciplina;
+    try {
+      const r = (await substationAdmin.listarListasRepuestos(disciplina)) ?? [];
+      if (listasDe === disciplina) listas = r;
+    } catch {
+      listas = []; // sin listas se usan las piezas propias, como antes
+    }
+  }
   $: SECCIONES = [
     { id: "datos", n: 1, label: "Datos", sucio: datosSucio, activa: true },
     ...(conElementos ? [{ id: "partes", n: 2, label: "Elementos y repuestos", cuenta: partesBase.length, sucio: partesSucio, activa: !esNuevo }] : []),
-    ...(conEquipos ? [{ id: "equipos", n: conElementos ? 3 : 2, label: "Equipos", cuenta: equiposConjunto.filter((e) => e.activo).length, sucio: equiposSucio, activa: !esNuevo }] : []),
+    ...(conEquipos ? [{ id: "equipos", n: conElementos ? 3 : 2, label: "Equipos", cuenta: equiposConjunto.filter((e) => e.activo).length, activa: !esNuevo }] : []),
   ];
   $: estacionesConEquipo = new Set(equiposConjunto.filter((e) => e.activo).map((e) => e.estacionId)).size;
   $: subtitulo = conjunto
@@ -109,6 +122,11 @@
 
   async function cargar() {
     errorCarga = "";
+    // Los enlaces de antes abrían un equipo dentro del conjunto: ahora tiene su propia página.
+    if (!esNuevo && consulta.get("equipo")) {
+      replace(rutaEquipo(consulta.get("equipo")));
+      return;
+    }
     try {
       const [conjuntos, elementos, ests, equipos] = await Promise.all([
         esNuevo ? Promise.resolve([]) : substationAdmin.listarConjuntos(),
@@ -144,14 +162,6 @@
     }
   }
 
-  async function recargarEquipos() {
-    try {
-      equiposTodos = await substationAdmin.listarEquipos();
-    } catch (e) {
-      flash(e.message, { error: true });
-    }
-  }
-
   let iniciado = null;
   $: if (esAdmin && $disciplinas.length && iniciado !== params?.id) {
     iniciado = params?.id;
@@ -168,7 +178,7 @@
         nombre: datos.nombre.trim(),
         disciplina: datos.disciplina,
         icono: datos.icono,
-        ...(conEquipos ? { variosEquipos: datos.variosEquipos, llevaHoras: datos.llevaHoras } : {}),
+        ...(conEquipos ? { variosEquipos: datos.variosEquipos || datos.esPar, llevaHoras: datos.llevaHoras, esPar: datos.esPar } : {}),
       };
       if (esNuevo) {
         const creado = await substationAdmin.crearConjunto(body);
@@ -193,7 +203,7 @@
     guardandoPartes = true;
     errorPartes = "";
     try {
-      const r = await substationAdmin.guardarElementosConjunto(conjunto.id, cuerpoPartes(partes, conRepuestos), conjunto.version);
+      const r = await substationAdmin.guardarElementosConjunto(conjunto.id, cuerpoPartes(partes, conRepuestos, { esPar: !!conjunto.esPar }), conjunto.version);
       // Los datos que no se guardaron se conservan; la versión y las partes vienen del servidor.
       const enEdicion = datos;
       aplicarConjunto(r);
@@ -248,8 +258,9 @@
   function salir() {
     preguntaSalir = false;
     saliendo = true;
-    configuracionTab.set("conj");
-    push("/subestaciones/configuracion");
+    // Vuelve a los conjuntos de su disciplina (los conjuntos viven dentro de cada disciplina).
+    const disciplina = conjunto?.disciplina ?? datos.disciplina;
+    push(disciplina ? rutaDisciplina(disciplina, { seccion: "conjuntos" }) : RUTA_CONFIGURACION);
   }
 
   // Salir por el Sidebar, el botón Atrás del navegador o un enlace: con cambios sin guardar se devuelve el hash
@@ -318,8 +329,8 @@
     </div>
   {:else}
     <nav class="ruta" aria-label="Ruta">
-      <button type="button" class="sub-btn" on:click={volver}>← Conjuntos y equipos</button>
-      <span class="migas">Configuración › Conjuntos y equipos › <strong>{esNuevo ? "Nuevo conjunto" : (conjunto?.nombre ?? "…")}</strong></span>
+      <button type="button" class="sub-btn" on:click={volver}>← Conjuntos de {disciplinaLabel(conjunto?.disciplina ?? datos.disciplina)}</button>
+      <span class="migas">Configuración › Disciplinas › {disciplinaLabel(conjunto?.disciplina ?? datos.disciplina)} › <strong>{esNuevo ? "Nuevo conjunto" : (conjunto?.nombre ?? "…")}</strong></span>
     </nav>
 
     {#if cargando}
@@ -403,9 +414,14 @@
 
           {#if conEquipos}
             <div class="equipos-cfg">
+              <label class="check"><input type="checkbox" bind:checked={datos.esPar} />Es un par motor-bomba</label>
+              <span class="sub-field-hint sangria">{datos.esPar
+                ? "En la visita el operario elige la línea (Motor 1 + Bomba 1) y cada elemento dice si es del motor o de la bomba: lo de cada uno queda en su hoja de vida."
+                : "Márcalo si en la visita se revisan juntos el motor y la bomba de una línea de bombeo."}</span>
               <span class="sec-sub">¿Cuántos hay en cada estación?</span>
-              <label class="check" class:bloqueado={variosBloqueado}>
-                <input type="checkbox" bind:checked={datos.variosEquipos} disabled={variosBloqueado} />
+              <label class="check" class:bloqueado={variosBloqueado || datos.esPar}>
+                <input type="checkbox" checked={datos.variosEquipos || datos.esPar} on:change={(e) => (datos.variosEquipos = e.currentTarget.checked)}
+                  disabled={variosBloqueado || datos.esPar} />
                 Hay varios por estación (ej. Motor 1, Motor 2…)
                 {#if variosBloqueado}<span class="candado"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Bloqueado</span>{/if}
               </label>
@@ -443,6 +459,7 @@
             <span class="sec-ayuda">Lo que tiene <strong>cada</strong> equipo de «{conjunto.nombre}», igual en todas las estaciones. Agrega cada elemento con su nombre; repuestos y «Pedir cómo está» son opcionales.</span>
             {#key llavePartes}
               <ElementosDelConjunto bind:lista={partes} catalogo={catalogoDisciplina} {conRepuestos} conjunto={conjunto.nombre}
+                esPar={!!conjunto.esPar} {listas}
                 on:unido={(e) => (partesBase = partesBase.map((p) => ({ ...p, repuestos: (p.repuestos ?? []).filter((r) => r.id !== e.detail.repuestoId) })))} />
             {/key}
             {#if errorPartes}<div class="sub-field-error" role="alert">{errorPartes}</div>{/if}
@@ -459,8 +476,8 @@
       <!-- 3 · Equipos -->
       {#if conEquipos && !esNuevo}
         <section hidden={seccion !== "equipos"} aria-label="Equipos">
-          <EquiposDelConjunto {conjunto} equipos={equiposConjunto} {estaciones} conjuntos={todosConjuntos} abrirEquipoId={consulta.get("equipo")}
-            bind:sucio={equiposSucio} on:cambio={recargarEquipos} on:irADatos={() => (seccion = "datos")} />
+          <EquiposDelConjunto {conjunto} equipos={equiposConjunto} {estaciones} conjuntos={todosConjuntos}
+            on:irADatos={() => (seccion = "datos")} />
         </section>
       {/if}
 
@@ -480,7 +497,7 @@
         <div class="sub-modal salir" role="alertdialog" aria-modal="true" aria-label="¿Salir sin guardar?" use:atraparFoco>
           <div class="sub-modal-body">
             <strong class="salir-t">¿Salir sin guardar?</strong>
-            <span>Tienes cambios sin guardar en {[datosSucio && "Datos", partesSucio && "Elementos y repuestos", equiposSucio && "Equipos"].filter(Boolean).join(", ")}. Si sales ahora, se pierden.</span>
+            <span>Tienes cambios sin guardar en {[datosSucio && "Datos", partesSucio && "Elementos y repuestos"].filter(Boolean).join(", ")}. Si sales ahora, se pierden.</span>
             <div class="salir-acciones">
               <button class="sub-btn-danger-outline" on:click={confirmarSalida}>Salir sin guardar</button>
               <button class="sub-btn-primary" on:click={quedarme}>Quedarme</button>

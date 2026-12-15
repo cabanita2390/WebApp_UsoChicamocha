@@ -30,7 +30,6 @@
 </script>
 
 <div class="reps">
-  <span class="reps-titulo">Repuestos de «{elemento.nombre}»</span>
   <span class="sub-field-hint">
     Piezas que se cambian en este elemento. En la visita el operario las ve como botones en el paso «Repuestos»,
     junto con «Se cambió completo» y «Otro». Los repuestos son opcionales.
@@ -92,11 +91,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 14px 14px 74px;
-  }
-  .reps-titulo {
-    font-size: 13px;
-    font-weight: 600;
+    padding: 4px 0 0;
   }
   .rep-cab,
   .rep-fila {
