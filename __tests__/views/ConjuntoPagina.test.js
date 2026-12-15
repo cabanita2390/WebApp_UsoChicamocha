@@ -170,6 +170,29 @@ describe('Página de un conjunto', () => {
     expect(get(subestacionesToast)?.text).toMatch(/Elementos guardados/);
   });
 
+  it('lo que se edita en los paneles de repuestos y medidas se guarda con el elemento', async () => {
+    substationAdmin.guardarElementosConjunto.mockResolvedValue({ ...MOTORES, version: 4 });
+    abrir('40', 'seccion=partes');
+    await screen.findByText('Elementos y repuestos', { selector: '.sec-titulo' });
+
+    await fireEvent.click(screen.getByRole('button', { name: /2 repuestos de Borneras de potencia/ }));
+    await fireEvent.click(screen.getByRole('button', { name: '+ Agregar otro repuesto' }));
+    const nombres = screen.getAllByLabelText('Nombre del repuesto');
+    await fireEvent.input(nombres[nombres.length - 1], { target: { value: 'Tornillo de bornera' } });
+
+    // Abrir las medidas cierra los repuestos: un panel a la vez.
+    await fireEvent.click(screen.getByRole('button', { name: 'Agregar medidas a Borneras de potencia' }));
+    expect(screen.queryByRole('button', { name: '+ Agregar otro repuesto' })).toBeNull();
+    await fireEvent.input(screen.getByLabelText('Nombre de la medida'), { target: { value: 'Temperatura' } });
+    await fireEvent.input(screen.getByLabelText('Unidad'), { target: { value: '°C' } });
+    await fireEvent.click(screen.getByText('Guardar elementos'));
+
+    await waitFor(() => expect(substationAdmin.guardarElementosConjunto).toHaveBeenCalled());
+    const [, partes] = substationAdmin.guardarElementosConjunto.mock.calls[0];
+    expect(partes[0].repuestos.map((r) => r.nombre)).toEqual(['Terminal de ojo 4/0', 'Terminal 4/0 grande', 'Tornillo de bornera']);
+    expect(partes[0].medidas).toEqual([expect.objectContaining({ nombre: 'Temperatura', tipo: 'NUMERO', unidad: '°C' })]);
+  });
+
   it('un repuesto por revisar se une al momento con «Es …»', async () => {
     substationAdmin.unirRepuesto.mockResolvedValue({ id: 70, nombre: 'Terminal de ojo 4/0' });
     abrir('40', 'seccion=partes');

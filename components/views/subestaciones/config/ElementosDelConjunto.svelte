@@ -6,8 +6,9 @@
    * visitas que ya lo marcaron lo conservan.
    */
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
-  import { opcionesVidaUtil, UNIDADES } from "../../../../utils/hojaVida.js";
   import { medidaDe, problemaMedida, textoVidaUtilDeValor } from "../../../../utils/conjuntoPagina.js";
+  import PanelRepuestos from "./PanelRepuestos.svelte";
+  import PanelMedidas from "./PanelMedidas.svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { createEventDispatcher } from "svelte";
@@ -62,11 +63,6 @@
   /** Elemento con las medidas abiertas (su clave). Abrir uno cierra los repuestos, y al revés: un panel a la vez. */
   let abiertoMed = null;
   const nMed = (x) => (x.medidas ?? []).filter((m) => String(m.nombre ?? "").trim()).length;
-  const TIPOS_MEDIDA = [
-    { value: "NUMERO", label: "Número" },
-    { value: "SI_NO", label: "Sí o No" },
-    { value: "OPCION", label: "Una opción" },
-  ];
 
   function agregarMedida(i) {
     const copia = [...lista];
@@ -86,22 +82,6 @@
     if (!(lista[i].medidas ?? []).length) agregarMedida(i);
   }
 
-  function quitarMedida(i, j) {
-    const copia = [...lista];
-    copia[i] = { ...copia[i], medidas: copia[i].medidas.filter((_, k) => k !== j) };
-    lista = copia;
-  }
-
-  function moverMedida(i, j, paso) {
-    const k = j + paso;
-    const medidas = [...(lista[i].medidas ?? [])];
-    if (k < 0 || k >= medidas.length) return;
-    [medidas[j], medidas[k]] = [medidas[k], medidas[j]];
-    const copia = [...lista];
-    copia[i] = { ...copia[i], medidas };
-    lista = copia;
-  }
-
   /** Resumen del botón: «3 medidas» o «+ Agregar». */
   const textoMedidas = (x) => (nMed(x) ? plural(nMed(x), "medida", "medidas") : "+ Agregar");
   /** Las medidas con algún problema, para avisar antes de Guardar. */
@@ -111,12 +91,6 @@
     const copia = [...lista];
     copia[i] = { ...copia[i], repuestos: copia[i].repuestos.filter((_, k) => k !== j) };
     lista = copia;
-  }
-
-  /** «Dejarlo como nuevo»: al guardar queda revisado (el back lo marca así al recibirlo en la lista). */
-  function aceptarRepuesto(i, j) {
-    lista[i].repuestos[j].provisional = false;
-    lista = lista;
   }
 
   /** La lista sin ese repuesto (ya unido con otro en el servidor). */
@@ -311,111 +285,14 @@
           {#if conRepuestos && abiertoRep === claveFila(x)}
             <tr class="reps-tr">
               <td colspan="6">
-                <div class="reps">
-                  <span class="reps-titulo">Repuestos de «{x.nombre}»</span>
-                  <span class="sub-field-hint">
-                    Piezas que se cambian en este elemento. En la visita el operario las ve como botones en el paso «Repuestos»,
-                    junto con «Se cambió completo» y «Otro». Los repuestos son opcionales.
-                  </span>
-                  <div class="rep-cab" aria-hidden="true">
-                    <span>Nombre del repuesto</span><span>Se cambia cada</span><span>Unidad</span><span></span>
-                  </div>
-                  <div class="rep rep-completo">
-                    <div class="rep-fila">
-                      <span class="completo-txt">
-                        Se cambió completo («{x.nombre}»)
-                        <span class="sub-field-hint">Cuando el operario cambia el elemento entero.</span>
-                      </span>
-                      <select class="sub-select" bind:value={x.vida} aria-label="Se cambia cada, elemento completo {x.nombre}">
-                        {#each opcionesVidaUtil(x.vida) as o}<option value={o.value}>{o.label}</option>{/each}
-                      </select>
-                      <span></span><span></span>
-                    </div>
-                  </div>
-                  {#each x.repuestos ?? [] as r, j (r.id ?? `n${j}`)}
-                    <div class="rep" class:revisar={r.provisional}>
-                      {#if r.provisional}
-                        <span class="rep-aviso"><strong>Por revisar:</strong> lo escribió un operario con «Otro». ¿Es uno de los que ya existen?</span>
-                      {/if}
-                      <div class="rep-fila">
-                        <!-- svelte-ignore a11y-autofocus -->
-                        <input class="sub-input" bind:value={r.nombre} maxlength="200" placeholder="Ej. Terminal de ojo 4/0"
-                          aria-label="Nombre del repuesto" autofocus={!r.id && !r.nombre} />
-                        {#if r.provisional}
-                          <span class="rep-acciones">
-                            {#if x.repuestos.some((o) => o.id && !o.provisional && o.id !== r.id)}
-                              <select class="sub-select" aria-label="Unir con" on:change={(e) => unirRepuesto(i, j, e.currentTarget.value)}>
-                                <option value="">Es…</option>
-                                {#each x.repuestos.filter((o) => o.id && !o.provisional && o.id !== r.id) as o (o.id)}
-                                  <option value={o.id}>Es «{o.nombre}»</option>
-                                {/each}
-                              </select>
-                            {/if}
-                            <button type="button" class="sub-btn" on:click={() => aceptarRepuesto(i, j)}>Dejarlo como nuevo</button>
-                          </span>
-                        {:else}
-                          <select class="sub-select" bind:value={r.vida} aria-label="Se cambia cada">
-                            {#each opcionesVidaUtil(r.vida) as o}<option value={o.value}>{o.label}</option>{/each}
-                          </select>
-                          <select class="sub-select" bind:value={r.unidad} aria-label="Unidad">
-                            {#each UNIDADES.includes(r.unidad) ? UNIDADES : [...UNIDADES, r.unidad] as u}<option value={u}>{u}</option>{/each}
-                          </select>
-                        {/if}
-                        <button type="button" class="quitar" aria-label="Quitar repuesto {r.nombre}" title="Quitar repuesto"
-                          on:click={() => quitarRepuesto(i, j)}>Quitar</button>
-                      </div>
-                    </div>
-                  {/each}
-                  <button type="button" class="sub-btn agregar-rep" on:click={() => agregarRepuesto(i)}>+ Agregar otro repuesto</button>
-                </div>
+                <PanelRepuestos bind:elemento={x} on:unir={(e) => unirRepuesto(i, e.detail.j, e.detail.destinoId)} />
               </td>
             </tr>
           {/if}
           {#if abiertoMed === claveFila(x)}
             <tr class="reps-tr">
               <td colspan={conRepuestos ? 6 : 5}>
-                <div class="reps">
-                  <span class="reps-titulo">Medidas de «{x.nombre}»</span>
-                  <span class="sub-field-hint">
-                    Lo que el operario mide al marcar este elemento en la visita (ej. la desalineación en mm o si quedó dentro de
-                    tolerancia). Se guardan por equipo y salen en la hoja de vida. Todas son opcionales para el operario.
-                  </span>
-                  {#each x.medidas ?? [] as m, j (m.id ?? `n${j}`)}
-                    <div class="med" class:revisar={String(m.nombre ?? "").trim() && problemaMedida(m)}>
-                      <div class="med-fila">
-                        <span class="flechas">
-                          <button type="button" aria-label="Subir {m.nombre}" title="Subir" disabled={j === 0} on:click={() => moverMedida(i, j, -1)}>↑</button>
-                          <button type="button" aria-label="Bajar {m.nombre}" title="Bajar" disabled={j === x.medidas.length - 1} on:click={() => moverMedida(i, j, 1)}>↓</button>
-                        </span>
-                        <!-- svelte-ignore a11y-autofocus -->
-                        <input class="sub-input" bind:value={m.nombre} maxlength="120" placeholder="Ej. Desalineación horizontal inicial"
-                          aria-label="Nombre de la medida" autofocus={!m.id && !m.nombre} />
-                        <select class="sub-select" bind:value={m.tipo} aria-label="Tipo de medida">
-                          {#each TIPOS_MEDIDA as t}<option value={t.value}>{t.label}</option>{/each}
-                        </select>
-                        <button type="button" class="quitar" aria-label="Quitar medida {m.nombre}" title="Quitar medida. Las visitas que ya la midieron la conservan."
-                          on:click={() => quitarMedida(i, j)}>Quitar</button>
-                      </div>
-                      {#if m.tipo === "NUMERO"}
-                        <div class="med-num">
-                          <label>Unidad<input class="sub-input" bind:value={m.unidad} maxlength="30" placeholder="mm, cm…" /></label>
-                          <label>Mínimo<input class="sub-input" bind:value={m.minimo} inputmode="decimal" placeholder="Sin tope" /></label>
-                          <label>Máximo<input class="sub-input" bind:value={m.maximo} inputmode="decimal" placeholder="Sin tope" /></label>
-                          <label class="med-entero"><input type="checkbox" bind:checked={m.entero} /> Solo enteros</label>
-                        </div>
-                      {:else if m.tipo === "OPCION"}
-                        <label class="med-opc">Opciones, una por línea
-                          <textarea class="sub-input" rows="3" bind:value={m.opciones}
-                            placeholder={"Dentro de tolerancia\nAceptable con observación\nFuera de tolerancia"}></textarea>
-                        </label>
-                      {/if}
-                      {#if String(m.nombre ?? "").trim() && problemaMedida(m)}
-                        <span class="rep-aviso">{problemaMedida(m)}</span>
-                      {/if}
-                    </div>
-                  {/each}
-                  <button type="button" class="sub-btn agregar-rep" on:click={() => agregarMedida(i)}>+ Agregar otra medida</button>
-                </div>
+                <PanelMedidas bind:elemento={x} />
               </td>
             </tr>
           {/if}
@@ -649,113 +526,6 @@
   .reps-tr td {
     padding: 0;
     background: #f7f9fd;
-  }
-  .reps {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px 14px 74px;
-  }
-  .reps-titulo {
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .rep-cab,
-  .rep-fila {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 150px 110px 56px;
-    gap: 8px;
-    align-items: center;
-  }
-  .rep-cab {
-    font-size: 11.5px;
-    color: #6b6a66;
-  }
-  .rep {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .rep-completo {
-    padding-bottom: 6px;
-    border-bottom: 1px solid #e3e8f0;
-  }
-  .completo-txt {
-    display: flex;
-    flex-direction: column;
-    font-size: 13px;
-  }
-  .rep.revisar {
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: #fdf8ec;
-    border: 1px solid #f0e0bd;
-  }
-  .rep-acciones {
-    grid-column: 2 / 4;
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .rep-aviso {
-    font-size: 12px;
-    color: #7a5000;
-  }
-  .agregar-rep {
-    align-self: flex-start;
-  }
-  .med {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #e3e8f0;
-  }
-  .med.revisar {
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: #fdf8ec;
-    border: 1px solid #f0e0bd;
-  }
-  .med-fila {
-    display: grid;
-    grid-template-columns: 56px minmax(0, 1fr) 150px 56px;
-    gap: 8px;
-    align-items: center;
-  }
-  .med-num {
-    display: grid;
-    grid-template-columns: repeat(3, 120px) auto;
-    gap: 8px;
-    align-items: end;
-    padding-left: 64px;
-  }
-  .med-num label,
-  .med-opc {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    font-size: 11.5px;
-    color: #6b6a66;
-  }
-  .med-opc {
-    padding-left: 64px;
-  }
-  /* La caja de opciones crece con sus líneas (el .sub-input trae una altura fija de campo). */
-  .med-opc textarea {
-    height: auto;
-    min-height: 76px;
-    padding-top: 8px;
-    line-height: 1.4;
-    resize: vertical;
-  }
-  .med-entero {
-    flex-direction: row !important;
-    align-items: center;
-    gap: 6px !important;
-    font-size: 12.5px !important;
-    color: #3f3e3b !important;
-    padding-bottom: 8px;
   }
   .rep-btn.con-problema {
     border-color: #e0b54d;

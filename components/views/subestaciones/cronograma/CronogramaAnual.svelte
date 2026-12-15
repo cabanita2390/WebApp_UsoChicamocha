@@ -4,6 +4,7 @@
   import { auth } from "../../../../stores/auth.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
+  import { crearCargaCronograma } from "../../../../stores/cronograma.js";
   import {
     cronogramaAnioInicial,
     cronogramaSoloAtrasadas,
@@ -44,27 +45,18 @@
   $: editable = esAdmin && !soloLectura;
   $: if (soloLectura && modoEdicion) modoEdicion = false;
 
+  // La carga (estaciones, actividades, cronograma del año y años del selector) vive en un store.
+  const carga = crearCargaCronograma({ anioPedido: get(cronogramaAnioInicial) });
+  cronogramaAnioInicial.set(null);
+  const { inicio, recargar } = carga;
+  $: ({ anio, cron, estaciones, actividades, infoAnios, hoy, cargando, recargando, errorCarga, citasOrigenCopia } = $carga);
+
   // Años del selector: los que tienen datos + el actual y el siguiente (en 2027 ofrece 2028).
-  let infoAnios = null;
   $: opcionesAnio = aniosParaSelector(infoAnios, hoy.anioActual, "cronograma", anio);
 
-  // "Hoy" lo manda el servidor en cada GET /cronograma; hasta entonces, el del navegador.
-  const ahora = new Date();
-  let hoy = { anioActual: ahora.getFullYear(), mesActual: ahora.getMonth() + 1 };
-  let anio = get(cronogramaAnioInicial) ?? hoy.anioActual;
-  const anioPedido = get(cronogramaAnioInicial);
-  cronogramaAnioInicial.set(null);
-
-  let cron = null;
-  let estaciones = [];
-  let actividades = [];
-  let cargando = true;
-  let recargando = false;
-  let errorCarga = "";
   let ocupado = false;
   let confirmarDescarte = false;
   let confirmarDeshacer = false;
-  let citasOrigenCopia = 0;
 
   // Filtros y vista. Todos los filtros viven en un solo panel ("Filtros"); nada se guarda:
   // al volver a entrar, el Cronograma abre sin filtros y en tamaño Normal.
@@ -111,70 +103,14 @@
   let masiva = null;
   let publicarAbierto = false;
 
-  // Cada carga lleva un número: si el usuario cambia de año dos veces seguidas, solo se aplica
-  // la respuesta de la última petición (una respuesta lenta del año anterior no pisa la nueva).
-  let secuencia = 0;
-
-  async function cargarCronograma() {
-    const mia = ++secuencia;
-    const pedido = anio;
-    const r = await substationAdmin.obtenerCronograma(pedido);
-    let origenCopia = citasOrigenCopia;
-    if (!r.citas.length) {
-      const origen = await substationAdmin.obtenerCronograma(pedido - 1);
-      origenCopia = origen.citas.filter((c) => c.estado === "PUBLICADA").length;
-    }
-    if (mia !== secuencia) return;
-    cron = r;
-    citasOrigenCopia = origenCopia;
-    hoy = { anioActual: r.anioActual, mesActual: r.mesActual };
-  }
-
-  async function inicio() {
-    cargando = true;
-    errorCarga = "";
-    try {
-      [estaciones, actividades] = await Promise.all([
-        substationAdmin.listarEstaciones(),
-        substationAdmin.listarActividades(),
-      ]);
-      // Si no llega, el selector ofrece lo de siempre (actual y siguiente): no bloquea la grilla.
-      Promise.resolve()
-        .then(() => substationAdmin.aniosCronograma())
-        .then((r) => (infoAnios = r))
-        .catch(() => {});
-      await cargarCronograma();
-      if (anioPedido == null && anio !== hoy.anioActual) {
-        anio = hoy.anioActual;
-        await cargarCronograma();
-      }
-    } catch (e) {
-      errorCarga = e.message;
-    } finally {
-      cargando = false;
-    }
-  }
   inicio();
 
-  async function recargar() {
-    recargando = true;
-    const mia = secuencia + 1;
-    try {
-      await cargarCronograma();
-    } catch (e) {
-      if (mia === secuencia) flash(e.message, { error: true });
-    } finally {
-      if (mia === secuencia) recargando = false;
-    }
-  }
-
   async function cambiarAnio(e) {
-    anio = Number(e.target.value);
     celda = null;
     confirmarDescarte = false;
     confirmarDeshacer = false;
     soloCambios = false;
-    await recargar();
+    await carga.cambiarAnio(Number(e.target.value));
   }
 
   onDestroy(() => pantallaAmpliada.set(false));
