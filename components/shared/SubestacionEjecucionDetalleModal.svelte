@@ -186,7 +186,7 @@
               <div class="dl">
                 <span class="dl-lab equipo">{r.equipoNombre ? `${r.equipoNombre} › ` : ""}{r.elementoNombre}</span>
                 <span class="dl-val">
-                  {r.repuestoNombre} · {cantidadTexto(r.cantidad, r.unidad)}
+                  {r.elementoCompleto ? "Cambio total" : r.repuestoNombre} · {cantidadTexto(r.cantidad, r.unidad)}
                   {#if r.proximoCambioFecha} · próximo cambio {fechaCorta(r.proximoCambioFecha)}{:else if r.proximoCambioHoras} · próximo cambio a las {horasTexto(r.proximoCambioHoras)}{/if}
                   {#if r.porRevisar}<span class="badge-cell badge-yellow" title="Lo escribió el operario con «Otro»; falta revisarlo en Configuración">Por revisar</span>{/if}
                 </span>

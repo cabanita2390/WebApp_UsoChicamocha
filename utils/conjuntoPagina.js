@@ -26,7 +26,7 @@ export function datosDe(conjunto, disciplinaInicial = "") {
     };
 }
 
-/** Lo que se edita en «Elementos y repuestos»: los elementos del conjunto con su vida útil («Se cambió completo») y sus repuestos. */
+/** Lo que se edita en «Elementos y repuestos»: los elementos del conjunto con su vida útil («Cambio total») y sus repuestos. */
 export function partesDe(conjunto) {
     return (conjunto?.elementos ?? []).map((e) => ({
         elementoId: e.id,
@@ -209,15 +209,31 @@ function partirNombre(nombre) {
 }
 
 /**
+ * Un equipo del conjunto, en singular: «Motores» → «Motor», «Gabinetes de potencia» → «Gabinete de potencia»,
+ * «Luces» → «Luz», «Interruptores» → «Interruptor». Solo la primera palabra; lo que no parezca plural queda igual.
+ */
+export function enSingular(nombre) {
+    const texto = String(nombre ?? "").trim();
+    const [primera, ...resto] = texto.split(/\s+/);
+    if (!primera || primera.length <= 3) return texto;
+    let singular = primera;
+    if (/iones$/i.test(primera)) singular = primera.slice(0, -5) + "ión";
+    else if (/ces$/i.test(primera)) singular = primera.slice(0, -3) + "z";
+    else if (/[rlndj]es$/i.test(primera)) singular = primera.slice(0, -2);
+    else if (/[^s]s$/i.test(primera)) singular = primera.slice(0, -1);
+    return [singular, ...resto].join(" ");
+}
+
+/**
  * El nombre que se propone para un equipo nuevo en una estación: el patrón que ya usan sus equipos
- * («Motor eléctrico 7» si hay del 1 al 6). Si no hay ninguno, el del conjunto (en singular no se adivina:
- * «Motores 1»), y para uno por estación, el nombre del conjunto tal cual.
+ * («Motor eléctrico 7» si hay del 1 al 6). Si no hay ninguno, el del conjunto en singular («Motor 1» en
+ * «Motores»), y para uno por estación, el nombre del conjunto tal cual.
  */
 export function proponerNombre(equiposDeEstacion, conjunto, todosLosEquipos = []) {
     if (!conjunto?.variosEquipos) return conjunto?.nombre ?? "";
     const conNumero = equiposDeEstacion.map((e) => partirNombre(e.nombre)).filter((p) => p.numero != null);
     const fuente = conNumero.length ? conNumero : todosLosEquipos.map((e) => partirNombre(e.nombre)).filter((p) => p.numero != null);
-    if (!fuente.length) return `${conjunto.nombre} 1`;
+    if (!fuente.length) return `${enSingular(conjunto.nombre)} 1`;
     // La base más usada; el número sigue al mayor de esa estación.
     const cuenta = new Map();
     for (const p of fuente) cuenta.set(p.base, (cuenta.get(p.base) ?? 0) + 1);
@@ -313,7 +329,7 @@ export function textoVidaUtil({ vidaUtilMeses, vidaUtilHoras } = {}) {
 export const textoVidaUtilDeValor = (valor) => textoVidaUtil(valorAVidaUtil(valor));
 
 /**
- * Resumen de la vida útil de «Se cambió completo» de los elementos de un conjunto, para la lista:
+ * Resumen de la vida útil del «Cambio total» de los elementos de un conjunto, para la lista:
  * { total, con, texto: «3 de 5 elementos con vida útil» | «Sin vida útil definida», detalle: «Borneras: cada 6 meses · …» }.
  */
 export function resumenVidaUtil(elementos = []) {

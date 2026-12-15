@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, partesDe, gruposUsados, resumenElemento,
+  enSingular, rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, partesDe, gruposUsados, resumenElemento,
   esChoqueDeVersion, buscarEquipos, seriesRepetidas, estadoFicha, faltaEnFicha, medidaDe, problemaMedida,
 } from '../../utils/conjuntoPagina.js';
 
@@ -34,7 +34,7 @@ describe('página de un conjunto: lógica', () => {
     expect(proponerNombre([eq(1, 'Motor eléctrico 1'), eq(2, 'Motor eléctrico 6')], MOTORES)).toBe('Motor eléctrico 7');
     // Estación vacía: toma el patrón de las demás y empieza en 1.
     expect(proponerNombre([], MOTORES, [eq(9, 'Motor eléctrico 4', 2)])).toBe('Motor eléctrico 1');
-    expect(proponerNombre([], MOTORES, [])).toBe('Motores 1');
+    expect(proponerNombre([], MOTORES, [])).toBe('Motor 1');
     // Uno por estación: el nombre del conjunto.
     expect(proponerNombre([], { nombre: 'Transformador', variosEquipos: false })).toBe('Transformador');
   });
@@ -207,5 +207,22 @@ describe('vida útil de «Se cambió completo»', () => {
     expect(resumenVidaUtil([{ nombre: 'A', vidaUtilMeses: 1 }]).texto).toBe('1 de 1 elemento con vida útil');
     expect(resumenVidaUtil([{ nombre: 'A' }]).texto).toBe('Sin vida útil definida');
     expect(resumenVidaUtil(undefined)).toMatchObject({ total: 0, con: 0, texto: 'Sin vida útil definida', detalle: '' });
+  });
+});
+
+describe('enSingular', () => {
+  it('pasa a singular la primera palabra del conjunto', () => {
+    expect(enSingular('Motores')).toBe('Motor');
+    expect(enSingular('Gabinetes de potencia')).toBe('Gabinete de potencia');
+    expect(enSingular('Bombas')).toBe('Bomba');
+    expect(enSingular('Luces')).toBe('Luz');
+    expect(enSingular('Interruptores')).toBe('Interruptor');
+    expect(enSingular('Válvulas de cheque')).toBe('Válvula de cheque');
+    expect(enSingular('Estaciones')).toBe('Estación');
+  });
+  it('deja igual lo que no parece plural', () => {
+    expect(enSingular('Transformador')).toBe('Transformador');
+    expect(enSingular('Gas')).toBe('Gas');
+    expect(enSingular('')).toBe('');
   });
 });

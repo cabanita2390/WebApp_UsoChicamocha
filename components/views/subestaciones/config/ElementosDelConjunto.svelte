@@ -255,7 +255,7 @@
                 {#if !x.elementoId}<span class="sub-badge neu" title="Se crea al pulsar «Guardar»">Nuevo</span>{/if}
                 {#if x.pasoPropio}<span class="sub-badge neu" title="El celular lo pregunta en su propio paso">Paso propio</span>{/if}
               </span>
-              {#if conRepuestos && textoVidaUtilDeValor(x.vida)}<span class="vida-completo">Completo: {textoVidaUtilDeValor(x.vida)}</span>{/if}
+              {#if conRepuestos && textoVidaUtilDeValor(x.vida)}<span class="vida-completo">Cambio total: {textoVidaUtilDeValor(x.vida)}</span>{/if}
             </td>
             {#if esPar}
               <td class="c-de" class:falta={!x.destino}>{destinoTexto(x.destino)}</td>
@@ -321,8 +321,8 @@
                             <option value={String(l.id)}>{l.nombre} · la usan {(l.usadaEn ?? []).length} {(l.usadaEn ?? []).length === 1 ? "elemento" : "elementos"}{l.activa ? "" : " (inactiva)"}</option>
                           {/each}
                         </select>
-                        <label class="sub-field corto">Si se cambia completo, cada…
-                          <select class="sub-select" bind:value={x.vida} aria-label="Se cambia cada, elemento completo {x.nombre}">
+                        <label class="sub-field corto">Cambio total, cada…
+                          <select class="sub-select" bind:value={x.vida} aria-label="Se cambia cada, cambio total de {x.nombre}">
                             {#each opcionesVidaUtil(x.vida) as o}<option value={o.value}>{o.label}</option>{/each}
                           </select>
                         </label>

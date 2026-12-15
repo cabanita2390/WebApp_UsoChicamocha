@@ -32,7 +32,7 @@
 <div class="reps">
   <span class="sub-field-hint">
     Piezas que se cambian en este elemento. En la visita el operario las ve como botones en el paso «Repuestos»,
-    junto con «Se cambió completo» y «Otro». Los repuestos son opcionales.
+    junto con «Cambio total» y «Otro». Los repuestos son opcionales.
   </span>
   <div class="rep-cab" aria-hidden="true">
     <span>Nombre del repuesto</span><span>Se cambia cada</span><span>Unidad</span><span></span>
@@ -40,10 +40,10 @@
   <div class="rep rep-completo">
     <div class="rep-fila">
       <span class="completo-txt">
-        Se cambió completo («{elemento.nombre}»)
-        <span class="sub-field-hint">Cuando el operario cambia el elemento entero.</span>
+        Cambio total de «{elemento.nombre}»
+        <span class="sub-field-hint">Cuando el operario cambia el elemento entero, no solo una pieza. Lo que se le había cambiado antes queda reemplazado.</span>
       </span>
-      <select class="sub-select" bind:value={elemento.vida} aria-label="Se cambia cada, elemento completo {elemento.nombre}">
+      <select class="sub-select" bind:value={elemento.vida} aria-label="Se cambia cada, cambio total de {elemento.nombre}">
         {#each opcionesVidaUtil(elemento.vida) as o}<option value={o.value}>{o.label}</option>{/each}
       </select>
       <span></span><span></span>

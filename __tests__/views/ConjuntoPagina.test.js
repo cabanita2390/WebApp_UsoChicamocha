@@ -247,7 +247,7 @@ describe('Página de un conjunto', () => {
     abrir('40', 'seccion=equipos');
     await screen.findByText('Equipos de cada estación');
     await fireEvent.click(screen.getByRole('button', { name: '+ Equipo en Cuche' }));
-    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/nuevo?estacion=2&conjunto=40&nombre=Motores+1');
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/nuevo?estacion=2&conjunto=40&nombre=Motor+1');
   });
 
   it('un conjunto de uno por estación explica que no hay que cargarlo y muestra las estaciones que faltan', async () => {
