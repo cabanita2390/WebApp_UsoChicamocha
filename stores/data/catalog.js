@@ -2,10 +2,6 @@ import { normalizeTitleWords, normalizeUpperToken } from '../../lib/textFormat.j
 
 export function createCatalogActions({ update, setLoading, setError, fetchAll, unwrapEntityList, enrichVehicleUbicacionRow, fetchWithAuth }) {
     return {
-        deleteLocation: async (id) => {
-            await fetchWithAuth(`catalog/location/${id}`, { method: 'DELETE' });
-            update(s => ({ ...s, locations: s.locations.filter(l => l.id !== id) }));
-        },
         // Catálogos (Marcas, Tipos, Ubicaciones)
         fetchVehicleBrands: () => fetchAll('vehicleBrands', 'brand/vehicle'),
         createVehicleBrand: async (newBrand) => {

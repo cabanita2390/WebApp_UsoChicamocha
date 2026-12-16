@@ -55,7 +55,7 @@
       </div>
     {:else}
       <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-        <DataGrid
+        <DataGrid mensajeVacio="No hay inspecciones para mostrar."
           columns={vehicleInspectionReportColumns}
           data={inspections}
           fixedLayout={false}

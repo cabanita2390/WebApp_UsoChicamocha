@@ -28,6 +28,7 @@
   let elementos = [];
   /** Resumen por actividad del año: las más ejecutadas de todas las estaciones. */
   let actividades = [];
+  let actividadesError = false;
   let anio = null;
   let mes = null;
   let transcurrido = null;
@@ -55,13 +56,15 @@
         substationAdmin.indicadoresPorEstacion(undefined, $disciplinaFiltro),
         // Con "Todas las disciplinas" también: los de todas las que usan elementos.
         conElementos() ? substationAdmin.elementosIntervenidos(undefined, $disciplinaFiltro || undefined) : Promise.resolve([]),
-        substationAdmin.resumenPorActividad(undefined, $disciplinaFiltro || undefined).catch(() => []),
+        // null = no se pudo cargar: se dice, en vez de mostrar el top vacío sin aviso (H-28).
+        substationAdmin.resumenPorActividad(undefined, $disciplinaFiltro || undefined).catch(() => null),
         // null = no se pudo cargar: se dice, en vez de mostrar todo como «Sin equipos cargados».
         conEquipos() ? substationAdmin.resumenHojaVida($disciplinaFiltro).catch(() => null) : Promise.resolve([]),
       ]);
       if (mia !== secuencia) return;
       elementos = elem ?? [];
       actividades = act ?? [];
+      actividadesError = act === null;
       resumenHv = hv;
       anio = r[0]?.anio ?? new Date().getFullYear();
       mes = r[0]?.mes ?? null;
@@ -412,7 +415,11 @@
     <p class="pie">Click en una estación para ver su detalle. Los imprevistos son registros sin cita del cronograma: no suman al avance.</p>
     {/if}
     <div class="tops">
-      <ActividadesMasEjecutadas filas={actividades} alcance="{anio} · todas las estaciones" on:ver={(e) => verActividad(e.detail)} />
+      {#if actividadesError}
+        <ErrorCarga que="las actividades más ejecutadas" mensaje="" on:reintentar={cargar} />
+      {:else}
+        <ActividadesMasEjecutadas filas={actividades} alcance="{anio} · todas las estaciones" on:ver={(e) => verActividad(e.detail)} />
+      {/if}
       {#if hayElementos}
         <ElementosIntervenidos filas={elementos} alcance="{anio} · todas las estaciones" on:ver={(e) => verElemento(e.detail)} />
       {/if}

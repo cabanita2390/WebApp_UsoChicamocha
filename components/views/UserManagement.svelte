@@ -30,6 +30,8 @@
   let userToEdit = null;
   let showEditModal = false;
   let newPassword = "";
+  // El backend rechaza contraseñas más cortas (400); se avisa antes de enviar.
+  const LARGO_MINIMO_CONTRASENA = 8;
 
   let showCreatePassword = false;
   let showEditNewPassword = false;
@@ -62,8 +64,12 @@
 
   async function handleCreateUser(event) {
     event.preventDefault();
-    isSubmitting = true;
     errorMessage = "";
+    if ((newUser.password || "").length < LARGO_MINIMO_CONTRASENA) {
+      errorMessage = `La contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`;
+      return;
+    }
+    isSubmitting = true;
     try {
       const created = await data.createUser(newUser);
       if (created?.id && newUserLicenseFile && newUserLicenseFile.length) {
@@ -92,8 +98,12 @@
   async function handleUpdateUser(event) {
     event.preventDefault();
     if (!userToEdit) return;
-    isSubmitting = true;
     errorMessage = "";
+    if (newPassword && newPassword.length < LARGO_MINIMO_CONTRASENA) {
+      errorMessage = `La nueva contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`;
+      return;
+    }
+    isSubmitting = true;
     try {
       const updatePromises = [];
       const originalUser = users.find((u) => u.id === userToEdit.id);
@@ -253,12 +263,12 @@
           <input type="email" bind:value={newUser.email} required disabled={isSubmitting} placeholder="correo@gmail.com" />
         </label>
         <label class="cf-field">
-          <span class="cf-label">Contraseña *</span>
+          <span class="cf-label">Contraseña * <small>(mínimo {LARGO_MINIMO_CONTRASENA} caracteres)</small></span>
           <div class="password-wrapper">
             {#if showCreatePassword}
-              <input type="text" bind:value={newUser.password} required disabled={isSubmitting} placeholder="Contraseña" />
+              <input type="text" bind:value={newUser.password} required minlength={LARGO_MINIMO_CONTRASENA} disabled={isSubmitting} placeholder="Contraseña" />
             {:else}
-              <input type="password" bind:value={newUser.password} required disabled={isSubmitting} placeholder="Contraseña" />
+              <input type="password" bind:value={newUser.password} required minlength={LARGO_MINIMO_CONTRASENA} disabled={isSubmitting} placeholder="Contraseña" />
             {/if}
             <button type="button" class="toggle-password" on:click={() => showCreatePassword = !showCreatePassword}>
               {#if showCreatePassword}
@@ -357,9 +367,9 @@
             <span class="cf-label">Nueva contraseña</span>
             <div class="password-wrapper">
               {#if showEditNewPassword}
-                <input type="text" bind:value={newPassword} placeholder="Dejar en blanco para no cambiar" />
+                <input type="text" bind:value={newPassword} minlength={LARGO_MINIMO_CONTRASENA} placeholder="Dejar en blanco para no cambiar (mínimo 8)" />
               {:else}
-                <input type="password" bind:value={newPassword} placeholder="Dejar en blanco para no cambiar" />
+                <input type="password" bind:value={newPassword} minlength={LARGO_MINIMO_CONTRASENA} placeholder="Dejar en blanco para no cambiar (mínimo 8)" />
               {/if}
               <button type="button" class="toggle-password" on:click={() => showEditNewPassword = !showEditNewPassword}>
                 {#if showEditNewPassword}

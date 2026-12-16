@@ -489,6 +489,15 @@ describe('DashboardEstaciones', () => {
     expect(get(ejecucionesFiltroInicial)).toEqual({ actividadId: 10, fechaInicio: '2026-01-01', fechaFin: '2026-12-31' });
   });
 
+  it('si las actividades más ejecutadas no cargan, lo dice en vez de mostrar el top vacío (H-28)', async () => {
+    disciplinaFiltro.set('');
+    substationAdmin.resumenPorActividad.mockRejectedValueOnce(new Error('El servidor no está disponible'));
+    render(DashboardEstaciones);
+
+    expect(await screen.findByText('No se pudo cargar las actividades más ejecutadas')).toBeTruthy();
+    expect(screen.queryByText('Actividades más ejecutadas')).toBeNull();
+  });
+
   it('detalle eléctrico: elementos de esa estación y del año del detalle', async () => {
     disciplinaFiltro.set('ELECTRICO');
     detalleEstacionId.set(1);

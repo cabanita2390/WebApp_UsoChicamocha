@@ -229,11 +229,11 @@ describe('auth store', () => {
     it('returns true with valid token', async () => {
       const decodedPayload = {
         sub: 'testuser',
+        role: 'ROLE_ADMIN',
         exp: Date.now() / 1000 + 3600,
       };
       localStorageMock.getItem.mockImplementation((key) => {
         if (key === 'accessToken') return 'validToken';
-        if (key === 'userRole') return 'ADMIN';
         return null;
       });
       jwtDecode.mockReturnValue(decodedPayload);
@@ -245,6 +245,29 @@ describe('auth store', () => {
       const storeState = get(auth);
       expect(storeState.isAuthenticated).toBe(true);
       expect(storeState.currentUser).toEqual({ name: 'testuser', role: 'ADMIN' });
+    });
+
+    it('el rol sale del token, no de lo guardado en el navegador (H-27)', async () => {
+      localStorageMock.getItem.mockImplementation((key) => {
+        if (key === 'accessToken') return 'validToken';
+        if (key === 'userRole') return 'ADMIN'; // editado a mano en la consola
+        return null;
+      });
+      jwtDecode.mockReturnValue({ sub: 'supervisor', role: '[ROLE_SUPERVISOR_OPERATIVO]', exp: Date.now() / 1000 + 3600 });
+
+      expect(await auth.checkAuth()).toBe(true);
+      expect(get(auth).currentUser).toEqual({ name: 'supervisor', role: 'SUPERVISOR_OPERATIVO' });
+    });
+
+    it('un "mock-token" ya no entra como ADMIN (H-27)', async () => {
+      localStorageMock.getItem.mockImplementation((key) => (key === 'accessToken' ? 'mock-token' : null));
+      jwtDecode.mockImplementation(() => { throw new Error('Invalid token'); });
+      const log = vi.spyOn(console, 'log');
+
+      expect(await auth.checkAuth()).toBe(false);
+      expect(get(auth).isAuthenticated).toBe(false);
+      expect(log.mock.calls.flat().join(' ')).not.toContain('mock-token');
+      log.mockRestore();
     });
 
     /**

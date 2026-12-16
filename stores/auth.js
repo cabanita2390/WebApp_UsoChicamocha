@@ -3,9 +3,14 @@ import { jwtDecode } from "jwt-decode";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
+/** El rol sale del token firmado por el servidor ("ROLE_ADMIN" o "[ROLE_ADMIN]"), no de lo guardado en el navegador. */
+export function rolDelToken(decodedPayload) {
+  return (decodedPayload?.role || '').replace(/[\[\]']+/g, '').replace('ROLE_', '');
+}
+
 // Helper function to manage tokens and user data
 function setSession(accessToken, refreshToken, decodedPayload, archivosToken) {
-  const userRole = (decodedPayload.role || '').replace(/[\[\]']+/g, '').replace('ROLE_', '');
+  const userRole = rolDelToken(decodedPayload);
   
   localStorage.setItem('accessToken', accessToken);
   if (refreshToken) {
@@ -142,7 +147,7 @@ function createAuthStore() {
         const newRefreshToken = data.refreshToken;
         const decodedPayload = jwtDecode(accessToken);
 
-        const userRole = (decodedPayload.role || '').replace(/[\[\]']+/g, '').replace('ROLE_', '');
+        const userRole = rolDelToken(decodedPayload);
 
         // Los roles del sistema son 3: ADMIN y SUPERVISOR_OPERATIVO usan la web; OPERARIO solo la app móvil.
         const allowedRoles = ['ADMIN', 'SUPERVISOR_OPERATIVO'];
@@ -175,23 +180,14 @@ function createAuthStore() {
     },
     checkAuth: async () => {
         const token = localStorage.getItem('accessToken');
-        console.log('checkAuth: token present:', !!token);
         if (!token) {
             set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
             return false;
         }
 
-        // Allow mock token for testing
-        if (token === 'mock-token') {
-            console.log('checkAuth: using mock token for testing');
-            set({ isAuthenticated: true, currentUser: { name: 'Test User', role: 'ADMIN' }, isRefreshing: false });
-            return true;
-        }
-
         try {
             const decodedPayload = jwtDecode(token);
             const isExpired = decodedPayload.exp * 1000 < Date.now();
-            console.log('checkAuth: token expired:', isExpired);
 
             if (isExpired) {
                 update(store => ({ ...store, isRefreshing: true }));
@@ -199,7 +195,8 @@ function createAuthStore() {
                 return await refreshToken();
             }
 
-            const userRole = localStorage.getItem('userRole');
+            // Auditoría H-27: el rol viene del token; localStorage se podía editar desde la consola.
+            const userRole = rolDelToken(decodedPayload);
             set({ isAuthenticated: true, currentUser: { name: decodedPayload.sub, role: userRole }, isRefreshing: false });
 
             // 🔄 NUEVO: Inicia monitor si no está activo
@@ -211,8 +208,8 @@ function createAuthStore() {
             return true;
 
         } catch (error) {
-            console.log('checkAuth: error decoding token:', error);
-            console.log('checkAuth: token value:', token);
+            // Nunca se escribe el token en la consola (H-27).
+            console.warn('checkAuth: el token guardado no es válido, se cierra la sesión');
             clearSession();
             set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
             return false;

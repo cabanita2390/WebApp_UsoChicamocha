@@ -64,6 +64,8 @@
    * botones, enlaces o campos de la fila siguen haciendo lo suyo.
    */
   export let filaAccion = null;
+  /** Texto de la tabla vacía (H-30). null = la página ya muestra su propio aviso. */
+  export let mensajeVacio = null;
 
   const dispatch = createEventDispatcher();
 
@@ -324,7 +326,7 @@
                       {#if header.column.columnDef.meta?.isMultilineHeader}
                         <span class="header-text-pre">{content}</span>
                       {:else}
-                        {@html content}
+                        {content}
                       {/if}
                     {:else}
                       <svelte:component this={content} />
@@ -538,6 +540,12 @@
               </td>
             {/each}
           </tr>
+        {:else}
+          {#if mensajeVacio}
+            <tr class="fila-vacia">
+              <td colspan="999">{mensajeVacio}</td>
+            </tr>
+          {/if}
         {/each}
       </tbody>
     </table>
@@ -1149,5 +1157,11 @@
   tr.fila-accion:focus-visible {
     outline: 2px solid #1f5fae;
     outline-offset: -2px;
+  }
+  .fila-vacia td {
+    padding: 28px 12px;
+    text-align: center;
+    color: #6b6a66;
+    font-size: 13px;
   }
 </style>

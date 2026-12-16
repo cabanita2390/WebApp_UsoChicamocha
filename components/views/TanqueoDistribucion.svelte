@@ -239,7 +239,7 @@
         <span class="dist-count">{resumenPorActivo.length} activos con tanqueo en el rango</span>
       </div>
       {#if resumenPorActivo.length}
-        <DataGrid
+        <DataGrid mensajeVacio="No hay registros para mostrar."
           columns={resumenColumns}
           data={resumenPageRows}
           totalElements={resumenPorActivo.length}

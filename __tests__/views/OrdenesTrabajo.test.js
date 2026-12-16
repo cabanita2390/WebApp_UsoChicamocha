@@ -157,6 +157,20 @@ describe('OrdenesTrabajo', () => {
     await waitFor(() => expect(substationAdmin.anularOrden).toHaveBeenCalledWith(2, 'No procede'));
   });
 
+  it('editar manda la versión que se vio al abrir y muestra el aviso si otra persona la cambió (409)', async () => {
+    substationAdmin.obtenerOrden.mockResolvedValue(detalle({ orden: resumen({ estado: 'ASIGNADA', version: 4 }), ejecucion: null }));
+    substationAdmin.operarios.mockResolvedValue([{ id: 3, nombre: 'Orlando Operario' }]);
+    substationAdmin.editarOrden.mockRejectedValue(new Error('Otra persona cambió la orden OT-EB-00002 mientras la editabas.'));
+    ordenDetalleId.set(2);
+    render(OrdenesTrabajo);
+
+    await fireEvent.click(await screen.findByText('Editar'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() => expect(substationAdmin.editarOrden).toHaveBeenCalledWith(2, expect.objectContaining({ version: 4 })));
+    await waitFor(() => expect(get(subestacionesToast)?.text).toContain('Otra persona cambió la orden'));
+  });
+
   it('volver deja la lista', async () => {
     ordenDetalleId.set(2);
     render(OrdenesTrabajo);

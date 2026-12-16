@@ -89,15 +89,21 @@
   function onKeydown(e) {
     if (e.key === "Escape") {
       e.stopPropagation();
-      dispatch("close");
+      cierreAccidental();
     }
+  }
+
+  // H-29: Escape o un clic afuera ya no borran lo escrito; con cambios solo cierran «Cancelar» o «×».
+  $: sucio = !!instrucciones.trim() || !!actividadTexto.trim() || plazoTocado;
+  function cierreAccidental() {
+    if (!sucio) dispatch("close");
   }
 </script>
 
 <svelte:window on:keydown|capture={onKeydown} />
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-<div class="velo" on:click|self={() => dispatch("close")}>
+<div class="velo" on:click|self={cierreAccidental}>
   <div class="caja" role="dialog" aria-modal="true" aria-label="Crear orden de trabajo" use:atraparFoco>
     <div class="cab">
       <div>

@@ -67,6 +67,9 @@
         fechaLimite: o.fechaLimite,
         asignadoAId: o.paraCualquiera ? "cualquiera" : String(o.asignadoAId),
         instrucciones: o.instrucciones,
+        // La versión que se vio al abrir: si otro supervisor la cambia mientras tanto, el servidor
+        // responde 409 en vez de pisar sus cambios (auditoría S-03).
+        version: o.version,
       };
       substationAdmin.operarios().then((r) => (operarios = r)).catch(() => flash("No se pudo cargar la lista de operarios", { error: true }));
     }

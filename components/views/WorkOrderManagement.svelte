@@ -61,7 +61,7 @@
         <BotonExcel claves="ordenes-maquinaria" />
       </div>
       <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-        <DataGrid
+        <DataGrid mensajeVacio="No hay órdenes de trabajo para mostrar."
           columns={workOrderColumns}
           data={workOrderInfo.data}
           totalElements={workOrderInfo.totalElements}

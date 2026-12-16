@@ -133,14 +133,21 @@
   }
 
   function onKeydown(e) {
-    if (e.key === "Escape") cerrar();
+    if (e.key === "Escape") cierreAccidental();
+  }
+
+  // H-29: Escape o un clic afuera ya no borran lo escrito; con cambios solo cierran «Cancelar» o «×».
+  const fInicial = JSON.stringify(f);
+  $: sucio = JSON.stringify(f) !== fInicial;
+  function cierreAccidental() {
+    if (!sucio) cerrar();
   }
 </script>
 
 <svelte:window on:keydown={onKeydown} />
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-<div class="sub-overlay" on:click|self={cerrar}>
+<div class="sub-overlay" on:click|self={cierreAccidental}>
   <div class="sub-modal" role="dialog" aria-modal="true" aria-label={titulo} use:atraparFoco>
     <div class="sub-modal-head">
       <span class="sub-modal-title">{titulo}</span>
