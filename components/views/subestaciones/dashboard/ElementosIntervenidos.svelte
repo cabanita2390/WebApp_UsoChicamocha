@@ -3,7 +3,7 @@
   import { disciplinas, disciplinaLabel } from "../../../../stores/disciplinas.js";
   import { disciplinaFiltro } from "../../../../stores/subestacionesFilters.js";
 
-  /** ElementoIntervenidoResponse[]: { elementoId, nombre, intervenciones, estaciones }, de más a menos. */
+  /** ElementoIntervenidoResponse[]: { elementoId, nombre, intervenciones, estaciones, disciplina }, de más a menos. */
   export let filas = [];
   /** Texto gris junto al título, p. ej. "2026 · todas las estaciones". */
   export let alcance = "";
@@ -18,6 +18,9 @@
   $: nombreDisciplina = $disciplinaFiltro ? ($disciplinas, disciplinaLabel($disciplinaFiltro)) : "";
   $: vacio = nombreDisciplina ? `Todavía no hay visitas de ${nombreDisciplina} que marquen elementos.` : "Todavía no hay visitas que marquen elementos.";
   $: visibles = filas.slice(0, tope);
+  // Con todas las disciplinas, un nombre que se repite («Rodamientos» de Eléctrico y de Electromecánico) lleva la suya.
+  $: repetidos = new Set(filas.map((f) => f.nombre).filter((n, i, todos) => todos.indexOf(n) !== i));
+  $: etiqueta = (f) => ($disciplinas, !$disciplinaFiltro && f.disciplina && repetidos.has(f.nombre) ? `${f.nombre} · ${disciplinaLabel(f.disciplina)}` : f.nombre);
   $: resto = filas.length - visibles.length;
   $: max = Math.max(1, ...visibles.map((f) => f.intervenciones));
 </script>
@@ -28,7 +31,7 @@
     {#each visibles as f (f.elementoId)}
       <div class="item">
         <div class="top">
-          <button class="enlace" title="Ver las visitas que marcaron este elemento" on:click={() => dispatch("ver", f)}>{f.nombre}</button>
+          <button class="enlace" title="Ver las visitas que marcaron este elemento" on:click={() => dispatch("ver", f)}>{etiqueta(f)}</button>
           <span class="cifra">
             <strong>{f.intervenciones}</strong>
             {f.intervenciones === 1 ? "visita" : "visitas"}{conEstaciones ? ` · ${f.estaciones} ${f.estaciones === 1 ? "estación" : "estaciones"}` : ""}

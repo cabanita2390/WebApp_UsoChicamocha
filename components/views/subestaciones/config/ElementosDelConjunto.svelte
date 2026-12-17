@@ -49,7 +49,9 @@
   const claveFila = (x) => x.elementoId ?? `nuevo-${x.nombre}`;
   $: grupos = gruposUsados(lista);
   $: listasVisibles = (x) => listas.filter((l) => l.activa || String(l.id) === x.listaRepuestosId);
-  const nombreLista = (x) => listas.find((l) => String(l.id) === x.listaRepuestosId)?.nombre ?? "";
+  // Reactivo: las listas llegan después del primer dibujo; con const la columna Piezas se quedaba en
+  // «Falta elegir la lista» hasta tocar otra cosa (QA 2026-12-17).
+  $: nombreLista = (x) => listas.find((l) => String(l.id) === x.listaRepuestosId)?.nombre ?? "";
   const porRevisarDe = (x) => (x.repuestos ?? []).filter((r) => r.provisional).length;
   /** Repuestos con nombre: una fila vacía recién abierta todavía no cuenta. */
   const nRep = (x) => (x.repuestos ?? []).filter((r) => String(r.nombre ?? "").trim()).length;
@@ -85,7 +87,7 @@
   /** Resumen del botón: «3 medidas» o «+ Agregar». */
   const textoMedidas = (x) => (nMed(x) ? plural(nMed(x), "medida", "medidas") : "+ Agregar");
   /** Lo de la columna Piezas: la lista, las propias o «+ Agregar». */
-  const textoPiezas = (x) => (x.usaLista ? (nombreLista(x) ? `Lista: ${nombreLista(x)}` : "Falta elegir la lista") : nRep(x) ? plural(nRep(x), "repuesto", "repuestos") : "+ Agregar");
+  $: textoPiezas = (x) => (x.usaLista ? (nombreLista(x) ? `Lista: ${nombreLista(x)}` : "Falta elegir la lista") : nRep(x) ? plural(nRep(x), "repuesto", "repuestos") : "+ Agregar");
   /** Las medidas con algún problema, para avisar antes de Guardar. */
   $: conProblemas = lista.filter((x) => (x.medidas ?? []).some((m) => String(m.nombre ?? "").trim() && problemaMedida(m)));
 

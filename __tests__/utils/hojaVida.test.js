@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { filasResumenHojaVida, totalesResumenHojaVida, medidasTexto, estadoElemento, parDe, horasDe } from '../../utils/hojaVida.js';
+import { filasResumenHojaVida, totalesResumenHojaVida, medidasTexto, estadoElemento, parDe, horasDe, algunaFueraDeRango } from '../../utils/hojaVida.js';
 
 const c = (extra = {}) => ({ equipos: 2, visitas: 1, ultimaVisita: '2026-05-01', hallazgosAbiertos: 0,
   repuestosVencidos: 0, repuestosEsteMes: 0, ...extra });
@@ -40,6 +40,17 @@ describe('medidas y estado de un elemento (V61), igual que el back', () => {
       { nombre: 'Vertical', valor: '0.10', unidad: 'mm', grupo: 'Antes de alinear' },
       { nombre: 'Temperatura', valor: '41', unidad: '°C', grupo: null },
     ])).toBe('Antes de alinear: Horizontal 0.42 mm; Vertical 0.10 mm · Después de alinear: Horizontal 0.03 mm · Temperatura 41 °C');
+  });
+
+  it('un número fuera del rango se muestra con su aviso, como en el Excel', () => {
+    const medidas = [
+      { nombre: 'Desalineación horizontal', valor: '25', unidad: 'mm', fueraDeRango: true, rango: '-10 a 10 mm' },
+      { nombre: 'Pata coja', valor: 'NO', unidad: null, fueraDeRango: false, rango: null },
+    ];
+    expect(medidasTexto(medidas)).toBe('Desalineación horizontal 25 mm (fuera de rango: -10 a 10 mm); Pata coja No');
+    expect(algunaFueraDeRango(medidas)).toBe(true);
+    expect(algunaFueraDeRango([medidas[1]])).toBe(false);
+    expect(algunaFueraDeRango(null)).toBe(false);
   });
 
   it('el estado se traduce y lo desconocido no sale', () => {

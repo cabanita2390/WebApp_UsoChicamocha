@@ -29,12 +29,12 @@ export function filasPorRevisar(datos) {
         ...(datos.repuestos ?? []).map((r) => ({
             key: `ref-${r.id}`, tipo: "ref", item: r, escrito: r.nombre,
             que: r.lista ? `Referencia de la lista «${r.lista}»` : "Pieza propia del elemento",
-            donde: donde(r), va: "", quien: "",
+            donde: donde(r), va: "", quien: [r.operario, fechaCorta(r.fecha)].filter(Boolean).join(" · "),
         })),
         ...(datos.elementos ?? []).map((e) => ({
             key: `elem-${e.conjuntoElementoId}`, tipo: "elem", item: e, escrito: e.elemento,
             que: "Elemento nuevo", donde: [disciplinaLabel(e.disciplina), e.conjunto].filter(Boolean).join(" › "),
-            va: DESTINO[e.destino] ?? "", quien: "",
+            va: DESTINO[e.destino] ?? "", quien: [e.operario, fechaCorta(e.fecha)].filter(Boolean).join(" · "),
         })),
         ...(datos.criticos ?? []).map((c) => ({
             key: `crit-${c.ejecucionId}`, tipo: "crit", item: c, escrito: c.texto,

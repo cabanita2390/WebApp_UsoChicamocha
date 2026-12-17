@@ -365,6 +365,20 @@ describe('Página de un conjunto', () => {
     expect(partes[0].medidas).toEqual([expect.objectContaining({ nombre: 'Longitud', unidad: 'cm', grupo: 'Antes de alinear' })]);
   });
 
+  it('un elemento con lista dice su nombre aunque las listas lleguen después de dibujar (QA 2026-12-17)', async () => {
+    const PAR = { ...MOTORES, id: 42, nombre: 'Motor-Bomba', esPar: true, elementos: [
+      { id: 31, nombre: 'Rodamientos', pideDetalle: false, provisional: false, destino: 'AMBOS', listaRepuestosId: 4,
+        repuestos: [{ id: 1, nombre: '6313 C3', unidad: 'und', vidaUtilHoras: 20000 }], medidas: [] }] };
+    substationAdmin.listarConjuntos.mockResolvedValue([PAR]);
+    let llegan;
+    substationAdmin.listarListasRepuestos.mockReturnValue(new Promise((r) => (llegan = r)));
+    abrir('42', 'seccion=partes');
+    await screen.findByText('Elementos y repuestos', { selector: '.sec-titulo' });
+    expect(screen.getByRole('button', { name: /Piezas de Rodamientos/ }).textContent).toContain('Falta elegir la lista');
+    llegan([{ id: 4, nombre: 'Rodamientos', disciplina: 'ELECTRICO', activa: true, repuestos: [], usadaEn: [] }]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Piezas de Rodamientos/ }).textContent).toContain('Lista: Rodamientos'));
+  });
+
   it('«Es un par motor-bomba» deja fijo «Hay varios por estación» y se guarda con los datos', async () => {
     substationAdmin.actualizarConjunto.mockResolvedValue({ ...TRANSFORMADOR, esPar: true, variosEquipos: true, version: 1 });
     substationAdmin.listarEquipos.mockResolvedValue([]);

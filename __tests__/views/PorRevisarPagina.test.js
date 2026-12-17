@@ -25,10 +25,10 @@ import { filasPorRevisar, avisoPorRevisar, fechaCorta } from '../../utils/porRev
 
 const DATOS = {
   repuestos: [
-    { id: 13, nombre: '6313 c3', conjuntoElementoId: 7, conjuntoId: 42, conjunto: 'Motor-Bomba', elemento: 'Rodamientos', listaId: 4, lista: 'Rodamientos', disciplina: 'ELECTROMECANICO' },
+    { id: 13, nombre: '6313 c3', conjuntoElementoId: 7, conjuntoId: 42, conjunto: 'Motor-Bomba', elemento: 'Rodamientos', listaId: 4, lista: 'Rodamientos', disciplina: 'ELECTROMECANICO', operario: 'Orlando', fecha: '2026-12-09' },
     { id: 14, nombre: 'Tornillo', conjuntoElementoId: 8, conjuntoId: 40, conjunto: 'Motores', elemento: 'Borneras', listaId: null, lista: null, disciplina: 'ELECTRICO' },
   ],
-  elementos: [{ conjuntoElementoId: 9, conjuntoId: 42, conjunto: 'Motor-Bomba', elemento: 'Sello mecánico', disciplina: 'ELECTROMECANICO', destino: 'BOMBA' }],
+  elementos: [{ conjuntoElementoId: 9, conjuntoId: 42, conjunto: 'Motor-Bomba', elemento: 'Sello mecánico', disciplina: 'ELECTROMECANICO', destino: 'BOMBA', operario: 'Pedro', fecha: '2026-12-11' }],
   criticos: [{ ejecucionId: 500, fecha: '2026-12-10', estacionId: 1, estacion: 'Surba', operario: 'Pedro', disciplina: 'ELECTROMECANICO', texto: 'Vibra mucho' }],
   total: 4,
 };
@@ -46,6 +46,10 @@ describe('utils/porRevisar', () => {
     expect(f[0].donde).toBe('Electromecánico › Motor-Bomba › Rodamientos');
     expect(f[2].va).toBe('va a la bomba');
     expect(f[3].quien).toBe('Pedro · 10/12/2026');
+    // Quién lo escribió y cuándo (la primera visita que lo usó); sin visita queda vacío.
+    expect(f[0].quien).toBe('Orlando · 09/12/2026');
+    expect(f[1].quien).toBe('');
+    expect(f[2].quien).toBe('Pedro · 11/12/2026');
     expect(filasPorRevisar(null)).toEqual([]);
     expect(avisoPorRevisar({ total: 1 })).toBe('Hay 1 cosa escrita a mano por revisar');
     expect(avisoPorRevisar({ total: 0 })).toBe('');

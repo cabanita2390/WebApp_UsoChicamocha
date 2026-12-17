@@ -157,11 +157,15 @@ export function totalesResumenHojaVida(filas) {
 /** Un valor medido para leerlo (D13): «SI» / «NO» guardados son «Sí» / «No»; lo demás tal cual. */
 export const valorMedida = (v) => (v === 'SI' ? 'Sí' : v === 'NO' ? 'No' : v);
 
+/** Alguna medida se salió del rango de Configuración (se guardó igual; solo avisa). */
+export const algunaFueraDeRango = (medidas) => (medidas ?? []).some((m) => m.fueraDeRango);
+
 /**
  * Lo medido, igual que el back (FormatoMedidas), para que el detalle, la hoja de vida, el Excel y el
  * F18 digan lo mismo: «Pata coja Sí; Desalineación horizontal 0.12 mm». Con grupo (V61), cada grupo
  * con su título y en el orden de su primera medida: «Antes de alinear: Horizontal 0.42 mm; Vertical
- * 0.10 mm · Después de alinear: Horizontal 0.03 mm». '' si no se midió nada.
+ * 0.10 mm · Después de alinear: Horizontal 0.03 mm». '' si no se midió nada. Un número fuera del rango de
+ * Configuración se guardó igual y lleva «(fuera de rango: 0 a 500 cm)», como en el Excel.
  */
 export function medidasTexto(medidas) {
     const porGrupo = new Map();
@@ -171,7 +175,8 @@ export function medidasTexto(medidas) {
     }
     return [...porGrupo]
         .map(([g, ms]) => (g ? `${g}: ` : '')
-            + ms.map((m) => `${m.nombre} ${valorMedida(m.valor)}${m.unidad ? ` ${m.unidad}` : ''}`).join('; '))
+            + ms.map((m) => `${m.nombre} ${valorMedida(m.valor)}${m.unidad ? ` ${m.unidad}` : ''}`
+                + (m.fueraDeRango && m.rango ? ` (fuera de rango: ${m.rango})` : '')).join('; '))
         .join(' · ');
 }
 
