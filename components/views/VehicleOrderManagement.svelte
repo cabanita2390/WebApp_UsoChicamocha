@@ -14,6 +14,7 @@
   $: isLoading = $data.isLoading;
 
   let selectedWorkOrder = null;
+  let isExecuting = false;
 
   function handlePageChange(event) {
     data.fetchVehicleWorkOrders(event.detail, workOrderInfo.pageSize, soloMotos);
@@ -38,6 +39,8 @@
       selectedWorkOrder = null;
     } catch (e) {
       addNotification({ id: Date.now(), text: 'Error al ejecutar orden: ' + (e.message || 'Desconocido') });
+    } finally {
+      isExecuting = false;
     }
   }
 
@@ -82,6 +85,7 @@
 {#if selectedWorkOrder}
   <ExecuteOrderModal
     workOrder={selectedWorkOrder}
+    bind:isSubmitting={isExecuting}
     on:execute={handleExecute}
     on:cancel={handleCancelExecute}
   />

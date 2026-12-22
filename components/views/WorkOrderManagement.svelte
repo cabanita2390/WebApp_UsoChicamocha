@@ -32,7 +32,6 @@
   }
 
   async function handleExecuteOrder(event) {
-    isExecuting = true;
     try {
       await data.executeWorkOrder(event.detail);
       const orderNumber = orderToExecute.order.consecutive || '?????';
@@ -81,7 +80,7 @@
 {#if showExecuteModal}
   <ExecuteOrderModal
     workOrder={orderToExecute}
-    isSubmitting={isExecuting}
+    bind:isSubmitting={isExecuting}
     on:cancel={() => showExecuteModal = false}
     on:execute={handleExecuteOrder}
   />

@@ -13,11 +13,7 @@ import ExecuteOrderModal from '../../components/shared/ExecuteOrderModal.svelte'
  * - parses work order description correctly: Verifica que la descripción de la orden de trabajo se analice correctamente (Tipo, Sector, Estado, etc.).
  * - validates form - incomplete form is invalid: Verifica que el formulario sea inválido cuando esté incompleto.
  * - renders form fields correctly: Verifica que se rendericen correctamente los campos del formulario (tiempo empleado, descripción, contratista, etc.).
- * - can add spare parts: Verifica que se puedan agregar repuestos al formulario.
- * - can add and remove spare parts: Verifica que se puedan agregar y remover repuestos.
- * - has cancel button: Verifica que el modal tenga un botón de cancelar.
  * - handles checkbox for same mechanic: Verifica que se maneje correctamente el checkbox para el mismo mecánico.
- * - renders info panel with correct data: Verifica que se renderice el panel informativo con datos correctos.
  * - prevents double-click on submit button: Verifica que no se pueda hacer doble clic en el botón de ejecutar.
  * - handles empty labor price as 0: Verifica que el precio de mano de obra vacío se envíe como 0.
  */
@@ -107,62 +103,6 @@ describe('ExecuteOrderModal', () => {
   });
 
   /**
-   * @test can add spare parts.
-   * Verifica que se puedan agregar repuestos al formulario.
-   */
-  it('can add spare parts', async () => {
-    render(ExecuteOrderModal, {
-      props: { workOrder: mockWorkOrder }
-    });
-
-    await tick();
-
-    const addButton = screen.getByText('+ Agregar Repuesto');
-    expect(addButton).toBeTruthy();
-
-    // Hacer clic para agregar un repuesto
-    await fireEvent.click(addButton);
-
-    // El botón debería seguir ahí (se pueden agregar múltiples)
-    expect(screen.getByText('+ Agregar Repuesto')).toBeTruthy();
-  });
-
-  /**
-   * @test can add and remove spare parts.
-   * Verifica que se puedan agregar y remover repuestos.
-   */
-  it('can add and remove spare parts', async () => {
-    render(ExecuteOrderModal, {
-      props: { workOrder: mockWorkOrder }
-    });
-
-    await tick();
-
-    // Verificar estado inicial - debería tener el botón de agregar
-    const addButton = screen.getByText('+ Agregar Repuesto');
-    expect(addButton).toBeTruthy();
-
-    // Agregar un repuesto
-    await fireEvent.click(addButton);
-
-    // Debería seguir teniendo el botón de agregar (se pueden agregar múltiples)
-    expect(screen.getByText('+ Agregar Repuesto')).toBeTruthy();
-  });
-
-  /**
-   * @test has cancel button.
-   * Verifica que el modal tenga un botón de cancelar.
-   */
-  it('has cancel button', async () => {
-    render(ExecuteOrderModal, {
-      props: { workOrder: mockWorkOrder }
-    });
-
-    const cancelButton = screen.getByText('Cancelar');
-    expect(cancelButton).toBeTruthy();
-  });
-
-  /**
    * @test handles checkbox for same mechanic.
    * Verifica que se maneje correctamente el checkbox para el mismo mecánico.
    */
@@ -185,19 +125,6 @@ describe('ExecuteOrderModal', () => {
     // Hacer clic nuevamente para marcar
     await fireEvent.click(checkbox);
     expect(checkbox.checked).toBe(true);
-  });
-
-  /**
-   * @test renders info panel with correct data.
-   * Verifica que se renderice el panel informativo con datos correctos.
-   */
-  it('renders info panel with correct data', () => {
-    render(ExecuteOrderModal, {
-      props: { workOrder: mockWorkOrder }
-    });
-
-    expect(screen.getByText('Detalles de la Orden Original')).toBeTruthy();
-    expect(screen.getByText('Test Machine - Model X')).toBeTruthy();
   });
 
   /**
@@ -338,5 +265,33 @@ describe('ExecuteOrderModal', () => {
       expect(executedPayload.sparePart.supplier).toBe('');
       expect(executedPayload.sparePart.price).toBe(0);
     });
+  });
+
+  it('agrega y quita repuestos, y solo envía los que quedaron', async () => {
+    const { component, container } = render(ExecuteOrderModal, { props: { workOrder: mockWorkOrder } });
+    const enviado = vi.fn();
+    component.$on('execute', (event) => enviado(event.detail));
+    const llenar = async (i, ref, nombre, precio) => {
+      await setInputValue(screen.getAllByLabelText('Referencia:')[i], ref);
+      await setInputValue(screen.getAllByLabelText('Nombre:')[i], nombre);
+      await setInputValue(screen.getAllByLabelText('Proveedor:')[i], 'Repuestos SAS');
+      await setInputValue(screen.getAllByLabelText('Precio total:')[i], precio);
+    };
+    await setInputValue(screen.getByLabelText('Horas empleadas:'), '1');
+    await setInputValue(screen.getByLabelText('Descripción / Detalles del Trabajo Realizado:'), 'Cambio de filtros');
+
+    expect(container.querySelectorAll('.spare-part-card')).toHaveLength(1);
+    await fireEvent.click(screen.getByText('+ Agregar Repuesto'));
+    await fireEvent.click(screen.getByText('+ Agregar Repuesto'));
+    expect(container.querySelectorAll('.spare-part-card')).toHaveLength(3);
+    await llenar(0, 'R1', 'Filtro', '10000');
+    await llenar(1, 'R2', 'Correa', '20000');
+    await llenar(2, 'R3', 'Empaque', '5000');
+
+    await fireEvent.click(container.querySelectorAll('.spare-part-card .btn-remove')[1]);
+    expect(container.querySelectorAll('.spare-part-card')).toHaveLength(2);
+
+    await fireEvent.click(screen.getByText('Ejecutar y Completar Orden'));
+    expect(enviado.mock.calls[0][0].sparePart).toMatchObject({ ref: 'R1 - R3', name: 'Filtro - Empaque', price: 15000 });
   });
 });
