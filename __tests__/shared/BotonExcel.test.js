@@ -7,7 +7,7 @@ const CATALOGO = [
   { clave: 'ordenes-maquinaria', titulo: 'Órdenes de trabajo · Maquinaria', modulo: 'Flota', usaPeriodo: true,
     periodoInicial: 'anio', filtros: [], columnas: [] },
   { clave: 'rendimiento-historial', titulo: 'Historial de rendimiento de un activo', modulo: 'Combustible',
-    usaPeriodo: true, periodoInicial: 'todo', columnas: [],
+    usaPeriodo: true, periodoInicial: 'todo', columnas: [], clasico: true,
     filtros: [{ clave: 'tipo', etiqueta: 'Tipo de activo', tipo: 'CONTEXTO', obligatorio: true },
       { clave: 'activoId', etiqueta: 'Activo', tipo: 'CONTEXTO', obligatorio: true }] },
 ];
@@ -45,6 +45,7 @@ describe('BotonExcel: el único botón de descargas a Excel', () => {
 
     await screen.findByRole('dialog', { name: 'Descargar Excel' });
     expect(screen.getByText('Órdenes de trabajo · Maquinaria')).toBeTruthy();
+    expect(screen.getByText(/trae una portada/)).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Este año' }).getAttribute('aria-checked')).toBe('true');
     await fireEvent.click(screen.getByRole('radio', { name: 'Mes anterior' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Descargar' }));
@@ -76,6 +77,8 @@ describe('BotonExcel: el único botón de descargas a Excel', () => {
 
     expect(screen.getByRole('radio', { name: 'Todo el historial' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByText('Activo')).toBeNull();
+    // Un reporte clásico no trae portada: no se promete.
+    expect(screen.queryByText(/trae una portada/)).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Descargar' }));
     await waitFor(() => expect(download).toHaveBeenCalledWith(
       'reportes/rendimiento-historial?tipo=VEHICULO&activoId=12', 'rendimiento_historial.xlsx'));

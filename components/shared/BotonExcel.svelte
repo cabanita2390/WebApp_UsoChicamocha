@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "./FechaInput.svelte";
   /**
    * El único botón de descarga a Excel de la web. Todo lo que pide sale del motor del back
    * (GET /reportes): si el reporte usa periodo, sus filtros y sus columnas. Si no hay nada que elegir
@@ -173,10 +174,10 @@
           {#if preset !== "todo"}
             <div class="bx-fila">
               <label class="bx-field">Desde
-                <input type="date" bind:value={desde} disabled={preset !== "rango"} />
+                <FechaInput bind:value={desde} disabled={preset !== "rango"} />
               </label>
               <label class="bx-field">Hasta
-                <input type="date" bind:value={hasta} disabled={preset !== "rango"} />
+                <FechaInput bind:value={hasta} disabled={preset !== "rango"} />
               </label>
             </div>
           {/if}
@@ -233,7 +234,10 @@
           </div>
         {/if}
 
-        <p class="bx-nota">El archivo trae una portada con el periodo, los filtros, las cifras principales y un índice de las hojas.</p>
+        <!-- Los reportes clásicos salen con su estructura de siempre, sin portada. -->
+        {#if !actual.clasico}
+          <p class="bx-nota">El archivo trae una portada con el periodo, los filtros, las cifras principales y un índice de las hojas.</p>
+        {/if}
         {#if error}<div class="bx-error" role="alert">{error}</div>{/if}
       </div>
 

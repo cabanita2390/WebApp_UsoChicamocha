@@ -4,6 +4,7 @@ import { data } from '../stores/data.js';
 import { ui, addNotification, addPreventiveAlert } from '../stores/ui.js';
 import { ejecucionCambio, ordenCambio } from '../stores/subestacionesEventos.js';
 import { log, warn } from '@/lib/logger.js';
+import { sonidoYaActivado, recordarSonido } from '../utils/preferencias.js';
 
 // Import SockJS and STOMP for browser environment
 import SockJS from 'sockjs-client';
@@ -57,10 +58,12 @@ export const wsNotificationService = writable({
 });
 
 // WebSocket sound activation state store
-export const soundNeedsActivation = writable(true);
+// Si el usuario ya lo activó antes, no se vuelve a preguntar en cada recarga (se recuerda en localStorage).
+export const soundNeedsActivation = writable(!sonidoYaActivado(typeof localStorage !== 'undefined' ? localStorage : null));
 
 // Set sound activation status (WebSocket)
 export function setWebSocketSoundNeedsActivation(needsActivation) {
+  if (!needsActivation) recordarSonido(typeof localStorage !== 'undefined' ? localStorage : null);
   soundNeedsActivation.set(needsActivation);
 }
 

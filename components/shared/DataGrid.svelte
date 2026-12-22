@@ -37,6 +37,8 @@
   export let currentPage = 0;
   export let pageSize = 20;
   export let totalElements = 0;
+  // Las tablas sin paginar en el servidor no mandan el total: se cuenta lo que hay (nunca «2 de 0»).
+  $: totalMostrado = Math.max(Number(totalElements) || 0, data?.length ?? 0);
   export let fixedLayout = false;
   /** Opcional: (fila) => clase CSS extra para el <tr> (la vista que lo usa define el estilo con :global). */
   export let rowClass = null;
@@ -553,7 +555,7 @@
 
   <div class="footer-controls">
     <span class="record-count">
-      Mostrando {$table.getRowModel().rows.length} de {totalElements} registros
+      Mostrando {$table.getRowModel().rows.length} de {totalMostrado} registros
     </span>
     {#if showPagination}
     <div class="pagination-controls">

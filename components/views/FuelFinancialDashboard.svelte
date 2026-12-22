@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   import { onMount } from "svelte";
   import { data } from "../../stores/data.js";
   import { auth } from "../../stores/auth.js";
@@ -168,11 +169,11 @@
   <div class="fuel-filtros">
     <label class="field" for="dashFechaInicio">
       <span class="field-lab">Fecha inicio</span>
-      <input id="dashFechaInicio" type="date" bind:value={$fuelDateRange.fechaInicio} />
+      <FechaInput id="dashFechaInicio" bind:value={$fuelDateRange.fechaInicio} />
     </label>
     <label class="field" for="dashFechaFin">
       <span class="field-lab">Fecha fin</span>
-      <input id="dashFechaFin" type="date" bind:value={$fuelDateRange.fechaFin} />
+      <FechaInput id="dashFechaFin" bind:value={$fuelDateRange.fechaFin} />
     </label>
     <button type="button" class="btn-filter" on:click={handleFiltrar}>Filtrar</button>
     <button type="button" class="btn-clear-filter" on:click={handleLimpiarFiltro}>Limpiar filtro</button>

@@ -1,13 +1,18 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   import { onMount, onDestroy } from "svelte";
   import { data } from "../../stores/data.js";
   import { auth } from "../../stores/auth.js";
   import DataGrid from '../shared/DataGrid.svelte';
   import Loader from '../shared/Loader.svelte';
   import { userColumns } from '../../config/table-definitions.js';
+  import { formatLocalDate } from '../../config/table-definitions/helpers.js';
   import { openDocumentSafely, conAccesoArchivo } from '../../stores/api.js';
+  import { usaLicencia } from "../../utils/usuarios.js";
   import { syncPreventiveAlertsFromServer } from '../../composables/useAlerts.js';
 
+  $: licenciaNueva = usaLicencia(newUser.role);
+  $: licenciaEdicion = !!userToEdit && usaLicencia(userToEdit.role, userToEdit);
   $: isAdmin = $auth?.currentUser?.role === 'ADMIN';
 
   let users = [];
@@ -71,8 +76,10 @@
     }
     isSubmitting = true;
     try {
-      const created = await data.createUser(newUser);
-      if (created?.id && newUserLicenseFile && newUserLicenseFile.length) {
+      // Sin licencia para quien no maneja (rol ADMIN): no se manda lo que haya quedado escrito antes de cambiar el rol.
+      const datos = licenciaNueva ? newUser : { ...newUser, licenseCategory: "", licenseExpiry: "" };
+      const created = await data.createUser(datos);
+      if (licenciaNueva && created?.id && newUserLicenseFile && newUserLicenseFile.length) {
         await data.uploadUserLicenseDocument(created.id, newUserLicenseFile[0]);
       }
       if (newUser.licenseExpiry) {
@@ -259,7 +266,7 @@
           <input type="text" bind:value={newUser.fullName} required disabled={isSubmitting} placeholder="Juan Doe" />
         </label>
         <label class="cf-field">
-          <span class="cf-label">Gmail *</span>
+          <span class="cf-label">Correo *</span>
           <input type="email" bind:value={newUser.email} required disabled={isSubmitting} placeholder="correo@gmail.com" />
         </label>
         <label class="cf-field">
@@ -289,17 +296,19 @@
         </label>
       </div>
 
-      <div class="create-section-label">Licencia de tránsito <span class="create-section-opt">(opcional)</span></div>
+      {#if licenciaNueva}
+        <div class="create-section-label">Licencia de tránsito <span class="create-section-opt">(opcional)</span></div>
+      {/if}
       <div class="create-grid create-grid--license">
+        {#if licenciaNueva}
         <label class="cf-field">
           <span class="cf-label">Categoría</span>
           <input type="text" bind:value={newUser.licenseCategory} disabled={isSubmitting} placeholder="B1" />
         </label>
         <label class="cf-field">
           <span class="cf-label">Vencimiento</span>
-          <input type="date"
-            value={newUser.licenseExpiry || ''}
-            on:change={(e) => newUser.licenseExpiry = e.target.value}
+          <FechaInput
+            bind:value={newUser.licenseExpiry}
             disabled={isSubmitting}
           />
         </label>
@@ -313,6 +322,7 @@
             <input type="file" class="file-upload-field__input" accept=".pdf,.jpg,.jpeg,.png,.webp" bind:files={newUserLicenseFile} disabled={isSubmitting} />
           </div>
         </label>
+        {/if}
         <div class="cf-field cf-field--btn">
           <span class="cf-label">&nbsp;</span>
           <button type="submit" class="btn-create" disabled={isSubmitting}>
@@ -327,7 +337,7 @@
   </div>
 
   <div class="table-wrapper">
-    <DataGrid columns={userColumns} data={users} on:action={handleAction} />
+    <DataGrid columns={userColumns} data={users} totalElements={users.length} totalPages={1} currentPage={0} on:action={handleAction} />
   </div>
 </div>
 {/if}
@@ -350,7 +360,7 @@
             <input type="text" bind:value={userToEdit.username} required />
           </label>
           <label class="cf-field">
-            <span class="cf-label">Gmail</span>
+            <span class="cf-label">Correo</span>
             <input type="email" bind:value={userToEdit.email} />
           </label>
           {#if isAdmin}
@@ -382,6 +392,7 @@
           </label>
         </div>
 
+        {#if licenciaEdicion}
         <div class="edit-section-label">Licencia de tránsito</div>
         <div class="edit-grid">
           <label class="cf-field">
@@ -390,9 +401,8 @@
           </label>
           <label class="cf-field">
             <span class="cf-label">Vencimiento</span>
-            <input type="date"
-              value={userToEdit.licenseExpiry || ''}
-              on:change={(e) => userToEdit.licenseExpiry = e.target.value}
+            <FechaInput
+              bind:value={userToEdit.licenseExpiry}
             />
           </label>
         </div>
@@ -436,6 +446,7 @@
             </div>
           </label>
         </div>
+        {/if}
 
         {#if errorMessage}
           <p class="error-message">{errorMessage}</p>
@@ -563,6 +574,10 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+  }
+  .fecha-ayuda {
+    font-size: 12px;
+    color: #52514e;
   }
   .cf-label {
     font-size: 9px;

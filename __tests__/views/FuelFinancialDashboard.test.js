@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { isoAMostrar } from '../../utils/fecha.js';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import FuelFinancialDashboard from '../../components/views/FuelFinancialDashboard.svelte';
 import { fuelDateRange, defaultFuelDateRange } from '../../stores/fuelFilters.js';
@@ -232,8 +233,8 @@ describe('FuelFinancialDashboard', () => {
     await fireEvent.click(screen.getByRole('button', { name: /limpiar filtro/i }));
 
     const esperado = defaultFuelDateRange();
-    expect(screen.getByLabelText(/fecha inicio/i).value).toBe(esperado.fechaInicio);
-    expect(screen.getByLabelText(/fecha fin/i).value).toBe(esperado.fechaFin);
+    expect(screen.getByLabelText(/fecha inicio/i).value).toBe(isoAMostrar(esperado.fechaInicio));
+    expect(screen.getByLabelText(/fecha fin/i).value).toBe(isoAMostrar(esperado.fechaFin));
     expect(data.fetchFuelDashboard).toHaveBeenLastCalledWith(esperado.fechaInicio, esperado.fechaFin);
   });
 

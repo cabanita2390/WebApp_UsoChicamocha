@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import { data } from "../../stores/data.js";
   import { auth } from "../../stores/auth.js";
@@ -668,9 +669,8 @@
         <div class="create-docs-grid">
           <label class="field field-doc">
             <span class="field-lab">SOAT — vence</span>
-            <input type="date"
-              value={docSoatVencimiento}
-              on:change={(e) => docSoatVencimiento = e.target.value}
+            <FechaInput
+              bind:value={docSoatVencimiento}
               disabled={isSubmitting}
             />
           </label>
@@ -686,9 +686,8 @@
           </label>
           <label class="field field-doc">
             <span class="field-lab">Tecnomecánica — vence</span>
-            <input type="date"
-              value={docTecnoVencimiento}
-              on:change={(e) => docTecnoVencimiento = e.target.value}
+            <FechaInput
+              bind:value={docTecnoVencimiento}
               disabled={isSubmitting}
             />
           </label>

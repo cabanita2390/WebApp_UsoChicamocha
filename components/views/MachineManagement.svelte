@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import { data } from "../../stores/data.js";
   import { auth } from "../../stores/auth.js";
@@ -304,17 +305,15 @@
           </label>
           <label class="field">
             <span class="field-lab">SOAT — vence</span>
-            <input type="date"
-              value={newMachine.soat || ''}
-              on:change={(e) => newMachine.soat = e.target.value}
+            <FechaInput
+              bind:value={newMachine.soat}
               disabled={isSubmitting}
             />
           </label>
           <label class="field">
             <span class="field-lab">Seguro todo riesgo — vence</span>
-            <input type="date"
-              value={newMachine.runt || ''}
-              on:change={(e) => newMachine.runt = e.target.value}
+            <FechaInput
+              bind:value={newMachine.runt}
               disabled={isSubmitting}
             />
           </label>
@@ -398,16 +397,14 @@
           </label>
           <label class="field">
             <span class="field-lab">SOAT — vence</span>
-            <input type="date"
-              value={machineInEditor.soat || ''}
-              on:change={(e) => machineInEditor.soat = e.target.value}
+            <FechaInput
+              bind:value={machineInEditor.soat}
             />
           </label>
           <label class="field">
             <span class="field-lab">Seguro todo riesgo — vence</span>
-            <input type="date"
-              value={machineInEditor.runt || ''}
-              on:change={(e) => machineInEditor.runt = e.target.value}
+            <FechaInput
+              bind:value={machineInEditor.runt}
             />
           </label>
           {#if isAdmin || isSupervisorOperativo}

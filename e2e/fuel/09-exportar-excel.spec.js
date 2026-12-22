@@ -17,8 +17,8 @@ test.describe("Combustibles — Exportación a Excel", () => {
     await page.getByRole("button", { name: "Exportar Excel" }).click();
     const download = await downloadPromise;
 
-    // tanqueos_<desde>_a_<hasta>.xlsx con las fechas del filtro, o tanqueos.xlsx sin ellas.
-    expect(download.suggestedFilename()).toMatch(/^tanqueos(_\d{4}-\d{2}-\d{2}_a_\d{4}-\d{2}-\d{2})?\.xlsx$/);
+    // Reporte clásico: el nombre de siempre, sin las fechas del filtro.
+    expect(download.suggestedFilename()).toBe("tanqueos_export.xlsx");
 
     const downloadPath = "e2e/fuel/screenshots/09-tanqueos.xlsx";
     await download.saveAs(downloadPath);

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { isoAMostrar } from '../../utils/fecha.js';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import FuelPerformance from '../../components/views/FuelPerformance.svelte';
 
@@ -135,8 +136,8 @@ describe('FuelPerformance', () => {
     await fireEvent.click(screen.getByRole('button', { name: /limpiar filtro/i }));
 
     const esperado = defaultFuelDateRange();
-    expect(screen.getByLabelText(/fecha inicio/i).value).toBe(esperado.fechaInicio);
-    expect(screen.getByLabelText(/fecha fin/i).value).toBe(esperado.fechaFin);
+    expect(screen.getByLabelText(/fecha inicio/i).value).toBe(isoAMostrar(esperado.fechaInicio));
+    expect(screen.getByLabelText(/fecha fin/i).value).toBe(isoAMostrar(esperado.fechaFin));
     expect(data.fetchFuelPerformanceAllTipos).toHaveBeenLastCalledWith(esperado.fechaInicio, esperado.fechaFin);
   });
 

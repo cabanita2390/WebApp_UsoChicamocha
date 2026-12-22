@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "./FechaInput.svelte";
   import { createEventDispatcher } from "svelte";
   import { data } from "../../stores/data.js";
 
@@ -61,11 +62,11 @@
     <form aria-label="Registrar descuento" class="create-form" on:submit={handleSubmit}>
       <label class="field" for="mdFechaInicio">
         <span class="field-lab">Fecha inicio</span>
-        <input id="mdFechaInicio" type="date" bind:value={form.fechaInicio} required disabled={isSubmitting} />
+        <FechaInput id="mdFechaInicio" bind:value={form.fechaInicio} required disabled={isSubmitting} />
       </label>
       <label class="field" for="mdFechaFin">
         <span class="field-lab">Fecha fin</span>
-        <input id="mdFechaFin" type="date" bind:value={form.fechaFin} required disabled={isSubmitting} />
+        <FechaInput id="mdFechaFin" bind:value={form.fechaFin} required disabled={isSubmitting} />
       </label>
       <label class="field" for="mdMonto">
         <span class="field-lab">Monto del descuento</span>
