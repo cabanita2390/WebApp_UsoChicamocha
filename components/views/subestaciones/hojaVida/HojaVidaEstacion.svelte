@@ -6,12 +6,12 @@
    * visitas del móvil.
    */
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
-  import { disciplinas } from "../../../../stores/disciplinas.js";
+  import { disciplinas, disciplinaLabel } from "../../../../stores/disciplinas.js";
   import { fechaCorta } from "../../../../utils/cronograma.js";
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
   import { ordenarFilas } from "../../../../utils/ordenTabla.js";
   import {
-    ESTADO_EQUIPO, ORDEN_ESTADOS, estadoEquipo, necesitaAtencion, proximoCambioTexto, proximoCambioClase, horasTexto,
+    ESTADO_EQUIPO, ORDEN_ESTADOS, estadoEquipo, necesitaAtencion, proximoCambioTexto, proximoCambioClase, horasTexto, avisoHallazgosEnOtras,
   } from "../../../../utils/hojaVida.js";
   import ThOrden from "../ThOrden.svelte";
   import Loader from "../../../shared/Loader.svelte";
@@ -28,6 +28,8 @@
   // Cambiarla aquí no toca el filtro de arriba.
   $: conEquipos = $disciplinas.filter((d) => d.usaEquipos);
   let elegida = null;
+  // Con una disciplina elegida arriba (y con equipos) la hoja de vida es de esa; el selector propio solo sirve con «Todas».
+  $: aplicaFiltro = !!disciplina && conEquipos.some((d) => d.codigo === disciplina);
   // Sin la lista de disciplinas todavía, la del filtro.
   $: inicial = conEquipos.some((d) => d.codigo === disciplina) ? disciplina : conEquipos[0]?.codigo ?? disciplina ?? null;
   $: if (!elegida || (conEquipos.length && !conEquipos.some((d) => d.codigo === elegida))) elegida = inicial;
@@ -99,10 +101,13 @@
   let abiertoId = null;
   $: ids = filas.map((f) => f.equipoId);
 
-  const cols = "minmax(0,1.5fr) minmax(0,1fr) 170px 120px 90px minmax(0,1.4fr) 28px";
+  const cols = "minmax(0,1.5fr) minmax(0,1fr) 240px 120px 90px minmax(0,1.4fr) 28px";
 </script>
 
-{#if conEquipos.length > 1}
+{#if elegida}
+  <p class="viendo">Viendo: <strong>{conEquipos.find((d) => d.codigo === elegida)?.nombre ?? disciplinaLabel(elegida)}</strong>{aplicaFiltro ? " (la disciplina elegida arriba)" : ""}</p>
+{/if}
+{#if conEquipos.length > 1 && !aplicaFiltro}
   <div class="disciplinas" role="tablist" aria-label="Disciplina de la hoja de vida">
     {#each conEquipos as d (d.codigo)}
       <button type="button" role="tab" class="rapido" class:on={elegida === d.codigo} aria-selected={elegida === d.codigo}
@@ -180,7 +185,10 @@
             {#if f.compartido}<span class="compartido" title="El mismo equipo aparece en otra disciplina">compartido</span>{/if}
           </span>
           <span class="gris2">{f.conjuntoNombre}{#if f.subsistemaNombre}<span class="subsis">{` · ${f.subsistemaNombre}`}</span>{/if}</span>
-          <span><span class="sub-badge {estadoEquipo(f.estado).clase}">{estadoEquipo(f.estado).label}</span></span>
+          <span class="estado-col">
+            <span><span class="sub-badge {estadoEquipo(f.estado).clase}">{estadoEquipo(f.estado).label}</span></span>
+            {#if avisoHallazgosEnOtras(f.hallazgosEnOtras)}<span class="aviso-otras">{avisoHallazgosEnOtras(f.hallazgosEnOtras)}</span>{/if}
+          </span>
           <span class="num">{f.ultimaVisita ? fechaCorta(f.ultimaVisita) : "—"}</span>
           <span class="num">{f.visitasAnio}</span>
           <span class="proximo {proximoCambioClase(f.proximoCambio)}">{proximoCambioTexto(f.proximoCambio) ?? "—"}</span>
@@ -188,7 +196,7 @@
         </div>
       {:else}
         <div class="sub-empty">
-          {#if equipos.length}Ningún equipo coincide con los filtros.{:else}Esta estación todavía no tiene equipos en esta disciplina. Los de uno por estación aparecen con la primera visita; los motores y gabinetes se cargan en Configuración › Conjuntos y equipos.{/if}
+          {#if equipos.length}Ningún equipo coincide con los filtros.{:else}Esta estación todavía no tiene equipos en esta disciplina. Los de uno por estación aparecen con la primera visita; los motores y gabinetes se cargan en Configuración › Estaciones.{/if}
         </div>
       {/each}
       <div class="leyenda">
@@ -208,6 +216,11 @@
 {/if}
 
 <style>
+  .viendo {
+    margin: 0 0 8px;
+    font-size: 13.5px;
+    color: #3f3e3b;
+  }
   .disciplinas {
     display: flex;
     gap: 6px;
@@ -265,7 +278,7 @@
   }
   .sub-th,
   .sub-tr {
-    min-width: 980px;
+    min-width: 1020px;
   }
   .rapidos {
     display: inline-flex;
@@ -296,6 +309,20 @@
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .estado-col {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    align-items: flex-start;
+  }
+  .aviso-otras {
+    font-size: 12px;
+    font-weight: 600;
+    color: #7a5000;
+    background: #fff4dc;
+    padding: 2px 8px;
+    border-radius: 6px;
   }
   .compartido {
     font-size: 11.5px;

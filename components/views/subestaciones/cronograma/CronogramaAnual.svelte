@@ -37,7 +37,7 @@
   import AsignacionMasiva from "./AsignacionMasiva.svelte";
   import PublicarModal from "./PublicarModal.svelte";
   import FiltrosCronograma from "./FiltrosCronograma.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   $: esAdmin = $auth?.currentUser?.role === "ADMIN";
   // Un año pasado se consulta, no se edita (el backend tampoco deja programarlo).
@@ -532,9 +532,13 @@
         </div>
         {#if editable}
           <div class="va-btns">
-            <button class="sub-btn-primary" disabled={ocupado || citasOrigenCopia === 0} on:click={copiarAnio}>
-              Copiar {anio - 1} como borrador · {citasOrigenCopia} citas
-            </button>
+            {#if citasOrigenCopia > 0}
+              <button class="sub-btn-primary" disabled={ocupado} on:click={copiarAnio}>
+                Copiar {anio - 1} como borrador · {citasOrigenCopia} {citasOrigenCopia === 1 ? "cita" : "citas"}
+              </button>
+            {:else}
+              <span class="va-p">{anio - 1} no tiene citas para copiar.</span>
+            {/if}
             <button class="sub-btn" on:click={abrirMasiva}>Empezar desde cero</button>
           </div>
         {/if}
@@ -624,7 +628,7 @@
       <PublicarModal {anio} anioActual={hoy.anioActual} on:close={() => (publicarAbierto = false)} on:publicado={publicado} />
     {/if}
     {#if mostrarRegistro}
-      <SubestacionEjecucionDetalleModal ejecucion={registro} isLoading={registroCargando} on:close={() => (mostrarRegistro = false)} />
+      <EjecucionPagina volverTexto="Volver al cronograma" ejecucion={registro} isLoading={registroCargando} on:close={() => (mostrarRegistro = false)} />
     {/if}
   {/if}
   <SubToast />

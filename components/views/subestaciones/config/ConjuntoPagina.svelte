@@ -1,4 +1,5 @@
 <script>
+  import AyudaTermino from "../../../shared/AyudaTermino.svelte";
   import { atraparFoco } from "../../../../lib/atraparFoco.js";
   /**
    * Página de un conjunto (Configuración › Conjuntos y equipos › Motores). Reemplaza al modal: con 55 a 150
@@ -20,7 +21,7 @@
   import { disciplinas, disciplinaLabel, usaConjuntos, usaElementos, usaEquipos, usaRepuestos } from "../../../../stores/disciplinas.js";
   import { ICONOS_CONJUNTO } from "../../../../config/iconosConjunto.js";
   import {
-    rutaConjunto, datosDe, partesDe, cuerpoPartes, cambio, estacionesConVarios, esChoqueDeVersion, esHashDeConjunto, rutaDeHash,
+    rutaConjunto, datosDe, partesDe, cuerpoPartes, cambio, estacionesConVarios, esChoqueDeVersion, esHashDeConjunto, rutaDeHash, hashSinParametro, sinElementosConfirmados, AVISO_SIN_ELEMENTOS,
   } from "../../../../utils/conjuntoPagina.js";
   import Loader from "../../../shared/Loader.svelte";
   import SubToast from "../SubToast.svelte";
@@ -153,6 +154,8 @@
         const pedida = consulta.get("seccion");
         seccion = ["datos", "partes", "equipos"].includes(pedida) ? pedida : "datos";
         recienCreado = consulta.get("creado") === "1";
+        // El aviso se muestra una vez: al recargar la página ya no debe volver (se quita el parámetro sin navegar).
+        if (recienCreado) window.history.replaceState(window.history.state, "", hashSinParametro(window.location.hash, "creado"));
       }
       choque = false;
     } catch (e) {
@@ -320,7 +323,7 @@
   }
 </script>
 
-<EsperaDisciplinas>
+<EsperaDisciplinas recargar>
 <div class="sub-mod">
   {#if !esAdmin}
     <div class="sub-card denegado">
@@ -382,7 +385,7 @@
       <!-- 1 · Datos -->
       <section class="sub-card seccion" hidden={seccion !== "datos"} aria-label="Datos del conjunto">
         <div class="cuerpo">
-          <span class="sec-titulo">Datos del conjunto</span>
+          <span class="sec-titulo">Datos del conjunto<AyudaTermino termino="conjunto" /></span>
           {#if esNuevo}
             <span class="sec-ayuda">Un conjunto es un grupo de elementos de la estación que el operario marca en la visita (ej. Motores, Transformador). Primero sus datos; al crearlo se habilitan sus elementos y sus equipos.</span>
           {/if}
@@ -390,7 +393,7 @@
             <label class="sub-field">Nombre
               <input class="sub-input" bind:value={datos.nombre} maxlength="200" use:enfocar />
             </label>
-            <label class="sub-field">Disciplina
+            <label class="sub-field">Disciplina<AyudaTermino termino="disciplina" />
               <select class="sub-select" bind:value={datos.disciplina} disabled={disciplinaBloqueada}>
                 {#each opcionesDisc as d (d.codigo)}<option value={d.codigo}>{d.nombre}</option>{/each}
               </select>
@@ -432,7 +435,9 @@
                   irían al primer equipo de cada estación. Si de verdad hay uno solo por estación, primero da de baja los que sobran en <strong>Equipos</strong>.
                 </div>
               {:else}
-                <span class="sub-field-hint sangria">{datos.variosEquipos
+                <span class="sub-field-hint sangria">{datos.esPar
+                  ? "Un par siempre tiene varios: un motor y una bomba por línea. Se cargan en la sección «Equipos» de esta página."
+                  : datos.variosEquipos
                   ? "Se cargan en la sección «Equipos» de esta página. En la visita el operario elige en cuál trabajó («¿Cuál?»)."
                   : "Hay uno por estación: no hay que cargarlo, se crea solo la primera vez que un operario marca este conjunto allí."}</span>
               {/if}
@@ -457,9 +462,12 @@
           <div class="cuerpo">
             <span class="sec-titulo">Elementos y repuestos</span>
             <span class="sec-ayuda">Lo que tiene <strong>cada</strong> equipo de «{conjunto.nombre}», igual en todas las estaciones. Agrega cada elemento con su nombre; repuestos y «Pedir cómo está» son opcionales.</span>
+            {#if !esNuevo && sinElementosConfirmados({ activa: conjunto.activa, elementos: partesBase })}
+              <div class="sub-badge warn" role="status">{AVISO_SIN_ELEMENTOS}</div>
+            {/if}
             {#key llavePartes}
               <ElementosDelConjunto bind:lista={partes} catalogo={catalogoDisciplina} {conRepuestos} conjunto={conjunto.nombre}
-                esPar={!!conjunto.esPar} {listas}
+                esPar={!!conjunto.esPar} {listas} todos={todosConjuntos} conjuntoId={conjunto.id}
                 on:unido={(e) => (partesBase = partesBase.map((p) => ({ ...p, repuestos: (p.repuestos ?? []).filter((r) => r.id !== e.detail.repuestoId) })))} />
             {/key}
             {#if errorPartes}<div class="sub-field-error" role="alert">{errorPartes}</div>{/if}

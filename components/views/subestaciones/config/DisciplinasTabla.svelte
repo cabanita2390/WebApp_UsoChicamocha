@@ -1,7 +1,8 @@
 <script>
+  import AyudaTermino from "../../../shared/AyudaTermino.svelte";
   import { activa } from "../../../../utils/teclado.js";
   import { createEventDispatcher } from "svelte";
-  import { textoConjuntos } from "../../../../utils/configuracion.js";
+  import { textoConjuntos, AVISO_SIN_CONJUNTOS } from "../../../../utils/configuracion.js";
 
   /** filasDisciplinas(): las disciplinas con cuántos conjuntos y actividades activos tienen. */
   export let filas = [];
@@ -12,13 +13,13 @@
 
 <div class="sub-card scroll-x">
   <div class="sub-table-bar">
-    <span class="sub-table-bar-text"><strong>{filas.length}</strong> disciplinas · clic en una fila para ver cómo se registra, sus conjuntos y sus actividades</span>
+    <span class="sub-table-bar-text"><strong>{filas.length}</strong> disciplinas · clic en una fila para ver sus conjuntos y sus actividades</span>
   </div>
   <div class="sub-th" style="grid-template-columns:{cols}">
-    <span>Disciplina</span>
+    <span>Disciplina<AyudaTermino termino="disciplina" /></span>
     <span>¿Se registra desde el celular?</span>
     <span>¿Se elige conjunto?</span>
-    <span>Conjuntos</span>
+    <span>Conjuntos<AyudaTermino termino="conjunto" /></span>
     <span>Actividades</span>
   </div>
   {#each filas as d (d.codigo)}
@@ -28,7 +29,10 @@
       <span class="nombre">{d.nombre}</span>
       <span>{#if d.capturaMovil}<span class="sub-badge ok">✓ Sí</span>{:else}<span class="sub-badge neu">○ Solo web</span>{/if}</span>
       <span class="gris">{textoConjuntos(d.conjuntos)}</span>
-      <span class="num">{d.conjuntos === "NO" ? "—" : d.nConjuntos}</span>
+      <span class="num">
+        {#if d.conjuntos === "NO"}—{:else}{d.nConjuntos}{/if}
+        {#if d.sinConjuntos}<span class="sub-badge warn" title={AVISO_SIN_CONJUNTOS}>Sin conjuntos</span>{/if}
+      </span>
       <span class="num">{d.nActividades}</span>
     </div>
   {:else}

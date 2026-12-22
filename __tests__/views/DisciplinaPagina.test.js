@@ -21,7 +21,6 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     crearActividad: vi.fn(),
     actualizarActividad: vi.fn(),
     cambiarEstadoActividad: vi.fn(),
-    actualizarDisciplina: vi.fn(),
   },
 }));
 
@@ -63,64 +62,26 @@ describe('Página de una disciplina', () => {
     substationAdmin.aniosCronograma.mockResolvedValue({ anioActual: 2026 });
   });
 
-  it('«Cómo se registra»: cada interruptor como pregunta, con su respuesta y lo que provoca', async () => {
-    const { container } = abrir('ELECTROMECANICO');
+  it('no tiene «Cómo se registra»: abre en Conjuntos, o en Actividades si la disciplina no los usa', async () => {
+    const { container, unmount } = abrir('ELECTROMECANICO', 'seccion=registro');
     expect(await screen.findByRole('heading', { name: 'Electromecánico' })).toBeTruthy();
     expect(container.querySelector('.migas').textContent.replace(/\s+/g, ' ').trim()).toBe('Configuración › Disciplinas › Electromecánico');
-    const fila = screen.getByText('¿Los operarios la registran desde el celular?').closest('[role=row]');
-    expect(screen.getByRole('combobox', { name: '¿Los operarios la registran desde el celular?' }).selectedOptions[0].textContent).toBe('No');
-    expect(fila.textContent).toContain('se registra solo desde la web');
-    expect(screen.getByRole('combobox', { name: '¿Se elige conjunto en la visita?' }).selectedOptions[0].textContent).toBe('Debe elegir');
-    expect(screen.getByRole('button', { name: 'Guardar' }).disabled).toBe(true);
-  });
+    expect(screen.queryByText('Cómo se registra')).toBeNull();
+    expect(screen.queryByText('¿Los operarios la registran desde el celular?')).toBeNull();
+    expect(screen.getByRole('tab', { name: /Conjuntos/ }).getAttribute('aria-selected')).toBe('true');
+    unmount();
 
-  it('«Cómo se registra» se cambia y guarda solo lo que cambió (PUT /disciplinas)', async () => {
-    const actual = get(disciplinas).find((d) => d.codigo === 'ELECTROMECANICO');
-    substationAdmin.actualizarDisciplina.mockResolvedValue({ ...actual, capturaMovil: true });
-    abrir('ELECTROMECANICO');
-    await screen.findByRole('heading', { name: 'Electromecánico' });
-
-    const celular = screen.getByRole('combobox', { name: '¿Los operarios la registran desde el celular?' });
-    await fireEvent.change(celular, { target: { value: celular.options[0].value } });
-    // Lo que provoca cambia mientras se elige.
-    expect(screen.getByText('La ven todos los operarios en el celular.')).toBeTruthy();
-    expect(screen.getByText('Cambios sin guardar.')).toBeTruthy();
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    expect(substationAdmin.actualizarDisciplina).toHaveBeenCalledWith('ELECTROMECANICO', { capturaMovil: true });
-    await waitFor(() => expect(get(disciplinas).find((d) => d.codigo === 'ELECTROMECANICO').capturaMovil).toBe(true));
-    expect(screen.queryByText('Cambios sin guardar.')).toBeNull();
-  });
-
-  it('avisa antes de guardar una combinación sin sentido, y muestra el 409 del servidor', async () => {
-    substationAdmin.actualizarDisciplina.mockRejectedValue(new Error('Electromecánico tiene 2 conjuntos activos: desactívalos antes de dejar de pedir conjunto'));
-    abrir('ELECTROMECANICO');
-    await screen.findByRole('heading', { name: 'Electromecánico' });
-
-    const conjuntos = screen.getByRole('combobox', { name: '¿Se elige conjunto en la visita?' });
-    const no = [...conjuntos.options].findIndex((o) => o.textContent === 'No');
-    await fireEvent.change(conjuntos, { target: { value: conjuntos.options[no].value } });
-    // Hoja de vida sin conjunto: avisa y no deja guardar.
-    const equipos = screen.getByRole('combobox', { name: '¿Sus equipos tienen hoja de vida?' });
-    const si = [...equipos.options].findIndex((o) => o.textContent === 'Sí');
-    await fireEvent.change(equipos, { target: { value: equipos.options[si].value } });
-    expect(screen.getByRole('note').textContent).toMatch(/tiene que elegir conjunto/);
-    expect(screen.getByRole('button', { name: 'Guardar' }).disabled).toBe(true);
-    await fireEvent.change(equipos, { target: { value: equipos.options[1 - si].value } });
-    expect(screen.queryByRole('note')).toBeNull();
-    await fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByText(/2 conjuntos activos/)).toBeTruthy();
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
-    expect(screen.getByRole('combobox', { name: '¿Se elige conjunto en la visita?' }).selectedOptions[0].textContent).toBe('Debe elegir');
+    const civil = abrir('CIVIL').container;
+    expect(await screen.findByText('Pintura muros')).toBeTruthy();
+    expect(civil.querySelector('section[aria-label=Actividades]').hidden).toBe(false);
   });
 
   it('Civil no tiene la sección Conjuntos; sus actividades salen sin columna Disciplina', async () => {
     const { container } = abrir('CIVIL', 'seccion=actividades');
     await screen.findByRole('heading', { name: 'Civil' });
     expect(screen.queryByRole('tab', { name: /Conjuntos/ })).toBeNull();
-    expect(screen.getByRole('tab', { name: /Actividades/ }).getAttribute('aria-selected')).toBe('true');
+    // Queda una sola sección: no hace falta la barra de secciones.
+    expect(screen.queryByRole('tab')).toBeNull();
 
     expect(screen.getByText('Pintura muros')).toBeTruthy();
     expect(screen.getByText('No — solo web')).toBeTruthy();

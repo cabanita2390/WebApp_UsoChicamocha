@@ -1,4 +1,5 @@
 <script>
+  import AyudaTermino from "../../../shared/AyudaTermino.svelte";
   /**
    * Página de una estación (Configuración › Estaciones › Surba): ¿qué hay en ella?
    *   1 Datos: nombre, tipo y frecuencia base; desactivarla.
@@ -50,7 +51,7 @@
   $: datosSucios = cambio(datos, datosBase);
   $: grupos = gruposPorLinea(equipos, lineas);
   $: activos = equipos.filter((e) => e.activo);
-  $: falta = faltaPorLlenar(equipos);
+  $: falta = faltaPorLlenar(equipos, lineas);
   $: SECCIONES = [
     { id: "datos", n: 1, label: "Datos", sucio: datosSucios },
     { id: "lineas", n: 2, label: "Líneas y equipos", activa: !esNuevo, cuenta: esNuevo ? null : activos.length },
@@ -193,7 +194,7 @@
   const cols = "minmax(0,1.3fr) 130px minmax(0,1fr) minmax(0,1.4fr) 110px";
 </script>
 
-<EsperaDisciplinas>
+<EsperaDisciplinas recargar>
 <PaginaConfig {migas} volverTexto="← Estaciones" {titulo} {subtitulo} activo={estacion ? estacion.activa : null}
   secciones={SECCIONES} bind:seccion {cargando} {errorCarga} que="la estación"
   on:volver={() => irA(RUTA_CONFIGURACION)} on:ir={(e) => irA(e.detail)} on:reintentar={() => { cargando = true; cargar(); }}>
@@ -209,7 +210,7 @@
         <label class="sub-field">Nombre<input class="sub-input" bind:value={datos.nombre} maxlength="120" /></label>
         <label class="sub-field">Tipo
           <select class="sub-select" bind:value={datos.tipo}>{#each TIPOS_ESTACION as t}<option value={t.value}>{t.label}</option>{/each}</select></label>
-        <label class="sub-field">Frecuencia base
+        <label class="sub-field">Frecuencia base<AyudaTermino termino="frecuenciaBase" />
           <select class="sub-select" bind:value={datos.frecuenciaBase}>{#each FRECUENCIAS as f}<option value={f.value}>{f.label}</option>{/each}</select></label>
       </div>
       {#if error}<div class="sub-field-error" role="alert">{error}</div>{/if}
@@ -253,6 +254,8 @@
                 <strong>{g.titulo}</strong>
                 {#if g.linea && !g.linea.activo}<span class="sub-badge neu">Quitada</span>{/if}
                 {#if g.par}<span class="gris">{g.par}</span>{/if}
+                {#if g.valvulas.length}<span class="gris">{g.par ? "· " : ""}{g.valvulas.length === 1 ? "Válvula" : "Válvulas"}: {g.valvulas.join(", ")}</span>{/if}
+                {#if g.par && !g.parCompleto}<span class="sub-badge warn" title="El par motor-bomba se revisa junto: falta uno de los dos">Falta el motor o la bomba</span>{/if}
                 <span class="espacio"></span>
                 {#if g.linea}
                   {#if confirmarQuitarLinea === g.linea.id}

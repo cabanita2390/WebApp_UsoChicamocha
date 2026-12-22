@@ -5,22 +5,27 @@
    */
   import { push } from "svelte-spa-router";
   import { disciplinaLabel } from "../../../../stores/disciplinas.js";
+  import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
   import { buscarEnConfiguracion, TIPOS_RESULTADO } from "../../../../utils/configuracion.js";
 
   export let estaciones = [];
   export let equipos = [];
   export let conjuntos = [];
+  export let tipos = [];
+  /** Listas de repuestos compartidas (de todas las disciplinas). */
+  export let listas = [];
 
   let q = "";
   let abierto = false;
   let activo = 0;
-  $: resultados = buscarEnConfiguracion({ estaciones, equipos, conjuntos, disciplinaLabel }, q);
+  $: resultados = buscarEnConfiguracion({ estaciones, equipos, conjuntos, tipos, listas, disciplinaLabel }, q);
   $: (q, (activo = 0));
 
   function ir(r) {
     if (!r) return;
     abierto = false;
     q = "";
+    if (r.pestana) configuracionTab.set(r.pestana);
     push(r.ruta);
   }
 
@@ -43,7 +48,7 @@
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div class="buscador" on:focusout={(e) => !e.currentTarget.contains(e.relatedTarget) && (abierto = false)}>
-  <input class="sub-buscar-tabla" type="search" bind:value={q} placeholder="Buscar en Configuración: estación, equipo, serie, elemento…"
+  <input class="sub-buscar-tabla" type="search" bind:value={q} placeholder="Buscar en Configuración: estación, equipo, serie, tipo, elemento, referencia…"
     aria-label="Buscar en Configuración" role="combobox" aria-expanded={abierto && q.trim().length >= 2} aria-controls="resultados-config"
     autocomplete="off" on:input={() => (abierto = true)} on:focus={() => (abierto = true)} on:keydown={tecla} />
   {#if abierto && q.trim().length >= 2}

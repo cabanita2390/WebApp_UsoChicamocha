@@ -47,7 +47,7 @@
           : e === "bad"
             ? { ...BADGE.bad, g: "✕", l: "No ejecutada" }
             : anio === hoy.anioActual && c.mes === hoy.mesActual
-              ? { ...BADGE.warn, g: "⧗", l: "En curso" }
+              ? { ...BADGE.warn, g: "⧗", l: "Pendiente (mes actual)" }
               : c.mes == null
                 ? { ...BADGE.neu, g: "○", l: "Hasta el 31/12" }
                 : { ...BADGE.neu, g: "○", l: "Programada" },

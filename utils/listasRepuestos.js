@@ -12,12 +12,16 @@ export function referenciasDe(lista) {
         unidad: r.unidad ?? "unidad",
         vida: vidaUtilAValor(r),
         provisional: !!r.provisional,
+        // Cuántas visitas la usaron y quién la escribió y cuándo (solo en las por revisar): los pone el back.
+        visitas: r.visitas ?? null,
+        operario: r.operario ?? null,
+        fecha: r.fecha ?? null,
         i,
     }));
     return filas.sort((a, b) => Number(b.provisional) - Number(a.provisional) || a.i - b.i).map(({ i, ...r }) => r);
 }
 
-export const referenciaVacia = () => ({ id: null, nombre: "", unidad: "unidad", vida: "", provisional: false });
+export const referenciaVacia = () => ({ id: null, nombre: "", unidad: "unidad", vida: "", provisional: false, visitas: null, operario: null, fecha: null });
 
 /** Lo que se envía: la lista completa de referencias (reemplaza la anterior), sin filas vacías. */
 export const cuerpoLista = ({ disciplina, nombre, referencias }) => ({

@@ -6,6 +6,8 @@
    *   2 Preventivo: actividad, periodicidad (escrita o tomada de un repuesto) y materiales.
    *   3 Equipos de este tipo: solo lectura, cada uno lleva a su página.
    * Cada sección se guarda entera. «nuevo» crea el tipo con su nombre y sus componentes.
+   * Un componente guardado que es una pieza que se cambia («Retenedor», «Rodamiento 6313-C3») puede volverse repuesto
+   * de un elemento con «Crear como repuesto»: así el celular lo ofrece en el paso «Repuestos» de la visita.
    */
   import { push, replace, querystring } from "svelte-spa-router";
   import { auth } from "../../../../stores/auth.js";
@@ -13,12 +15,14 @@
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
   import { disciplinas } from "../../../../stores/disciplinas.js";
-  import { RUTA_CONFIGURACION, rutaTipoEquipo, rutaEquipo } from "../../../../utils/configuracion.js";
+  import { RUTA_CONFIGURACION, rutaTipoEquipo, rutaEquipo, rutaListaRepuestos } from "../../../../utils/configuracion.js";
   import { cambio } from "../../../../utils/conjuntoPagina.js";
   import { lugarTexto } from "../../../../utils/equipoPagina.js";
   import {
     componentesDe, preventivoDe, componenteVacio, preventivoVacio, cuerpoComponentes, cuerpoPreventivo,
     problemaComponentes, problemaPreventivo, repuestosConVida,
+    tieneReferencia, nombreSugerido, elementosConRepuestos, yaEsRepuesto, elementoSugerido, vidaSugerida,
+    cuerpoRepuestoDesdeTipo,
   } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
@@ -44,6 +48,12 @@
   let guardando = "";
   let errores = { componentes: "", preventivo: "" };
   let confirmarQuitar = false;
+  /** Elementos que pueden llevar repuestos (de los conjuntos de las disciplinas con repuestos). */
+  let elementosRep = [];
+  /** El componente que se está volviendo repuesto (su id) y lo que se escribe en el panel. */
+  let nuevoRep = null;
+  let creandoRep = false;
+  let errorRep = "";
 
   $: compSucio = nombre !== nombreBase || cambio(componentes, componentesBase);
   $: prevSucio = cambio(preventivo, preventivoBase);
@@ -73,12 +83,14 @@
     errorCarga = "";
     try {
       const conRepuestos = $disciplinas.filter((d) => d.usaRepuestos).map((d) => d.codigo);
-      const [tipos, eqs, listas] = await Promise.all([
+      const [tipos, eqs, listas, conjuntos] = await Promise.all([
         esNuevo ? Promise.resolve([]) : substationAdmin.listarTiposEquipo(),
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
         Promise.all(conRepuestos.map((d) => substationAdmin.listarListasRepuestos(d).catch(() => []))),
+        esNuevo || !conRepuestos.length ? Promise.resolve([]) : substationAdmin.listarConjuntos().catch(() => []),
       ]);
       repuestos = repuestosConVida(listas.flat().filter((l) => l.activa));
+      elementosRep = elementosConRepuestos(conjuntos ?? [], conRepuestos);
       if (esNuevo) {
         aplicar(null);
         componentes = [componenteVacio()];
@@ -171,10 +183,59 @@
     }
   }
 
+  // ---- Crear como repuesto ----
+  /** Los conjuntos de los equipos de este tipo: ahí se busca primero el elemento que se propone. */
+  $: conjuntosDelTipo = [...new Set(equipos.filter((e) => e.activo).flatMap((e) => e.conjuntoIds ?? [e.conjuntoId]))];
+  /** Solo los componentes ya guardados y sin tocar (el panel usa lo que está en el servidor). */
+  $: guardado = (c) => c.id != null && componentesBase.some((b) => b.id === c.id && b.descripcion === c.descripcion);
+  $: dondeYa = (c) => yaEsRepuesto(c.descripcion, elementosRep);
+
+  function abrirRepuesto(c) {
+    const vida = vidaSugerida(c.descripcion, preventivoBase);
+    nuevoRep = {
+      componenteId: c.id, descripcion: c.descripcion,
+      elemento: elementoSugerido(c.descripcion, elementosRep, conjuntosDelTipo) ?? "",
+      nombre: nombreSugerido(c.descripcion), unidad: "",
+      vida: vida ? String(vida.valor) : "", unidadVida: vida?.unidad ?? "horas",
+    };
+    errorRep = "";
+  }
+
+  $: elementoElegido = nuevoRep ? elementosRep.find((e) => e.valor === nuevoRep.elemento) : null;
+  $: cuerpoRep = nuevoRep ? cuerpoRepuestoDesdeTipo(nuevoRep) : null;
+
+  async function crearRepuesto() {
+    if (!cuerpoRep || creandoRep) return;
+    creandoRep = true;
+    errorRep = "";
+    try {
+      const r = await substationAdmin.crearRepuestoDesdeTipo(tipo.id, cuerpoRep);
+      const donde = elementoElegido?.lista ? `la lista ${elementoElegido.lista}` : elementoElegido?.texto;
+      flash(`${r?.nombre ?? cuerpoRep.nombre} ahora es repuesto de ${donde}: el celular lo ofrece al marcar ese elemento`);
+      elementosRep = elementosRep.map((e) => (e.valor === nuevoRep.elemento
+        || (elementoElegido?.lista && e.lista === elementoElegido.lista)
+        ? { ...e, repuestos: [...e.repuestos, r?.nombre ?? cuerpoRep.nombre] } : e));
+      nuevoRep = null;
+    } catch (e) {
+      errorRep = e.message;
+    } finally {
+      creandoRep = false;
+    }
+  }
+
   const periodicidadDe = (p) => repuestos.find((r) => String(r.id) === p.repuestoId)?.periodicidad || p.periodicidadRepuesto;
   // Un repuesto que ya no está en las listas activas sigue saliendo mientras la fila lo use.
   $: opcionesRepuesto = (p) => (p.repuestoId && !repuestos.some((r) => String(r.id) === p.repuestoId)
     ? [{ id: Number(p.repuestoId), nombre: p.repuestoNombre || `Repuesto ${p.repuestoId}` }, ...repuestos] : repuestos);
+
+  /** «Cambiar allá»: la periodicidad se cambia en la referencia, en la pestaña Repuestos. */
+  function cambiarAlla(p) {
+    const r = repuestos.find((x) => String(x.id) === p.repuestoId);
+    if (!r?.listaId) return;
+    if (prevSucio && !confirm("Hay cambios sin guardar en el preventivo. ¿Salir sin guardarlos?")) return;
+    configuracionTab.set("rep");
+    push(rutaListaRepuestos(r.listaId, r.disciplina));
+  }
 
   function irA(ruta) {
     if (ruta === RUTA_CONFIGURACION) configuracionTab.set("tipos");
@@ -187,7 +248,7 @@
   ];
 </script>
 
-<EsperaDisciplinas>
+<EsperaDisciplinas recargar>
 <PaginaConfig {migas} volverTexto="← Tipos de equipo" {titulo} {subtitulo} activo={tipo ? tipo.activo : null}
   secciones={SECCIONES} bind:seccion {cargando} {errorCarga} que="el tipo de equipo"
   on:volver={() => irA(RUTA_CONFIGURACION)} on:ir={(e) => irA(e.detail)} on:reintentar={() => { cargando = true; cargar(); }}>
@@ -204,7 +265,7 @@
         <span class="sub-field-hint">«Tipo de equipo», no «Modelo»: el modelo del fabricante va en la ficha de cada equipo.</span>
       </label>
       <table class="tabla">
-        <thead><tr><th class="c-orden">Orden</th><th class="c-cod">Código</th><th>Descripción</th><th class="c-cant">Cantidad</th><th class="c-quitar"><span class="sr">Quitar</span></th></tr></thead>
+        <thead><tr><th class="c-orden">Orden</th><th class="c-cod">Código</th><th>Descripción</th><th class="c-cant">Cantidad</th>{#if elementosRep.length}<th class="c-rep">Repuesto</th>{/if}<th class="c-quitar"><span class="sr">Quitar</span></th></tr></thead>
         <tbody>
           {#each componentes as c, i}
             <tr>
@@ -215,13 +276,54 @@
               <td><input class="sub-input" bind:value={c.codigo} maxlength="40" aria-label="Código del componente {i + 1}" /></td>
               <td><input class="sub-input" bind:value={c.descripcion} maxlength="300" placeholder="Ej. Impulsor" aria-label="Descripción del componente {i + 1}" /></td>
               <td><input class="sub-input" bind:value={c.cantidad} maxlength="40" placeholder="Ej. 1" aria-label="Cantidad del componente {i + 1}" /></td>
+              {#if elementosRep.length}
+                <td class="c-rep">
+                  {#if guardado(c) && dondeYa(c)}
+                    <span class="gris" title="El celular ya lo ofrece al marcar ese elemento">Ya es repuesto de {dondeYa(c)}</span>
+                  {:else if guardado(c) && tieneReferencia(c.descripcion)}
+                    <button type="button" class="enlace" aria-label="Crear «{c.descripcion}» como repuesto"
+                      on:click={() => abrirRepuesto(c)}>Crear como repuesto</button>
+                  {/if}
+                </td>
+              {/if}
               <td class="c-quitar"><button type="button" class="quitar" aria-label="Quitar componente {i + 1}" on:click={() => (componentes = componentes.filter((_, k) => k !== i))}>Quitar</button></td>
             </tr>
           {:else}
-            <tr><td colspan="5" class="gris">Sin componentes: la sección sale vacía en el F18, como el papel.</td></tr>
+            <tr><td colspan={elementosRep.length ? 6 : 5} class="gris">Sin componentes: la sección sale vacía en el F18, como el papel.</td></tr>
           {/each}
         </tbody>
       </table>
+      {#if nuevoRep}
+        <div class="panel-rep" role="group" aria-label="Crear como repuesto">
+          <span class="sec-titulo">«{nuevoRep.descripcion}» como repuesto</span>
+          <span class="sec-ayuda">Queda en el elemento que elijas: el operario lo verá en el paso «Repuestos» cuando marque ese elemento. La ficha F18 no cambia.</span>
+          <div class="campos-rep">
+            <label class="sub-field">Elemento
+              <select class="sub-select" bind:value={nuevoRep.elemento} aria-label="Elemento del repuesto">
+                <option value="">Elige…</option>
+                {#each elementosRep as e (e.valor)}<option value={e.valor}>{e.texto}</option>{/each}
+              </select>
+              {#if elementoElegido?.lista}<span class="sub-field-hint">Usa la lista «{elementoElegido.lista}»: el repuesto va a la lista y lo ven todos los elementos que la usan.</span>{/if}
+            </label>
+            <label class="sub-field">Nombre<input class="sub-input" bind:value={nuevoRep.nombre} maxlength="200" aria-label="Nombre del repuesto" /></label>
+            <label class="sub-field">Se cambia cada
+              <span class="vida">
+                <input class="sub-input" type="number" min="1" bind:value={nuevoRep.vida} placeholder="Sin vida útil" aria-label="Vida útil del repuesto" />
+                <select class="sub-select" bind:value={nuevoRep.unidadVida} aria-label="Unidad de la vida útil">
+                  <option value="horas">horas</option><option value="meses">meses</option>
+                </select>
+              </span>
+            </label>
+            <label class="sub-field">Unidad<input class="sub-input" bind:value={nuevoRep.unidad} maxlength="30" placeholder="unidad" aria-label="Unidad del repuesto" /></label>
+          </div>
+          {#if errorRep}<div class="sub-field-error" role="alert">{errorRep}</div>{/if}
+          <div class="acciones-rep">
+            <button type="button" class="sub-btn" disabled={creandoRep} on:click={() => (nuevoRep = null)}>Cancelar</button>
+            <button type="button" class="sub-btn-primary" disabled={!cuerpoRep || creandoRep} on:click={crearRepuesto}>
+              {creandoRep ? "Creando…" : "Crear repuesto"}</button>
+          </div>
+        </div>
+      {/if}
       <button type="button" class="sub-btn agregar" on:click={() => (componentes = [...componentes, componenteVacio()])}>+ Agregar componente</button>
       <span class="sub-field-hint">La cantidad es texto, como en el papel: «5 vueltas de ½" × 28 cm».</span>
       {#if errores.componentes}<div class="sub-field-error" role="alert">{errores.componentes}</div>{/if}
@@ -258,7 +360,8 @@
                 {#each opcionesRepuesto(p) as r (r.id)}<option value={String(r.id)}>De {r.nombre}</option>{/each}
               </select>
               {#if p.repuestoId}
-                <span class="sub-field-hint">Sale «{periodicidadDe(p) || "—"}» en la ficha.</span>
+                <span class="sub-field-hint">Sale «{periodicidadDe(p) || "—"}» en la ficha. Lo toma de Repuestos › {opcionesRepuesto(p).find((r) => String(r.id) === p.repuestoId)?.nombre ?? p.repuestoNombre}.
+                  {#if repuestos.some((r) => String(r.id) === p.repuestoId && r.listaId)}<button type="button" class="enlace-alla" on:click={() => cambiarAlla(p)}>Cambiar allá</button>{/if}</span>
               {:else}
                 <input class="sub-input" bind:value={p.periodicidad} maxlength="80" placeholder="Ej. Diario (operador); quincenal (mecánico)" aria-label="Periodicidad escrita {i + 1}" />
               {/if}
@@ -321,6 +424,16 @@
 </EsperaDisciplinas>
 
 <style>
+  .enlace-alla {
+    all: unset;
+    cursor: pointer;
+    color: #1f5fae;
+    font-weight: 600;
+  }
+  .enlace-alla:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
+  }
   .nombre-tipo {
     max-width: 420px;
   }
@@ -348,6 +461,33 @@
   }
   .c-cant {
     width: 200px;
+  }
+  .c-rep {
+    width: 220px;
+    font-size: 13px;
+  }
+  .panel-rep {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid #d9e4f2;
+    border-radius: 8px;
+    background: #f7faff;
+  }
+  .campos-rep {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.6fr);
+    gap: 10px;
+  }
+  .vida {
+    display: flex;
+    gap: 6px;
+  }
+  .acciones-rep {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
   }
   .c-quitar {
     width: 64px;
@@ -423,7 +563,8 @@
     gap: 8px;
   }
   @media (max-width: 860px) {
-    .prev {
+    .prev,
+    .campos-rep {
       grid-template-columns: 1fr;
     }
   }

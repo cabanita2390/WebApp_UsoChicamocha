@@ -41,6 +41,7 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     cambiarEstadoSubsistema: vi.fn(),
     listarMotivosRetraso: vi.fn(() => Promise.resolve([])),
     listarTiposEquipo: vi.fn(() => Promise.resolve([])),
+    listarListasRepuestos: vi.fn(() => Promise.resolve([])),
     porRevisar: vi.fn(() => Promise.resolve({ elementos: [], repuestos: [], criticos: [], total: 0 })),
   },
 }));
@@ -246,6 +247,21 @@ describe('SubestacionesConfiguracion', () => {
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/conjunto/21');
     await fireEvent.input(caja, { target: { value: 'zzz' } });
     expect(screen.getByText('Nada coincide con «zzz».')).toBeTruthy();
+  });
+
+  it('el buscador general encuentra las referencias de las listas, pedidas por disciplina', async () => {
+    disciplinas.set(DISCIPLINAS_FIXTURE.map((d) => ({ ...d, usaRepuestos: d.codigo === 'ELECTROMECANICO' })));
+    substationAdmin.listarListasRepuestos.mockImplementation(async (d) => (d === 'ELECTROMECANICO'
+      ? [{ id: 1, nombre: 'Rodamientos', disciplina: d, activa: true, usadaEn: [], repuestos: [{ id: 5, nombre: '6313 C3', activa: true }] }]
+      : []));
+    render(SubestacionesConfiguracion);
+    await screen.findByText('Ayalas');
+
+    await waitFor(() => expect(substationAdmin.listarListasRepuestos).toHaveBeenCalledWith('ELECTROMECANICO'));
+    expect(substationAdmin.listarListasRepuestos).not.toHaveBeenCalledWith(undefined);
+    await fireEvent.input(screen.getByRole('combobox', { name: 'Buscar en Configuración' }), { target: { value: '6313' } });
+    expect((await screen.findAllByText(/6313 C3/)).length).toBeGreaterThan(0);
+    disciplinas.set(DISCIPLINAS_FIXTURE);
   });
 
   it('Disciplinas: una fila por disciplina con conjuntos y actividades activos; la fila abre su página', async () => {

@@ -4,7 +4,8 @@
    * ElementosDelConjunto. Lo escrito por un operario con «Otro» sale «Por revisar»: se deja como nuevo o se une
    * con uno que ya existe (eso lo hace el padre, porque se guarda ya en el servidor).
    */
-  import { opcionesVidaUtil, UNIDADES } from "../../../../utils/hojaVida.js";
+  import { UNIDADES } from "../../../../utils/hojaVida.js";
+  import SelectVidaUtil from "./SelectVidaUtil.svelte";
   import { createEventDispatcher } from "svelte";
 
   const dispatch = createEventDispatcher();
@@ -43,9 +44,7 @@
         Cambio total de «{elemento.nombre}»
         <span class="sub-field-hint">Cuando el operario cambia el elemento entero, no solo una pieza. Lo que se le había cambiado antes queda reemplazado.</span>
       </span>
-      <select class="sub-select" bind:value={elemento.vida} aria-label="Se cambia cada, cambio total de {elemento.nombre}">
-        {#each opcionesVidaUtil(elemento.vida) as o}<option value={o.value}>{o.label}</option>{/each}
-      </select>
+      <SelectVidaUtil bind:value={elemento.vida} ariaLabel="Se cambia cada, cambio total de {elemento.nombre}" />
       <span></span><span></span>
     </div>
   </div>
@@ -61,7 +60,7 @@
         {#if r.provisional}
           <span class="rep-acciones">
             {#if otrosConfirmados(r).length}
-              <select class="sub-select" aria-label="Unir con" on:change={(e) => dispatch("unir", { j, destinoId: e.currentTarget.value })}>
+              <select class="sub-select" aria-label="Unir con" on:change={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; dispatch("unir", { j, destinoId: v }); }}>
                 <option value="">Es…</option>
                 {#each otrosConfirmados(r) as o (o.id)}
                   <option value={o.id}>Es «{o.nombre}»</option>
@@ -71,9 +70,7 @@
             <button type="button" class="sub-btn" on:click={() => aceptar(j)}>Dejarlo como nuevo</button>
           </span>
         {:else}
-          <select class="sub-select" bind:value={r.vida} aria-label="Se cambia cada">
-            {#each opcionesVidaUtil(r.vida) as o}<option value={o.value}>{o.label}</option>{/each}
-          </select>
+          <SelectVidaUtil bind:value={r.vida} />
           <select class="sub-select" bind:value={r.unidad} aria-label="Unidad">
             {#each UNIDADES.includes(r.unidad) ? UNIDADES : [...UNIDADES, r.unidad] as u}<option value={u}>{u}</option>{/each}
           </select>

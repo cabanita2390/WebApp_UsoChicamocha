@@ -22,6 +22,8 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     crearTipoEquipo: vi.fn(),
     actualizarTipoEquipo: vi.fn(),
     cambiarEstadoTipoEquipo: vi.fn(),
+    listarConjuntos: vi.fn(),
+    crearRepuestoDesdeTipo: vi.fn(),
   },
 }));
 
@@ -58,6 +60,7 @@ describe('Página de un tipo de equipo', () => {
     substationAdmin.listarTiposEquipo.mockResolvedValue([BOMBA]);
     substationAdmin.listarEquipos.mockResolvedValue(EQUIPOS);
     substationAdmin.listarListasRepuestos.mockResolvedValue(LISTAS);
+    substationAdmin.listarConjuntos.mockResolvedValue([]);
     substationAdmin.actualizarTipoEquipo.mockImplementation(async (id, b) => ({
       ...BOMBA, nombre: b.nombre,
       ...(b.componentes ? { componentes: b.componentes.map((c, i) => ({ ...c, id: c.id ?? 100 + i })) } : {}),
@@ -102,7 +105,7 @@ describe('Página de un tipo de equipo', () => {
     await fireEvent.click(screen.getByText('+ Agregar actividad'));
     await fireEvent.input(screen.getByLabelText('Actividad 2'), { target: { value: 'Cambio de rodamientos' } });
     await fireEvent.change(screen.getByLabelText('Periodicidad de la actividad 2'), { target: { value: '12' } });
-    expect(screen.getByText('Sale «Cada 5000 horas» en la ficha.')).toBeTruthy();
+    expect(screen.getByText(/Sale «Cada 5000 horas» en la ficha\. Lo toma de Repuestos › /)).toBeTruthy();
     await fireEvent.click(screen.getByText('Guardar preventivo'));
 
     await waitFor(() => expect(substationAdmin.actualizarTipoEquipo).toHaveBeenCalledWith(3, {
@@ -111,6 +114,22 @@ describe('Página de un tipo de equipo', () => {
         { id: null, actividad: 'Cambio de rodamientos', periodicidad: null, materiales: null, repuestoId: 12 },
       ],
     }));
+  });
+
+  it('una fila ligada a un repuesto dice de dónde lo toma y «Cambiar allá» abre esa lista', async () => {
+    abrir('3', 'seccion=preventivo');
+    await screen.findByDisplayValue('Engrase');
+    await waitFor(() => expect(substationAdmin.listarListasRepuestos).toHaveBeenCalled());
+    await fireEvent.click(screen.getByText('+ Agregar actividad'));
+    await fireEvent.change(screen.getByLabelText('Periodicidad de la actividad 2'), { target: { value: '12' } });
+    expect(screen.getByText(/Lo toma de Repuestos › Rodamientos › 6313-C3/)).toBeTruthy();
+    // Hay un cambio sin guardar: pregunta antes de salir.
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await fireEvent.click(screen.getByRole('button', { name: 'Cambiar allá' }));
+    expect(confirmar).toHaveBeenCalled();
+    expect(get(configuracionTab)).toBe('rep');
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion?lista=4&disciplina=ELECTROMECANICO');
+    confirmar.mockRestore();
   });
 
   it('Equipos de este tipo: solo los suyos, cada uno lleva a su página', async () => {
@@ -151,5 +170,58 @@ describe('Página de un tipo de equipo', () => {
     await fireEvent.click(await screen.findByText('← Tipos de equipo'));
     expect(get(configuracionTab)).toBe('tipos');
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion');
+  });
+
+  describe('Crear como repuesto', () => {
+    const CONJUNTOS = [{ id: 5, nombre: 'Bomba', disciplina: 'ELECTROMECANICO', activa: true, elementos: [
+      { id: 12, nombre: 'Rodamientos', repuestos: [{ id: 12, nombre: '6313-C3' }] },
+      { id: 13, nombre: 'Sello mecánico', repuestos: [] },
+    ] }];
+    const CON_PIEZAS = { ...BOMBA, componentes: [
+      ...BOMBA.componentes,
+      { id: 2, codigo: null, descripcion: 'Rodamiento 6313-C3', cantidad: '2' },
+      { id: 3, codigo: null, descripcion: 'Retenedor', cantidad: '1' },
+      { id: 4, codigo: null, descripcion: 'Carcasa', cantidad: '1' },
+    ], preventivo: [{ id: 5, actividad: 'Cambio de retenedores', periodicidad: 'Cada 4000 horas', materiales: null, repuestoId: null }] };
+
+    beforeEach(() => {
+      substationAdmin.listarTiposEquipo.mockResolvedValue([CON_PIEZAS]);
+      substationAdmin.listarConjuntos.mockResolvedValue(CONJUNTOS);
+      substationAdmin.crearRepuestoDesdeTipo.mockResolvedValue({ id: 90, nombre: 'Retenedor' });
+    });
+
+    it('dice cuál ya es repuesto y ofrece crear el que no, con elemento y vida propuestos', async () => {
+      abrir('3');
+      expect(await screen.findByText('Ya es repuesto de Bomba › Rodamientos')).toBeTruthy();
+      expect(screen.queryByLabelText('Crear «Carcasa» como repuesto')).toBeNull();
+      await fireEvent.click(screen.getByLabelText('Crear «Retenedor» como repuesto'));
+
+      expect(screen.getByLabelText('Elemento del repuesto').value).toBe('5:13');
+      expect(screen.getByLabelText('Nombre del repuesto').value).toBe('Retenedor');
+      expect(screen.getByLabelText('Vida útil del repuesto').value).toBe('4000');
+      await fireEvent.click(screen.getByText('Crear repuesto'));
+
+      await waitFor(() => expect(substationAdmin.crearRepuestoDesdeTipo).toHaveBeenCalledWith(3, {
+        conjuntoId: 5, elementoId: 13, nombre: 'Retenedor', unidad: null, vidaUtilMeses: null, vidaUtilHoras: 4000 }));
+      expect(get(subestacionesToast)?.text).toMatch(/Retenedor ahora es repuesto de Bomba › Sello mecánico/);
+      expect(await screen.findByText('Ya es repuesto de Bomba › Sello mecánico')).toBeTruthy();
+    });
+
+    it('si el servidor lo rechaza, el panel muestra por qué y sigue abierto', async () => {
+      substationAdmin.crearRepuestoDesdeTipo.mockRejectedValue(new Error('«Retenedor» ya es repuesto de «Sello mecánico»'));
+      abrir('3');
+      await fireEvent.click(await screen.findByLabelText('Crear «Retenedor» como repuesto'));
+      await fireEvent.click(screen.getByText('Crear repuesto'));
+      expect(await screen.findByText('«Retenedor» ya es repuesto de «Sello mecánico»')).toBeTruthy();
+      expect(screen.getByText('Crear repuesto')).toBeTruthy();
+    });
+
+    it('sin disciplinas con repuestos no aparece la columna', async () => {
+      disciplinas.set(DISCIPLINAS.map((d) => ({ ...d, usaRepuestos: false })));
+      abrir('3');
+      expect(await screen.findByDisplayValue('Retenedor')).toBeTruthy();
+      expect(screen.queryByText('Repuesto')).toBeNull();
+      expect(substationAdmin.listarConjuntos).not.toHaveBeenCalled();
+    });
   });
 });

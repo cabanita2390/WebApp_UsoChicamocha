@@ -63,11 +63,23 @@ export const CLAVE_ORGANIZACION_VISTA = "subestaciones.configuracion.organizacio
  * de un solo uso (escritas en una orden) no llegan en la lista.
  */
 export function filasDisciplinas(disciplinas, conjuntos, actividades) {
-    return disciplinas.map((d) => ({
-        ...d,
-        nConjuntos: conjuntos.filter((c) => c.disciplina === d.codigo && c.activa).length,
-        nActividades: actividades.filter((a) => a.disciplina === d.codigo && a.activa).length,
-    }));
+    return disciplinas.map((d) => {
+        const nConjuntos = conjuntos.filter((c) => c.disciplina === d.codigo && c.activa).length;
+        return {
+            ...d,
+            nConjuntos,
+            sinConjuntos: sinConjuntosActivos(d, nConjuntos),
+            nActividades: actividades.filter((a) => a.disciplina === d.codigo && a.activa).length,
+        };
+    });
+}
+
+export const AVISO_SIN_CONJUNTOS = "Sin conjuntos: el celular no podrá registrar esta disciplina";
+
+/** La disciplina pide conjuntos (OPCIONAL u OBLIGATORIO) y no tiene ninguno activo. */
+export function sinConjuntosActivos(disciplina, nConjuntosActivos) {
+    const pide = disciplina?.conjuntos === "OPCIONAL" || disciplina?.conjuntos === "OBLIGATORIO";
+    return pide && !nConjuntosActivos;
 }
 
 /** «Debe elegir», «Puede elegir» o «No»: la pregunta «¿Se elige conjunto en la visita?». */
@@ -77,108 +89,23 @@ export function textoConjuntos(valor) {
     return "No";
 }
 
-/** Respuestas de un interruptor Sí / No. */
-const SI_NO = [{ value: true, label: "Sí" }, { value: false, label: "No" }];
-/** Respuestas de «¿Se elige conjunto en la visita?». */
-export const OPCIONES_CONJUNTOS = ["OBLIGATORIO", "OPCIONAL", "NO"].map((v) => ({ value: v, label: textoConjuntos(v) }));
-
-/** Lo que se edita en «Cómo se registra» (PUT /disciplinas/{codigo}). */
-export const CAMPOS_REGISTRO = ["capturaMovil", "conjuntos", "usaEquipos", "usaRepuestos", "usaCriticos", "usaEstado"];
-
-/** Los valores actuales de una disciplina, para el formulario. */
-export function registroDe(d) {
-    return {
-        capturaMovil: !!d?.capturaMovil,
-        conjuntos: d?.conjuntos ?? "NO",
-        usaEquipos: !!d?.usaEquipos,
-        usaRepuestos: !!d?.usaRepuestos,
-        usaCriticos: !!d?.usaCriticos,
-        usaEstado: !!d?.usaEstado,
-    };
-}
-
-/** Solo lo que cambió (el back deja igual lo que no viene); {} si nada. */
-export function cambiosRegistro(base, borrador) {
-    return Object.fromEntries(CAMPOS_REGISTRO.filter((c) => base[c] !== borrador[c]).map((c) => [c, borrador[c]]));
-}
-
-/**
- * Por qué una respuesta no se puede elegir con lo demás como está (las mismas reglas del back, para
- * avisar antes de guardar); null si se puede.
- */
-export function problemaRegistro(r, usaElementos) {
-    if (r.usaEquipos && r.conjuntos === "NO") return "Para que sus equipos tengan hoja de vida, la visita tiene que elegir conjunto.";
-    if (r.usaRepuestos && !r.usaEquipos) return "Los repuestos se anotan en la hoja de vida de un equipo: primero «¿Sus equipos tienen hoja de vida?».";
-    if ((r.usaCriticos || r.usaEstado) && !usaElementos) return "El componente crítico y el estado se preguntan por elemento, y esta disciplina no marca elementos.";
-    return null;
-}
-
-/**
- * «Cómo se registra» una disciplina: cada interruptor escrito como pregunta, con su respuesta, lo que
- * provoca, el campo que la guarda y sus opciones (Configuración los cambia con PUT /disciplinas).
- */
-export function comoSeRegistra(d) {
-    const si = (v) => (v ? "Sí" : "No");
-    return [
-        {
-            campo: "capturaMovil",
-            opciones: SI_NO,
-            pregunta: "¿Los operarios la registran desde el celular?",
-            respuesta: si(d.capturaMovil),
-            consecuencia: d.capturaMovil ? "La ven todos los operarios en el celular." : "No sale en el celular: se registra solo desde la web.",
-        },
-        {
-            campo: "conjuntos",
-            opciones: OPCIONES_CONJUNTOS,
-            pregunta: "¿Se elige conjunto en la visita?",
-            respuesta: textoConjuntos(d.conjuntos),
-            consecuencia: "Celular · paso 2 «¿Qué se intervino?».",
-        },
-        {
-            campo: "usaEquipos",
-            opciones: SI_NO,
-            pregunta: "¿Sus equipos tienen hoja de vida?",
-            respuesta: si(d.usaEquipos),
-            consecuencia: d.usaEquipos ? "Pregunta «¿Cuál?» y llena el F18." : "Las visitas no se atan a un equipo.",
-        },
-        {
-            campo: "usaRepuestos",
-            opciones: SI_NO,
-            pregunta: "¿Se anotan repuestos cambiados?",
-            respuesta: si(d.usaRepuestos),
-            consecuencia: d.usaRepuestos ? "Agrega el paso «Repuestos» y las horas del horómetro." : "No hay paso «Repuestos».",
-        },
-        {
-            campo: "usaCriticos",
-            opciones: SI_NO,
-            pregunta: "¿Se pregunta por componentes críticos?",
-            respuesta: si(d.usaCriticos),
-            consecuencia: "Celular · paso «Resultado».",
-        },
-        {
-            campo: "usaEstado",
-            opciones: SI_NO,
-            pregunta: "¿Se pregunta el estado (Bueno / Regular / Malo)?",
-            respuesta: si(d.usaEstado),
-            consecuencia: "Celular · paso «Resultado», por cada elemento marcado.",
-        },
-    ];
-}
-
 const normal = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 // Referencias como «6313-C3» se encuentran también escritas «6313 c3».
 const compacto = (t) => normal(t).replace(/[\s\-_.\/]+/g, "");
 const coincide = (texto, q) => normal(texto).includes(normal(q)) || (compacto(q).length >= 3 && compacto(texto).includes(compacto(q)));
 
 /** Qué es cada resultado del buscador, en el orden en que salen. */
-export const TIPOS_RESULTADO = { est: "Estación", eq: "Equipo", conj: "Conjunto", elem: "Elemento", ref: "Referencia" };
+export const TIPOS_RESULTADO = { est: "Estación", eq: "Equipo", tipo: "Tipo de equipo", conj: "Conjunto", elem: "Elemento", ref: "Referencia" };
+
+/** Dirección de una lista compartida, abierta en la pestaña Repuestos (la pestaña la pone quien navega). */
+export const rutaListaRepuestos = (id, disciplina) => `${RUTA_CONFIGURACION}?lista=${encodeURIComponent(id)}&disciplina=${encodeURIComponent(disciplina)}`;
 
 /**
  * «Buscar en Configuración»: estaciones, equipos (por nombre o serie), conjuntos, elementos y referencias de lo que la
  * pantalla ya cargó (no hace falta servidor). Cada resultado sabe a qué página lleva:
  * [{ key, tipo, texto, detalle, ruta }], a lo sumo `max`, desde 2 letras.
  */
-export function buscarEnConfiguracion({ estaciones = [], equipos = [], conjuntos = [], disciplinaLabel = (c) => c }, q, max = 12) {
+export function buscarEnConfiguracion({ estaciones = [], equipos = [], conjuntos = [], tipos = [], listas = [], disciplinaLabel = (c) => c }, q, max = 12) {
     if (normal(q).length < 2) return [];
     const nombreEstacion = new Map(estaciones.map((s) => [s.id, s.nombre]));
     const r = [];
@@ -194,6 +121,9 @@ export function buscarEnConfiguracion({ estaciones = [], equipos = [], conjuntos
             });
         }
     }
+    for (const t of tipos) {
+        if (coincide(t.nombre, q)) r.push({ key: `tipo-${t.id}`, tipo: "tipo", texto: t.nombre, detalle: t.activo === false ? "Inactivo" : "", ruta: rutaTipoEquipo(t.id) });
+    }
     for (const c of conjuntos) {
         const de = `${c.nombre} (${disciplinaLabel(c.disciplina)})`;
         if (coincide(c.nombre, q)) r.push({ key: `conj-${c.id}`, tipo: "conj", texto: c.nombre, detalle: disciplinaLabel(c.disciplina), ruta: `${RUTA_CONFIGURACION}/conjunto/${c.id}` });
@@ -202,6 +132,15 @@ export function buscarEnConfiguracion({ estaciones = [], equipos = [], conjuntos
             if (coincide(el.nombre, q)) r.push({ key: `elem-${c.id}-${el.id}`, tipo: "elem", texto: el.nombre, detalle: `en ${de}`, ruta: partes });
             for (const rep of el.repuestos ?? []) {
                 if (coincide(rep.nombre, q)) r.push({ key: `ref-${c.id}-${rep.id}`, tipo: "ref", texto: rep.nombre, detalle: `${c.nombre} › ${el.nombre}`, ruta: partes });
+            }
+        }
+    }
+    // Referencias de las listas compartidas (pestaña Repuestos); las propias de un elemento ya salen arriba.
+    for (const l of listas) {
+        for (const rep of l.repuestos ?? []) {
+            if (coincide(rep.nombre, q)) {
+                r.push({ key: `lref-${l.id}-${rep.id}`, tipo: "ref", texto: rep.nombre, detalle: `Lista ${l.nombre} (${disciplinaLabel(l.disciplina)})`,
+                    ruta: rutaListaRepuestos(l.id, l.disciplina), pestana: "rep" });
             }
         }
     }

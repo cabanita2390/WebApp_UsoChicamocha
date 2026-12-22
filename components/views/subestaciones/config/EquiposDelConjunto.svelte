@@ -3,7 +3,7 @@
    * Sección «Equipos» de la página de un conjunto: los equipos físicos de cada estación (Motor eléctrico 3 de
    * Ayalas), agrupados por estación. Solo se ven: cada equipo se edita en su propia página (clic en su nombre) y
    * «+ Equipo en …» abre la de crear con la estación, el conjunto y el nombre propuesto. En los conjuntos de uno
-   * por estación se explica que no hay que cargarlos (nacen con la primera visita) y se ven las estaciones que
+   * por estación se explica que no hay que cargarlos (se crean con la primera visita si nadie los cargó antes) y se ven las estaciones que
    * todavía no lo tienen.
    */
   import { createEventDispatcher } from "svelte";

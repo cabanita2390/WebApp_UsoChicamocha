@@ -37,6 +37,8 @@ export function partesDe(conjunto) {
         // V61: de quién es en un par («» = falta decirlo), su propio paso en el celular y la lista compartida que usa.
         destino: e.destino ?? "",
         pasoPropio: !!e.pasoPropio,
+        // Compartido por el motor y la bomba pero UNA sola pieza (Acoplamiento): el celular no pregunta «¿En cuál?» en sus repuestos.
+        piezaUnica: !!e.piezaUnica,
         usaLista: e.listaRepuestosId != null,
         listaRepuestosId: e.listaRepuestosId != null ? String(e.listaRepuestosId) : "",
         repuestos: (e.repuestos ?? []).map((r) => ({
@@ -112,7 +114,7 @@ export function cuerpoPartes(partes, conRepuestos, { esPar = false } = {}) {
         nombre: e.nombre,
         pideDetalle: e.pideDetalle,
         pasoPropio: !!e.pasoPropio,
-        ...(esPar ? { destino: e.destino ?? "" } : {}),
+        ...(esPar ? { destino: e.destino ?? "", piezaUnica: piezaUnicaDe(e) } : {}),
         ...(conRepuestos
             ? {
                   ...valorAVidaUtil(e.vida),
@@ -126,6 +128,12 @@ export function cuerpoPartes(partes, conRepuestos, { esPar = false } = {}) {
         medidas: (e.medidas ?? []).filter((m) => String(m.nombre ?? "").trim()).map(cuerpoMedida),
     }));
 }
+
+/** «Una sola pieza para motor y bomba» solo tiene sentido en un elemento de los dos (o aún sin decir de quién es). */
+export const admitePiezaUnica = (e, esPar) => !!esPar && (!e?.destino || e.destino === "AMBOS");
+
+/** Lo que se manda: si el elemento ya es solo del motor o de la bomba, deja de ser una pieza única. */
+export const piezaUnicaDe = (e) => (e?.destino === "MOTOR" || e?.destino === "BOMBA" ? false : !!e?.piezaUnica);
 
 /** «¿De quién es?» en un par motor-bomba. */
 export const DESTINOS = [
@@ -343,4 +351,63 @@ export function resumenVidaUtil(elementos = []) {
             : "Sin vida útil definida",
         detalle: con.map((e) => `${e.nombre}: ${e.texto}`).join(" · "),
     };
+}
+
+/**
+ * Los otros conjuntos que tienen este mismo elemento (el nombre se comparte: cambiarlo en uno lo cambia en todos).
+ * @param {number|null} elementoId el elemento del catálogo; null si es nuevo
+ * @param {Array<{id, nombre, elementos}>} conjuntos todos los de Configuración
+ * @param {number|string|null} conjuntoId el conjunto que se está editando
+ * @returns {string[]} nombres de conjunto, sin repetir
+ */
+export function conjuntosConElemento(elementoId, conjuntos, conjuntoId) {
+    if (elementoId == null) return [];
+    const nombres = (conjuntos ?? [])
+        .filter((c) => String(c.id) !== String(conjuntoId) && (c.elementos ?? []).some((e) => e.id === elementoId))
+        .map((c) => c.nombre);
+    return [...new Set(nombres)];
+}
+
+/** «#/ruta?creado=1&seccion=partes» → «#/ruta?seccion=partes» (sin el parámetro; sin «?» si no queda nada). */
+export function hashSinParametro(hash, nombre) {
+  const i = (hash ?? "").indexOf("?");
+  if (i < 0) return hash ?? "";
+  const params = new URLSearchParams(hash.slice(i + 1));
+  params.delete(nombre);
+  const resto = params.toString();
+  return resto ? `${hash.slice(0, i)}?${resto}` : hash.slice(0, i);
+}
+
+export const AVISO_SIN_ELEMENTOS = "Sin elementos: el técnico no tendrá qué marcar";
+
+/**
+ * true si el conjunto no tiene ningún elemento confirmado (los «por revisar» que escribió un operario con
+ * «Otro» no cuentan): el técnico no tendría qué marcar. Un conjunto inactivo nunca avisa.
+ */
+export function sinElementosConfirmados(conjunto) {
+  if (!conjunto || conjunto.activa === false) return false;
+  return !(conjunto.elementos ?? []).some((e) => !e.provisional);
+}
+
+/**
+ * Cuántos equipos activos hay de un conjunto «Uno por estación» y cuántos de ellos nacieron con la primera
+ * visita. Un equipo cuenta en el conjunto de origen (`conjuntoId`) y en los demás donde aparece (`conjuntoIds`, D10).
+ * Devuelve { total, estaciones, primeraVisita }.
+ */
+export function resumenEquiposConjunto(equipos, conjuntoId) {
+  const propios = (equipos ?? []).filter(
+    (e) => e.activo && (e.conjuntoId === conjuntoId || (e.conjuntoIds ?? []).includes(conjuntoId)),
+  );
+  return {
+    total: propios.length,
+    estaciones: new Set(propios.map((e) => e.estacionId)).size,
+    primeraVisita: propios.filter((e) => e.origen === "PRIMERA_VISITA").length,
+  };
+}
+
+/** «2 equipos en 2 estaciones · 1 con la primera visita» (solo detalla los que de verdad nacieron así). */
+export function textoEquiposConjunto({ total, estaciones, primeraVisita }) {
+  const s = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  const base = `${s(total, "equipo", "equipos")} en ${s(estaciones, "estación", "estaciones")}`;
+  return primeraVisita ? `${base} · ${primeraVisita} con la primera visita` : base;
 }

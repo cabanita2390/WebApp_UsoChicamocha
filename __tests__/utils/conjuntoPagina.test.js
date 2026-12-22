@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   enSingular, rutaConjunto, estacionesConVarios, gruposPorEstacion, proponerNombre, sigueElPatron, cuerpoPartes, partesDe, gruposUsados, resumenElemento,
-  esChoqueDeVersion, buscarEquipos, seriesRepetidas, estadoFicha, faltaEnFicha, medidaDe, problemaMedida,
+  esChoqueDeVersion, buscarEquipos, seriesRepetidas, conjuntosConElemento, estadoFicha, faltaEnFicha, medidaDe, problemaMedida, hashSinParametro,
 } from '../../utils/conjuntoPagina.js';
 
 const eq = (id, nombre, estacionId = 1, extra = {}) => ({
@@ -224,5 +224,56 @@ describe('enSingular', () => {
     expect(enSingular('Transformador')).toBe('Transformador');
     expect(enSingular('Gas')).toBe('Gas');
     expect(enSingular('')).toBe('');
+  });
+});
+
+describe('conjuntosConElemento', () => {
+  const todos = [
+    { id: 1, nombre: 'Motores', elementos: [{ id: 31 }, { id: 32 }] },
+    { id: 2, nombre: 'Motor-Bomba', elementos: [{ id: 31 }] },
+    { id: 3, nombre: 'Gabinetes', elementos: [{ id: 40 }] },
+  ];
+  it('los otros conjuntos con el mismo elemento, sin contar el que se edita', () => {
+    expect(conjuntosConElemento(31, todos, 1)).toEqual(['Motor-Bomba']);
+    expect(conjuntosConElemento(31, todos, '2')).toEqual(['Motores']);
+    expect(conjuntosConElemento(40, todos, 3)).toEqual([]);
+  });
+  it('un elemento nuevo no está en ninguno', () => {
+    expect(conjuntosConElemento(null, todos, 1)).toEqual([]);
+  });
+});
+
+describe('hashSinParametro', () => {
+  it('quita «creado» y deja lo demás', () => {
+    expect(hashSinParametro('#/subestaciones/configuracion/conjunto/5?creado=1', 'creado')).toBe('#/subestaciones/configuracion/conjunto/5');
+    expect(hashSinParametro('#/x/5?creado=1&seccion=partes', 'creado')).toBe('#/x/5?seccion=partes');
+    expect(hashSinParametro('#/x/5', 'creado')).toBe('#/x/5');
+  });
+});
+
+import { sinElementosConfirmados, resumenEquiposConjunto, textoEquiposConjunto } from '../../utils/conjuntoPagina.js';
+
+describe('sinElementosConfirmados', () => {
+  it('avisa con 0 elementos o solo «por revisar», no si está inactivo', () => {
+    expect(sinElementosConfirmados({ activa: true, elementos: [] })).toBe(true);
+    expect(sinElementosConfirmados({ activa: true })).toBe(true);
+    expect(sinElementosConfirmados({ activa: true, elementos: [{ provisional: true }] })).toBe(true);
+    expect(sinElementosConfirmados({ activa: true, elementos: [{ provisional: true }, { provisional: false }] })).toBe(false);
+    expect(sinElementosConfirmados({ activa: false, elementos: [] })).toBe(false);
+  });
+});
+
+describe('equipos de un conjunto uno por estación', () => {
+  const e = (id, estacionId, extra = {}) => ({ id, estacionId, conjuntoId: 7, activo: true, origen: 'ADMIN', ...extra });
+  it('cuenta origen y conjuntoIds, solo activos, y detalla la primera visita real', () => {
+    const r = resumenEquiposConjunto([
+      e(1, 1), e(2, 2, { origen: 'PRIMERA_VISITA' }), e(3, 3, { conjuntoId: 9, conjuntoIds: [9, 7] }), e(4, 4, { activo: false }), e(5, 5, { conjuntoId: 9 }),
+    ], 7);
+    expect(r).toEqual({ total: 3, estaciones: 3, primeraVisita: 1 });
+    expect(textoEquiposConjunto(r)).toBe('3 equipos en 3 estaciones · 1 con la primera visita');
+  });
+  it('texto fiel sin primera visita y en singular', () => {
+    expect(textoEquiposConjunto({ total: 2, estaciones: 2, primeraVisita: 0 })).toBe('2 equipos en 2 estaciones');
+    expect(textoEquiposConjunto({ total: 1, estaciones: 1, primeraVisita: 0 })).toBe('1 equipo en 1 estación');
   });
 });

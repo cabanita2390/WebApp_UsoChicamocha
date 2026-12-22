@@ -4,11 +4,15 @@
  * llevan a esta página. Funciones puras para probarlas sin la pantalla.
  */
 
-/** Lugar del equipo en el par motor-bomba de su línea (V61). */
+/**
+ * Lugar del equipo en su línea (V61): motor y bomba forman el par; las válvulas necesitan línea, puede haber varias
+ * por línea y no forman par.
+ */
 export const LUGARES = [
     { value: "", label: "—" },
     { value: "MOTOR", label: "Motor" },
     { value: "BOMBA", label: "Bomba" },
+    { value: "VALVULA", label: "Válvula" },
 ];
 export const lugarTexto = (rol) => LUGARES.find((l) => l.value === (rol ?? ""))?.label ?? "—";
 
@@ -111,17 +115,21 @@ export function gruposPorLinea(equipos, lineas) {
             const suyos = equipos.filter((e) => e.subsistemaId === l.id).sort(porOrden);
             const motor = suyos.find((e) => e.activo && e.rolPar === "MOTOR");
             const bomba = suyos.find((e) => e.activo && e.rolPar === "BOMBA");
+            const valvulas = suyos.filter((e) => e.activo && e.rolPar === "VALVULA").map((e) => e.nombre);
             return {
                 key: `l-${l.id}`,
                 linea: l,
                 titulo: l.nombre,
                 par: motor || bomba ? [motor?.nombre, bomba?.nombre].filter(Boolean).join(" + ") : "",
+                // Las válvulas van en la línea pero no cuentan: el par está completo con motor y bomba.
+                valvulas,
+                parCompleto: !!(motor && bomba),
                 equipos: suyos,
             };
         })
         .filter((g) => g.linea.activo || g.equipos.length);
     const sinLinea = equipos.filter((e) => e.subsistemaId == null || !lineas.some((l) => l.id === e.subsistemaId)).sort(porOrden);
-    if (sinLinea.length || !grupos.length) grupos.push({ key: "sin", linea: null, titulo: "Sin línea", par: "", equipos: sinLinea });
+    if (sinLinea.length || !grupos.length) grupos.push({ key: "sin", linea: null, titulo: "Sin línea", par: "", valvulas: [], parCompleto: false, equipos: sinLinea });
     return grupos;
 }
 
@@ -134,15 +142,57 @@ export function proponerLinea(lineas) {
 }
 
 /**
- * Lo que falta por llenar en una estación, para guiar la carga de datos: «3 equipos sin tipo · 2 sin ficha».
+ * Lo que falta por llenar en una estación, para guiar la carga de datos: «3 equipos sin tipo · 2 sin serie ·
+ * Línea 2: sin motor ni bomba · Línea 1: falta la bomba». `lineasEstacion` son las líneas (subsistemas) de la estación, tengan equipos o no.
  * Vacío si no falta nada.
  */
-export function faltaPorLlenar(equiposEstacion) {
+export function faltaPorLlenar(equiposEstacion, lineasEstacion = []) {
     const activos = equiposEstacion.filter((e) => e.activo);
     const sinTipo = activos.filter((e) => e.tipoEquipoId == null).length;
     const sinSerie = activos.filter((e) => !texto(e.serie)).length;
+    // Una línea con solo uno de los dos dice cuál falta; sin ninguno, que faltan los dos.
+    const sinPar = (lineasEstacion ?? [])
+        .filter((l) => l.activo !== false)
+        .map((l) => {
+            const hayMotor = activos.some((e) => e.subsistemaId === l.id && e.rolPar === "MOTOR");
+            const hayBomba = activos.some((e) => e.subsistemaId === l.id && e.rolPar === "BOMBA");
+            if (hayMotor && hayBomba) return null;
+            return `${l.nombre}: ${!hayMotor && !hayBomba ? "sin motor ni bomba" : hayMotor ? "falta la bomba" : "falta el motor"}`;
+        })
+        .filter(Boolean);
     return [
         sinTipo ? `${sinTipo} ${sinTipo === 1 ? "equipo" : "equipos"} sin tipo` : null,
         sinSerie ? `${sinSerie} sin serie` : null,
+        ...sinPar,
     ].filter(Boolean).join(" · ");
+}
+
+/**
+ * Lo de cada estación para la lista de Configuración: { [estacionId]: { lineas, equipos, falta } }.
+ * Las líneas se cuentan aunque no tengan equipos (vienen de su propia lista); si no se pudo traer la lista,
+ * se cuentan las que tienen equipos.
+ * @param {Array} equipos todos los equipos
+ * @param {Object} lineasPorEstacion { [estacionId]: subsistema[] } (puede faltar una estación)
+ * @param {Array} estaciones para incluir también las que no tienen equipos
+ */
+export function resumenPorEstacion(equipos, lineasPorEstacion = {}, estaciones = []) {
+    const todos = new Set([...estaciones.map((s) => s.id), ...equipos.map((e) => e.estacionId), ...Object.keys(lineasPorEstacion).map(Number)]);
+    const r = {};
+    for (const id of todos) {
+        if (id == null) continue;
+        const suyos = equipos.filter((e) => e.estacionId === id);
+        const lineas = lineasPorEstacion[id];
+        // Una estación sin equipos ni líneas no tiene nada que resumir (la lista muestra «—»).
+        if (!suyos.length && !(lineas ?? []).length) continue;
+        const activas = lineas ? lineas.filter((l) => l.activo !== false) : null;
+        const conEquipos = new Set(suyos.filter((e) => e.activo && e.subsistemaId != null).map((e) => e.subsistemaId));
+        // La lista de líneas más las que ya tienen equipos (por si la lista no las trajo).
+        const ids = new Set([...(activas ?? []).map((l) => l.id), ...conEquipos]);
+        r[id] = {
+            lineas: ids.size,
+            equipos: suyos.filter((e) => e.activo).length,
+            falta: faltaPorLlenar(suyos, activas ?? []),
+        };
+    }
+    return r;
 }

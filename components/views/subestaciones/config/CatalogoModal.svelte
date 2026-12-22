@@ -1,4 +1,5 @@
 <script>
+  import AyudaTermino from "../../../shared/AyudaTermino.svelte";
   import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -160,7 +161,7 @@
       </label>
 
       {#if esItem}
-        <label class="sub-field">Disciplina
+        <label class="sub-field">Disciplina<AyudaTermino termino="disciplina" />
           <select class="sub-select" bind:value={f.disciplina} disabled={disciplinaBloqueada}>
             {#each opcionesDisc as o}<option value={o.value}>{o.label}</option>{/each}
           </select>
@@ -177,7 +178,7 @@
               {#each TIPOS_ESTACION as o}<option value={o.value}>{o.label}</option>{/each}
             </select>
           </label>
-          <label class="sub-field">Frecuencia base
+          <label class="sub-field">Frecuencia base<AyudaTermino termino="frecuenciaBase" />
             <select class="sub-select" bind:value={f.frecuenciaBase}>
               {#each FRECUENCIAS as o}<option value={o.value}>{o.label}</option>{/each}
             </select>
@@ -194,7 +195,7 @@
             Se muestra en las celdas del Cronograma ({f.nombreCorto.trim().length}/24). Si se deja vacío, se recorta el nombre.
           </span>
         </label>
-        <label class="sub-field">Disciplina
+        <label class="sub-field">Disciplina<AyudaTermino termino="disciplina" />
           <select class="sub-select" bind:value={f.disciplina} disabled={disciplinaBloqueada}>
             {#each opcionesDisc as o}<option value={o.value}>{o.label}</option>{/each}
           </select>

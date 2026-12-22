@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 vi.mock('../../stores/substationAdmin.js', () => ({
   substationAdmin: {
     operarios: vi.fn(async () => [{ id: 3, nombre: 'Orlando Operario' }]),
-    listarActividades: vi.fn(async () => [{ id: 1, nombre: 'Corrección', activa: true, disciplina: 'CIVIL' }]),
+    listarActividades: vi.fn(async () => [{ id: 1, nombre: 'Corrección', activa: true, disciplina: 'CIVIL' }, { id: 2, nombre: 'Cambio de sello', activa: true, disciplina: 'CIVIL' }]),
     crearOrden: vi.fn(),
   },
 }));
@@ -39,5 +39,27 @@ describe('CrearOrdenModal · cierre', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(cerrado).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CrearOrdenModal · actividad escrita', () => {
+  async function escribir(texto) {
+    render(CrearOrdenModal, { props: { hallazgo: { ...hallazgo, actividadId: null } } });
+    const lista = await screen.findByLabelText('¿Qué actividad?');
+    await fireEvent.change(lista, { target: { value: 'otra' } });
+    await fireEvent.input(screen.getByLabelText('Actividad escrita'), { target: { value: texto } });
+  }
+
+  it('avisa si lo escrito ya existe (sin tildes ni mayúsculas) y deja usarla', async () => {
+    await escribir('CAMBIO de  sello');
+    expect(screen.getByText(/Ya existe «Cambio de sello»: elígela de la lista\./)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Usar «Cambio de sello»' }));
+    expect(screen.getByLabelText('¿Qué actividad?').value).toBe('2');
+    expect(screen.queryByLabelText('Actividad escrita')).toBeNull();
+  });
+
+  it('si es distinta no avisa', async () => {
+    await escribir('Cambio de la válvula de pie');
+    expect(screen.queryByText(/Ya existe/)).toBeNull();
   });
 });

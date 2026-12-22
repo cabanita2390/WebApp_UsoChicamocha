@@ -36,7 +36,7 @@
     <div class="t">Preparar cronograma {destino}</div>
     <p class="p">
       Copia las {citasOrigen} citas de {anioActual} a {destino} en un paso y después ajuste solo las excepciones,
-      en lugar de cargarlas una por una.
+      en lugar de cargarlas una por una. Las citas sin mes también se copian.
     </p>
     <div class="fila">
       <span class="pill">Origen <strong>{anioActual}</strong> · {citasOrigen} citas</span>

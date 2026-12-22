@@ -53,8 +53,8 @@ vi.mock('../../components/shared/DataGrid.svelte', async () => {
   return { default: mod.default };
 });
 
-vi.mock('../../components/shared/SubestacionEjecucionDetalleModal.svelte', async () => {
-  const mod = await import('../__mocks__/SubestacionEjecucionDetalleModalStub.svelte');
+vi.mock('../../components/views/subestaciones/ejecucion/EjecucionPagina.svelte', async () => {
+  const mod = await import('../__mocks__/EjecucionPaginaStub.svelte');
   return { default: mod.default };
 });
 

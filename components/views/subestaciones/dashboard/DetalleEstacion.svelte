@@ -15,7 +15,7 @@
   import ElementosIntervenidos from "./ElementosIntervenidos.svelte";
   import Loader from "../../../shared/Loader.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   export let estacionId;
 
@@ -241,7 +241,7 @@
             : cerrado
               ? { ...BADGE.bad, g: "✕", l: "No ejecutada" }
               : actual
-                ? { ...BADGE.warn, g: "⧗", l: "En curso" }
+                ? { ...BADGE.warn, g: "⧗", l: "Pendiente (mes actual)" }
                 : c.mes == null
                   ? { ...BADGE.neu, g: "○", l: "Hasta el 31/12" }
                   : { ...BADGE.neu, g: "○", l: "Programada" },
@@ -457,7 +457,7 @@
 {/if}
 
 {#if mostrarDetalle}
-  <SubestacionEjecucionDetalleModal ejecucion={detalle} isLoading={detalleCargando} on:close={() => (mostrarDetalle = false)} />
+  <EjecucionPagina volverTexto="Volver a la estación" ejecucion={detalle} isLoading={detalleCargando} on:close={() => (mostrarDetalle = false)} />
 {/if}
 
 <style>

@@ -8,7 +8,7 @@
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
   import IconoConjunto from "./IconoConjunto.svelte";
   import { usaEquipos } from "../../../../stores/disciplinas.js";
-  import { buscarEquipos, seriesRepetidas, resumenVidaUtil } from "../../../../utils/conjuntoPagina.js";
+  import { buscarEquipos, seriesRepetidas, resumenVidaUtil, sinElementosConfirmados, AVISO_SIN_ELEMENTOS, resumenEquiposConjunto, textoEquiposConjunto } from "../../../../utils/conjuntoPagina.js";
 
   /** ItemCatalogoResponse[]: conjuntos o elementos (todas las disciplinas, activos e inactivos). */
   export let items = [];
@@ -33,15 +33,16 @@
       : `minmax(0,1.6fr) 150px${colDisc} 120px`
     : `minmax(0,1.6fr)${colDisc} 120px`;
   const repuestosDe = (x) => (x.elementos ?? []).filter((e) => (e.repuestos ?? []).length).length;
-  /** «Varios por estación · 55 equipos en 12 estaciones» / «Uno por estación · 9 creados con la primera visita». */
+  /** «Varios por estación · 55 equipos en 12 estaciones» / «Uno por estación · 2 equipos en 2 estaciones». */
   function equiposDe(x) {
     if (!usaEquipos(x.disciplina)) return null;
-    const activos = equipos.filter((e) => e.conjuntoId === x.id && e.activo);
-    const estaciones = new Set(activos.map((e) => e.estacionId)).size;
+    const r = resumenEquiposConjunto(equipos, x.id);
+    const activos = { length: r.total };
+    const estaciones = r.estaciones;
     if (x.variosEquipos) {
       return { tipo: "Varios por estación", det: activos.length ? `${activos.length} ${activos.length === 1 ? "equipo" : "equipos"} en ${estaciones} ${estaciones === 1 ? "estación" : "estaciones"}${x.llevaHoras ? " · con horómetro" : ""}` : "Aún sin equipos cargados" };
     }
-    return { tipo: "Uno por estación", det: activos.length ? `${activos.length} ${activos.length === 1 ? "creado" : "creados"} con la primera visita` : "Aún ninguno: nadie lo ha marcado" };
+    return { tipo: "Uno por estación", det: r.total ? textoEquiposConjunto(r) : "Aún ninguno: nadie lo ha marcado" };
   }
   // Elementos y repuestos que escribió un operario con «Otro» y falta revisar.
   const porRevisar = (x) =>
@@ -120,10 +121,11 @@
       {#if conElementos}
         <span class="gris elems">
           {#if conEquipos}
-            {(x.elementos ?? []).length ? `${(x.elementos ?? []).length} ${(x.elementos ?? []).length === 1 ? "elemento" : "elementos"}${repuestosDe(x) ? ` · ${repuestosDe(x)} con repuestos` : ""}` : "Sin elementos"}
+            {(x.elementos ?? []).length ? `${(x.elementos ?? []).length} ${(x.elementos ?? []).length === 1 ? "elemento" : "elementos"}${repuestosDe(x) ? ` · ${repuestosDe(x)} con repuestos` : ""}` : (sinElementosConfirmados(x) ? "" : "Sin elementos")}
           {:else}
-            {(x.elementos ?? []).length || "Sin elementos"}
+            {(x.elementos ?? []).length || (sinElementosConfirmados(x) ? "" : "Sin elementos")}
           {/if}
+          {#if sinElementosConfirmados(x)}<span class="sub-badge warn" title={AVISO_SIN_ELEMENTOS}>{AVISO_SIN_ELEMENTOS}</span>{/if}
           {#if porRevisar(x)}<span class="sub-badge warn" title="Agregados por un operario con «Otro»">{porRevisar(x)} por revisar</span>{/if}
           {#if (x.elementos ?? []).length}
             {@const vida = resumenVidaUtil(x.elementos)}

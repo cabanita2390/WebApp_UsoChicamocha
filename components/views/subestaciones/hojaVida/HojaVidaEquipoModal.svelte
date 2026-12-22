@@ -10,12 +10,12 @@
   import { fechaCorta } from "../../../../utils/cronograma.js";
   import { RESULTADO } from "../../../../utils/cronograma.js";
   import {
-    estadoEquipo, estadoRepuesto, proximoCambioTexto, proximoCambioClase, horasTexto, tipoVisitaTexto, parDe, horasDe, estadoElemento,
+    estadoEquipo, estadoRepuesto, proximoCambioTexto, proximoCambioClase, horasTexto, tipoVisitaTexto, parDe, horasDe, estadoElemento, avisoHallazgosEnOtras,
   } from "../../../../utils/hojaVida.js";
   import { disciplinaLabel } from "../../../../stores/disciplinas.js";
   import Loader from "../../../shared/Loader.svelte";
   import BotonExcel from "../../../shared/BotonExcel.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   export let equipoId;
   /** Los equipos de la tabla, en su orden (para anterior / siguiente). */
@@ -129,8 +129,9 @@
   $: compartido = (eq?.disciplinas ?? []).length > 1;
   $: otras = (eq?.disciplinas ?? []).filter((d) => d !== disciplina).map(disciplinaLabel).join(" y ");
   $: horas = horasDe(eq, par);
+  $: avisoOtras = avisoHallazgosEnOtras(hv?.hallazgosEnOtras);
   // Columna Estado (V61) solo si alguna vez se reportó cómo quedó un elemento de este equipo.
-  $: conEstado = (hv?.elementos ?? []).some((el) => el.estado);
+  $: conEstado = (hv?.elementos ?? []).some((el) => el.estado || (el.historia ?? []).some((x) => x.estado));
   $: cifras = hv
     ? [
         { k: "Última visita", v: hv.ultimaVisita ? fechaCorta(hv.ultimaVisita) : "—" },
@@ -183,8 +184,8 @@
 
 <svelte:window on:keydown={onKeydown} />
 
-<!-- Sin cierre al hacer clic afuera, a propósito. -->
-<div class="fondo">
+<!-- Sin cierre al hacer clic afuera, a propósito. Mientras se ve una visita (página encima), se oculta sin cerrarse. -->
+<div class="fondo" class:oculto-por-visita={verEjecucion}>
   <div class="caja" role="dialog" aria-modal="true" aria-label={eq ? `Hoja de vida · ${eq.nombre}` : "Hoja de vida"} tabindex="-1" bind:this={caja} use:atraparFoco>
     <div class="cabecera">
       <div class="linea1">
@@ -207,6 +208,9 @@
           <BotonExcel claves={["hoja-vida-estacion", "hoja-vida-estacion-f18"]} etiqueta="Descargar hoja de vida" clase="sub-btn"
             filtros={{ estacionId: eq.estacionId, disciplina, anio }} contexto={{ equipoId }} />
         </div>
+        {#if avisoOtras}
+          <div class="atencion otras" role="note"><strong>{avisoOtras}</strong></div>
+        {/if}
         {#if hv.atencion.length}
           <div class="atencion" role="note">
             <strong>Necesita atención</strong>
@@ -259,6 +263,7 @@
                   <td>
                     <span class="sub-badge" style="color:{rb.c};background:{rb.bg}">{rb.g} {rb.l}</span>
                     {#if v.observaciones}<div class="obs">{v.observaciones}</div>{/if}
+                    {#if v.criticoOtro}<div class="obs">Otro componente crítico: {v.criticoOtro}</div>{/if}
                     {#if v.seguimiento}<div class="seg" class:otro={v.hallazgoEnOtroEquipo}>{v.seguimiento}</div>{/if}
                   </td>
                   <td>{v.repuestos ?? "—"}{#if v.horas != null}<div class="sub">Horas: {horasTexto(v.horas)}{#if v.horasSospechosas}<span class="sospechosa">&nbsp;· no cuadra con la lectura anterior</span>{/if}</div>{/if}</td>
@@ -307,12 +312,13 @@
                   <tr class="historia">
                     <td colspan={conEstado ? 6 : 5}>
                       <table class="tabla interna">
-                        <thead><tr><th>Fecha</th><th>Visita</th><th>Lo que anotó</th><th>Repuesto</th><th>Quién</th></tr></thead>
+                        <thead><tr><th>Fecha</th><th>Visita</th>{#if conEstado}<th>Estado</th>{/if}<th>Lo que anotó</th><th>Repuesto</th><th>Quién</th></tr></thead>
                         <tbody>
                           {#each el.historia as x}
                             <tr>
                               <td class="fuerte">{fechaCorta(x.fecha)}</td>
                               <td><button class="enlace" on:click={() => abrirVisita(x.ejecucionId)}>{x.origen}</button></td>
+                              {#if conEstado}<td>{#if estadoElemento(x.estado)}<span class="sub-badge {estadoElemento(x.estado).clase}">{estadoElemento(x.estado).label}</span>{:else}<span class="gris">—</span>{/if}{#if x.intervenido === false}<div class="sub">solo revisado</div>{/if}</td>{/if}
                               <td>{x.nota ?? (x.conHallazgo ? "" : "—")}{#if x.conHallazgo}<span class="sospechosa">{x.nota ? " · " : ""}Problema{x.hallazgoDetalle ? `: ${x.hallazgoDetalle}` : ""}</span>{/if}</td>
                               <td>{x.repuesto ?? "—"}</td>
                               <td>{x.responsable}</td>
@@ -373,10 +379,13 @@
 </div>
 
 {#if verEjecucion}
-  <SubestacionEjecucionDetalleModal {ejecucion} isLoading={ejecucionCargando} on:close={() => (verEjecucion = false)} />
+  <EjecucionPagina volverTexto="Volver a la hoja de vida" {ejecucion} isLoading={ejecucionCargando} on:close={() => (verEjecucion = false)} />
 {/if}
 
 <style>
+  .fondo.oculto-por-visita {
+    visibility: hidden;
+  }
   .fondo {
     position: fixed;
     inset: 0;
@@ -453,6 +462,10 @@
     margin: 0;
     font-size: 22px;
     font-weight: 800;
+  }
+  .atencion.otras {
+    background: #fff4dc;
+    color: #7a5000;
   }
   .compartido {
     font-size: 12.5px;

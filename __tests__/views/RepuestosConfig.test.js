@@ -56,6 +56,7 @@ describe('utils/listasRepuestos', () => {
 
 describe('Pestaña Repuestos', () => {
   beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.clearAllMocks();
     querystring.set('');
     disciplinas.set(CON_REPUESTOS);
@@ -74,6 +75,33 @@ describe('Pestaña Repuestos', () => {
     await fireEvent.click(screen.getByRole('tab', { name: 'Electromecánico' }));
     await waitFor(() => expect(substationAdmin.listarListasRepuestos).toHaveBeenCalledWith('ELECTROMECANICO'));
     expect(await screen.findByText(/Todavía no hay listas compartidas/)).toBeTruthy();
+  });
+
+  it('cada referencia dice sus visitas; las por revisar, quién la escribió y a cuál se parece', async () => {
+    substationAdmin.listarListasRepuestos.mockImplementation(async () => [{ ...RODAMIENTOS, repuestos: [
+      { ...RODAMIENTOS.repuestos[0], visitas: 7 },
+      { ...RODAMIENTOS.repuestos[1], visitas: 1, operario: 'Orlando', fecha: '2026-12-09' },
+    ] }]);
+    render(RepuestosConfig);
+    await screen.findByLabelText('Nombre de la lista');
+    expect(screen.getByRole('columnheader', { name: 'Visitas' })).toBeTruthy();
+    const visitas = [...document.querySelectorAll('td.c-vis')].map((td) => td.textContent.trim());
+    // Las por revisar van primero.
+    expect(visitas).toEqual(['1', '7']);
+    expect(screen.getByText('Escrita por Orlando · 09/12/2026')).toBeTruthy();
+    expect(screen.getByText('se parece a «6313-C3»')).toBeTruthy();
+  });
+
+  it('en lo guardado el botón dice «Desactivar» (sale al guardar) y en lo nuevo «Quitar»', async () => {
+    render(RepuestosConfig);
+    await screen.findByLabelText('Nombre de la lista');
+    expect(screen.getByRole('button', { name: 'Desactivar referencia 6313-C3' }).textContent).toBe('Desactivar');
+    expect(screen.getByText(/«Desactivar» saca la referencia de la lista al guardar/)).toBeTruthy();
+    await fireEvent.click(screen.getByText('+ Agregar referencia'));
+    const nueva = screen.getByRole('button', { name: 'Quitar referencia 3' });
+    expect(nueva.textContent).toBe('Quitar');
+    await fireEvent.click(nueva);
+    expect(screen.queryByLabelText('Referencia 3')).toBeNull();
   });
 
   it('«Es …» con la sugerida une al momento y la quita de la lista', async () => {

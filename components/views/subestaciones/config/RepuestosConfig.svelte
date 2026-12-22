@@ -10,10 +10,13 @@
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { disciplinas } from "../../../../stores/disciplinas.js";
-  import { opcionesVidaUtil, UNIDADES } from "../../../../utils/hojaVida.js";
+  import { UNIDADES } from "../../../../utils/hojaVida.js";
+  import { confirmacionUnir } from "../../../../utils/porRevisar.js";
+  import SelectVidaUtil from "./SelectVidaUtil.svelte";
   import { cambio } from "../../../../utils/conjuntoPagina.js";
   import { activa } from "../../../../utils/teclado.js";
   import { referenciasDe, referenciaVacia, cuerpoLista, porRevisarDe, parecida } from "../../../../utils/listasRepuestos.js";
+  import { fechaCorta } from "../../../../utils/porRevisar.js";
   import Loader from "../../../shared/Loader.svelte";
 
   $: conRepuestos = $disciplinas.filter((d) => d.usaRepuestos);
@@ -118,6 +121,8 @@
   /** «Es …»: se une ya (no espera a Guardar); las visitas que la usaban pasan a la buena. */
   async function unir(r, destinoId) {
     if (!r.id || !destinoId) return;
+    const nombreDestino = [...referencias, ...confirmadas].find((x) => String(x.id) === String(destinoId))?.nombre ?? "";
+    if (!confirm(confirmacionUnir(r.nombre, nombreDestino))) return;
     try {
       const destino = await substationAdmin.unirRepuesto(r.id, Number(destinoId));
       referencias = referencias.filter((x) => x.id !== r.id);
@@ -223,26 +228,28 @@
         <label class="sub-field det-nombre">Nombre de la lista<input class="sub-input" bind:value={nombre} maxlength="120" /></label>
         <span class="se-ve">Se ve en: <span class="se-ve-chip">Celular · paso Repuestos</span><span class="se-ve-chip">Hoja de vida · próximo cambio</span><span class="se-ve-chip">F18 · Repuestos</span></span>
       </div>
-      <span class="sub-field-hint">Se reconoce la misma referencia aunque cambien guiones, espacios o mayúsculas. Al guardar, las que sigan por revisar quedan confirmadas.</span>
+      <span class="sub-field-hint">Se reconoce la misma referencia aunque cambien guiones, espacios o mayúsculas. Al guardar, las que sigan por revisar quedan confirmadas. «Desactivar» saca la referencia de la lista al guardar: el celular deja de ofrecerla.</span>
       <table class="tabla">
-        <thead><tr><th>Referencia</th><th class="c-vida">Se cambia cada</th><th class="c-uni">Unidad</th><th class="c-est">Estado</th><th class="c-quitar"><span class="sr">Quitar</span></th></tr></thead>
+        <thead><tr><th>Referencia</th><th class="c-vida">Se cambia cada</th><th class="c-uni">Unidad</th><th class="c-vis">Visitas</th><th class="c-est">Estado</th><th class="c-quitar"><span class="sr">Quitar o desactivar</span></th></tr></thead>
         <tbody>
           {#each referencias as r, i (r.id ?? `n${i}`)}
             <tr class:revisar={r.provisional}>
               <td><input class="sub-input" bind:value={r.nombre} maxlength="200" placeholder="Ej. 6313-C3" aria-label="Referencia {i + 1}" /></td>
-              <td><select class="sub-select" bind:value={r.vida} aria-label="Se cambia cada, {r.nombre || `referencia ${i + 1}`}">
-                {#each opcionesVidaUtil(r.vida) as o}<option value={o.value}>{o.label}</option>{/each}</select></td>
+              <td><SelectVidaUtil bind:value={r.vida} ariaLabel="Se cambia cada, {r.nombre || `referencia ${i + 1}`}" /></td>
               <td><select class="sub-select" bind:value={r.unidad} aria-label="Unidad, {r.nombre || `referencia ${i + 1}`}">
                 {#each UNIDADES.includes(r.unidad) ? UNIDADES : [...UNIDADES, r.unidad] as u}<option value={u}>{u}</option>{/each}</select></td>
+              <td class="c-vis">{r.visitas ?? "—"}</td>
               <td>
                 {#if r.provisional}
+                  {#if r.operario || r.fecha}<div class="escrita">Escrita por {[r.operario, fechaCorta(r.fecha)].filter(Boolean).join(" · ")}</div>{/if}
+                  {#if parecida(r, referencias)}<div class="escrita">se parece a «{parecida(r, referencias).nombre}»</div>{/if}
                   <span class="acciones-rev">
                     <span class="sub-badge warn">Por revisar</span>
                     {#if parecida(r, referencias)}
                       <button type="button" class="enlace" on:click={() => unir(r, parecida(r, referencias).id)}>Es «{parecida(r, referencias).nombre}»</button>
                     {/if}
                     {#if confirmadas.length}
-                      <select class="sub-select chico" aria-label="Unir {r.nombre} con" on:change={(e) => unir(r, e.currentTarget.value)}>
+                      <select class="sub-select chico" aria-label="Unir {r.nombre} con" on:change={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; unir(r, v); }}>
                         <option value="">Es…</option>
                         {#each confirmadas as o (o.id)}<option value={o.id}>Es «{o.nombre}»</option>{/each}
                       </select>
@@ -255,11 +262,11 @@
                   <span class="sub-badge neu">Nueva</span>
                 {/if}
               </td>
-              <td class="c-quitar"><button type="button" class="quitar" aria-label="Quitar referencia {r.nombre || i + 1}"
-                on:click={() => (referencias = referencias.filter((_, k) => k !== i))}>Quitar</button></td>
+              <td class="c-quitar"><button type="button" class="quitar" aria-label="{r.id ? 'Desactivar' : 'Quitar'} referencia {r.nombre || i + 1}"
+                on:click={() => (referencias = referencias.filter((_, k) => k !== i))}>{r.id ? "Desactivar" : "Quitar"}</button></td>
             </tr>
           {:else}
-            <tr><td colspan="5" class="gris">Sin referencias.</td></tr>
+            <tr><td colspan="6" class="gris">Sin referencias.</td></tr>
           {/each}
         </tbody>
       </table>
@@ -384,11 +391,20 @@
   .c-uni {
     width: 120px;
   }
+  .c-vis {
+    width: 80px;
+    text-align: right;
+  }
+  .escrita {
+    font-size: 12.5px;
+    color: #7a5000;
+    margin-bottom: 4px;
+  }
   .c-est {
     width: 300px;
   }
   .c-quitar {
-    width: 64px;
+    width: 90px;
     text-align: right;
   }
   .acciones-rev {

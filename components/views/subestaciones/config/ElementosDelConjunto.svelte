@@ -10,14 +10,18 @@
    */
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
   import {
-    medidaDe, problemaMedida, textoVidaUtilDeValor, DESTINOS, destinoTexto, gruposUsados, resumenElemento,
+    conjuntosConElemento, medidaDe, problemaMedida, textoVidaUtilDeValor, DESTINOS, destinoTexto, admitePiezaUnica, gruposUsados, resumenElemento,
   } from "../../../../utils/conjuntoPagina.js";
-  import { opcionesVidaUtil } from "../../../../utils/hojaVida.js";
+  import { confirmacionUnir } from "../../../../utils/porRevisar.js";
+  import SelectVidaUtil from "./SelectVidaUtil.svelte";
   import PanelRepuestos from "./PanelRepuestos.svelte";
   import PanelMedidas from "./PanelMedidas.svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { createEventDispatcher } from "svelte";
+  import { push } from "svelte-spa-router";
+  import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
+  import { RUTA_CONFIGURACION } from "../../../../utils/configuracion.js";
 
   const dispatch = createEventDispatcher();
 
@@ -38,6 +42,9 @@
   export let esPar = false;
   /** Listas de repuestos compartidas de la disciplina (ListaRepuestosResponse[]). */
   export let listas = [];
+  /** Todos los conjuntos y el que se edita: para avisar que el nombre de un elemento también está en otros. */
+  export let todos = [];
+  export let conjuntoId = null;
 
   // Lo que había al abrir: si cambia, se avisa que falta Guardar (antes no llegaba al teléfono y no se sabía).
   let inicial = JSON.stringify(lista);
@@ -77,6 +84,15 @@
     lista = copia;
   }
 
+  /** «Ver la lista →»: abre la lista elegida en la pestaña Repuestos. */
+  function verLista(x) {
+    const l = listas.find((y) => String(y.id) === x.listaRepuestosId);
+    if (!l) return;
+    if (sinGuardar && !confirm("Hay cambios sin guardar en los elementos. ¿Salir sin guardarlos?")) return;
+    configuracionTab.set("rep");
+    push(`${RUTA_CONFIGURACION}?lista=${l.id}&disciplina=${l.disciplina}`);
+  }
+
   /** «Usar una lista compartida» o «Piezas propias». */
   function usarLista(i, si) {
     const copia = [...lista];
@@ -105,6 +121,8 @@
   async function unirRepuesto(i, j, destinoId) {
     const origen = lista[i].repuestos[j];
     if (!origen.id || !destinoId) return;
+    const nombreDestino = lista[i].repuestos.find((x) => String(x.id) === String(destinoId))?.nombre ?? "";
+    if (!confirm(confirmacionUnir(origen.nombre, nombreDestino))) return;
     try {
       const destino = await substationAdmin.unirRepuesto(origen.id, Number(destinoId));
       quitarRepuesto(i, j);
@@ -302,6 +320,10 @@
                       </select>
                       <span class="sub-field-hint">En la visita el operario elige la línea (Motor 1 + Bomba 1); lo de la bomba queda en la hoja de vida de la bomba.</span>
                     {/if}
+                    {#if admitePiezaUnica(x, esPar)}
+                      <label class="check"><input type="checkbox" bind:checked={x.piezaUnica} />Una sola pieza para motor y bomba</label>
+                      <span class="sub-field-hint">Ejemplo: el acoplamiento. Al elegir sus repuestos el celular no pregunta «¿En cuál?».</span>
+                    {/if}
                     <label class="check"><input type="checkbox" bind:checked={x.pasoPropio} />¿Tiene su propio paso en el celular?</label>
                     <span class="sub-field-hint">Ejemplo: la alineación pregunta «¿Se hizo alineación láser?» y luego pide sus medidas.</span>
                   </div>
@@ -323,10 +345,9 @@
                             <option value={String(l.id)}>{l.nombre} · la usan {(l.usadaEn ?? []).length} {(l.usadaEn ?? []).length === 1 ? "elemento" : "elementos"}{l.activa ? "" : " (inactiva)"}</option>
                           {/each}
                         </select>
+                        {#if nombreLista(x)}<button type="button" class="enlace-lista" on:click={() => verLista(x)}>Ver la lista →</button>{/if}
                         <label class="sub-field corto">Cambio total, cada…
-                          <select class="sub-select" bind:value={x.vida} aria-label="Se cambia cada, cambio total de {x.nombre}">
-                            {#each opcionesVidaUtil(x.vida) as o}<option value={o.value}>{o.label}</option>{/each}
-                          </select>
+                          <SelectVidaUtil bind:value={x.vida} ariaLabel="Se cambia cada, cambio total de {x.nombre}" />
                         </label>
                         {#if nRep(x)}<span class="sub-field-hint">Sus {plural(nRep(x), "pieza propia", "piezas propias")} se conservan, pero el celular ofrece las de la lista.</span>{/if}
                       {:else}
@@ -340,6 +361,9 @@
                     <label class="check"><input type="checkbox" bind:checked={x.pideDetalle} />Sí: al marcarlo, el operario escribe cómo lo encontró (ej. «Con óxido en la tapa»)</label>
                   </div>
                   <p class="resumen-elem">{resumenElemento(x, { esPar, conRepuestos, listas })}</p>
+                  {#if conjuntosConElemento(x.elementoId, todos, conjuntoId).length}
+                    <p class="compartido">Este nombre también está en: {conjuntosConElemento(x.elementoId, todos, conjuntoId).join(", ")}. Cambiar el nombre lo cambia allá también.</p>
+                  {/if}
                 </div>
               </td>
             </tr>
@@ -366,6 +390,22 @@
 <style>
   .titulo {
     font-weight: 600;
+  }
+  .enlace-lista {
+    all: unset;
+    cursor: pointer;
+    color: #1f5fae;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .enlace-lista:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
+  }
+  .compartido {
+    margin: 0;
+    font-size: 12.5px;
+    color: #7a5000;
   }
   .n {
     margin-left: 4px;

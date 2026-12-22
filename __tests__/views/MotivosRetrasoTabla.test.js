@@ -35,6 +35,13 @@ describe('Motivos de retraso', () => {
     expect(screen.getByRole('button', { name: 'Reactivar' })).toBeTruthy();
   });
 
+  it('dice dónde se ve el motivo', async () => {
+    render(MotivosRetrasoTabla);
+    await screen.findByText('Lluvia');
+    const chips = [...document.querySelectorAll('.se-ve-chip')].map((c) => c.textContent);
+    expect(chips).toEqual(['Celular · paso Cita', 'Detalle de la visita', 'Excel · Visitas']);
+  });
+
   it('agrega un motivo nuevo', async () => {
     substationAdmin.crearMotivoRetraso.mockResolvedValue({ id: 4 });
     render(MotivosRetrasoTabla);

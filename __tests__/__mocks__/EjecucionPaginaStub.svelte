@@ -1,11 +1,12 @@
 <script>
-  // Stub del modal de detalle para SubestacionesEjecuciones.test.js — ese
-  // archivo ya cubre la orquestación (qué fila abre el modal, qué pasa si
-  // falla la carga), y el modal real tiene su propia cobertura dedicada en
-  // __tests__/shared/SubestacionEjecucionDetalleModal.test.js.
+  // Stub de la página de la visita para SubestacionesEjecuciones.test.js — ese
+  // archivo ya cubre la orquestación (qué fila la abre, qué pasa si falla la
+  // carga), y la página real tiene su propia cobertura en
+  // __tests__/views/EjecucionPagina.test.js.
   import { createEventDispatcher } from "svelte";
   export let ejecucion = null;
   export let isLoading = false;
+  export let volverTexto = "";
   const dispatch = createEventDispatcher();
 </script>
 

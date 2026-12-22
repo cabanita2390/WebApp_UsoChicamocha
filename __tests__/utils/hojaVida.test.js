@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { filasResumenHojaVida, totalesResumenHojaVida, medidasTexto, estadoElemento, parDe, horasDe, algunaFueraDeRango } from '../../utils/hojaVida.js';
+import { ESTADO_EQUIPO, ORDEN_ESTADOS, estadoEquipo, necesitaAtencion, filasResumenHojaVida, totalesResumenHojaVida, medidasTexto, estadoElemento, parDe, horasDe, algunaFueraDeRango, opcionesVidaUtil, valorDeVidaPersonalizada, vidaPersonalizadaDeValor, VIDA_OTRO } from '../../utils/hojaVida.js';
 
 const c = (extra = {}) => ({ equipos: 2, visitas: 1, ultimaVisita: '2026-05-01', hallazgosAbiertos: 0,
   repuestosVencidos: 0, repuestosEsteMes: 0, ...extra });
@@ -73,5 +73,45 @@ describe('par motor-bomba (V61, D25)', () => {
     expect(horasDe(BOMBA, MOTOR)).toEqual({ equipo: MOTOR, propias: false });
     expect(horasDe(MOTOR, BOMBA)).toEqual({ equipo: MOTOR, propias: true });
     expect(horasDe(BOMBA, null)).toBeNull();
+  });
+});
+
+describe('estados de un equipo y válvulas', () => {
+  it('«Alineación fuera de tolerancia» es ámbar, va después de «Repuesto por cambiar» y pide atención', () => {
+    expect(estadoEquipo('ALINEACION_FUERA')).toMatchObject({ clase: 'warn', label: 'Alineación fuera de tolerancia', ayuda: 'la última alineación no quedó dentro' });
+    expect(ORDEN_ESTADOS).toEqual(['HALLAZGO_ABIERTO', 'REPUESTO_POR_CAMBIAR', 'ALINEACION_FUERA', 'SIN_NOVEDAD', 'SIN_VISITAS']);
+    expect(ORDEN_ESTADOS.every((e) => ESTADO_EQUIPO[e])).toBe(true);
+    expect(necesitaAtencion('ALINEACION_FUERA')).toBe(true);
+    expect(necesitaAtencion('SIN_NOVEDAD')).toBe(false);
+  });
+
+  it('una válvula no forma par con el motor ni con la bomba', () => {
+    const equipos = [
+      { id: 1, estacionId: 1, subsistemaId: 5, rolPar: 'MOTOR', activo: true },
+      { id: 2, estacionId: 1, subsistemaId: 5, rolPar: 'VALVULA', activo: true },
+    ];
+    expect(parDe(equipos[1], equipos)).toBeNull();
+    expect(parDe({ id: 3, estacionId: 1, subsistemaId: 5, rolPar: 'BOMBA' }, equipos)?.id).toBe(1);
+  });
+});
+
+describe('vida útil «Otro…»', () => {
+  it('convierte cantidad y unidad en el valor guardable; solo enteros positivos', () => {
+    expect(valorDeVidaPersonalizada('5000', 'horas')).toBe('h5000');
+    expect(valorDeVidaPersonalizada(18, 'meses')).toBe('m18');
+    expect(valorDeVidaPersonalizada('', 'horas')).toBeNull();
+    expect(valorDeVidaPersonalizada('0', 'horas')).toBeNull();
+    expect(valorDeVidaPersonalizada('2.5', 'meses')).toBeNull();
+    expect(valorDeVidaPersonalizada('-3', 'meses')).toBeNull();
+  });
+
+  it('un valor que no es de la lista se ve tal cual y vuelve a cantidad y unidad', () => {
+    const o = opcionesVidaUtil('h3000');
+    expect(o.at(-1)).toEqual({ value: 'h3000', label: '3.000 horas' });
+    expect(opcionesVidaUtil('m5').at(-1).label).toBe('5 meses');
+    expect(vidaPersonalizadaDeValor('h3000')).toEqual({ cantidad: '3000', unidad: 'horas' });
+    expect(vidaPersonalizadaDeValor('m5')).toEqual({ cantidad: '5', unidad: 'meses' });
+    expect(vidaPersonalizadaDeValor('')).toEqual({ cantidad: '', unidad: 'horas' });
+    expect(VIDA_OTRO).not.toMatch(/^[mh]\d+$/);
   });
 });

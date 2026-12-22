@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../../../shared/FechaInput.svelte";
   import { atraparFoco } from "../../../../lib/atraparFoco.js";
   /**
    * Crear la orden de trabajo (OT-EB) que corrige un hallazgo: prioridad, plazo, operario,
@@ -6,7 +7,7 @@
    */
   import { createEventDispatcher } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
-  import { PRIORIDAD, prioridadSugerida, fechaLimiteSugerida, isoLocal } from "../../../../utils/ordenes.js";
+  import { PRIORIDAD, prioridadSugerida, actividadParecida, fechaLimiteSugerida, isoLocal, faltaParaCrearOrden } from "../../../../utils/ordenes.js";
   import { fechaCorta } from "../../../../utils/cronograma.js";
 
   /** EjecucionResponse con el hallazgo. */
@@ -60,8 +61,13 @@
   }
 
   $: esOtra = actividadId === OTRA;
-  $: actividadLista = esOtra ? !!actividadTexto.trim() : !!actividadId;
-  $: valido = asignadoAId && actividadLista && fechaLimite >= hoy && fechaLimite <= maximo && instrucciones.trim();
+  $: yaExiste = esOtra ? actividadParecida(actividadTexto, actividades) : null;
+  function usarExistente() {
+    actividadId = String(yaExiste.id);
+    actividadTexto = "";
+  }
+  $: falta = faltaParaCrearOrden({ asignadoAId, actividadId, esOtra, actividadTexto, fechaLimite, hoy, maximo, instrucciones });
+  $: valido = falta.length === 0;
 
   async function crear() {
     if (!valido || guardando) return;
@@ -138,14 +144,14 @@
             </div>
           </div>
           <label class="campo">
-            <span class="lab">Fecha límite</span>
-            <input type="date" min={hoy} max={maximo} bind:value={fechaLimite} on:input={() => (plazoTocado = true)} />
+            <span class="lab req">Fecha límite</span>
+            <FechaInput min={hoy} max={maximo} bind:value={fechaLimite} on:input={() => (plazoTocado = true)} />
           </label>
         </div>
 
         <div class="fila2">
           <label class="campo">
-            <span class="lab">Asignar a</span>
+            <span class="lab req">Asignar a</span>
             <select bind:value={asignadoAId}>
               <option value="">Elegir operario…</option>
               <option value={CUALQUIERA}>Cualquier operario (el primero que la tome)</option>
@@ -155,7 +161,7 @@
             {#if !operarios.length}<span class="aviso">No hay operarios activos para asignar.</span>{/if}
           </label>
           <label class="campo">
-            <span class="lab">¿Qué actividad?</span>
+            <span class="lab req">¿Qué actividad?</span>
             <select bind:value={actividadId}>
               {#if actividadId === ""}<option value="">Elegir actividad…</option>{/if}
               {#each actividades as a (a.id)}<option value={String(a.id)}>{a.nombre}</option>{/each}
@@ -164,23 +170,28 @@
             {#if esOtra}
               <input type="text" maxlength={LARGO_ACTIVIDAD} bind:value={actividadTexto} aria-label="Actividad escrita"
                 placeholder="Ej.: Cambio de la válvula de pie" />
+              {#if yaExiste}
+                <span class="aviso ya-existe" role="status">Ya existe «{yaExiste.nombre}»: elígela de la lista.
+                  <button type="button" class="enlace" on:click={usarExistente}>Usar «{yaExiste.nombre}»</button></span>
+              {/if}
               <span class="gris">Se usa solo en esta orden: no queda en la lista de actividades.</span>
             {/if}
           </label>
         </div>
 
         <label class="campo">
-          <span class="lab">Instrucciones para el operario</span>
+          <span class="lab req">Instrucciones para el operario</span>
           <textarea rows="4" maxlength="2000" bind:value={instrucciones}
             placeholder="Qué hay que hacer, materiales, precauciones…"></textarea>
         </label>
-        <p class="gris">La orden aparece en el móvil en "Prioritarias". Cuando la registren, queda por verificar aquí.</p>
+        <p class="gris">Los campos con * son obligatorios. La orden aparece en el móvil en "Prioritarias". Cuando la registren, queda por verificar aquí.</p>
       {/if}
 
       {#if error}<div class="error" role="alert">{error}</div>{/if}
     </div>
 
     <div class="pie">
+      {#if !cargando && falta.length}<span class="falta" role="status">Falta: {falta.join(", ")}</span>{/if}
       <button class="sec" on:click={() => dispatch("close")}>Cancelar</button>
       <button class="prim" disabled={!valido || guardando} on:click={crear}>{guardando ? "Creando…" : "Crear orden"}</button>
     </div>
@@ -188,6 +199,10 @@
 </div>
 
 <style>
+  .fecha-ayuda {
+    font-size: 12px;
+    color: #52514e;
+  }
   .velo {
     position: fixed;
     inset: 0;
@@ -260,6 +275,10 @@
     color: #52514e;
     text-transform: uppercase;
     letter-spacing: 0.03em;
+  }
+  .req::after {
+    content: " *";
+    color: #d03b3b;
   }
   .fila2 {
     display: grid;
@@ -347,6 +366,22 @@
     background: #fff;
     border: 1px solid rgba(11, 11, 11, 0.14);
     color: #0b0b0b;
+  }
+  .falta {
+    margin-right: auto;
+    align-self: center;
+    font-size: 12.5px;
+    color: #7a5000;
+  }
+  .ya-existe {
+    color: #7a5000;
+  }
+  .enlace {
+    all: unset;
+    cursor: pointer;
+    color: #2a78d6;
+    font-weight: 650;
+    text-decoration: underline;
   }
   .donde {
     font-size: 13px;

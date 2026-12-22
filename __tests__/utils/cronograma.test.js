@@ -100,10 +100,10 @@ describe('utils/cronograma', () => {
         expect(fila.badge.g).toBe(''); // sin semáforo en el año
     });
 
-    it('chip: la pendiente del mes en curso se ve "En curso", no como una futura', () => {
+    it('chip: la pendiente del mes en curso se ve "Pendiente (mes actual)", no como una futura', () => {
         const ch = chip(cita(1, 1, 10, hoy.mesActual), { anio: hoy.anioActual, hoy, actividad: actividades.get(10) });
         expect(ch.g).toBe('⧗');
-        expect(ch.title).toMatch(/En curso$/);
+        expect(ch.title).toMatch(/Pendiente \(mes actual\)$/);
         expect(ch.estado).toBe('pen');
     });
 
@@ -168,7 +168,8 @@ describe('utils/cronograma', () => {
         expect(semaforoMes(0, 10, 5).l).toBe('Al día');        // empieza el mes: nadie sale en rojo
         expect(semaforoMes(4, 10, 50).l).toBe('Al día');       // 40% con 50% del mes: dentro de 10 puntos
         expect(semaforoMes(3, 10, 50).l).toBe('Algo atrasado');
-        expect(semaforoMes(1, 10, 90).l).toBe('Atrasado');     // final de mes en 10%
+        expect(semaforoMes(1, 10, 90).l).toBe('Va por debajo del ritmo');     // mes sin cerrar
+        expect(semaforoMes(1, 10, 100).l).toBe('Atrasado');    // mes cerrado
         expect(semaforoMes(15, 15, 20)).toMatchObject({ l: 'Mes completo', pct: 100 });
         expect(semaforoMes(0, 0, 50)).toBeNull();
         expect(porcentaje(1, 4)).toBe(25);

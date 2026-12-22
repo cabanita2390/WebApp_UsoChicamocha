@@ -25,10 +25,10 @@
   import ProgramacionPanel from "./config/ProgramacionPanel.svelte";
   import OrganizacionConfig from "./config/OrganizacionConfig.svelte";
   import EsperaDisciplinas from "./EsperaDisciplinas.svelte";
-  import { disciplinas } from "../../../stores/disciplinas.js";
+  import { disciplinas, cargarDisciplinas } from "../../../stores/disciplinas.js";
   import { PESTANAS, pestanaVigente, filasDisciplinas, rutaDisciplina, rutaEstacion, rutaTipoEquipo, rutaPorRevisar } from "../../../utils/configuracion.js";
   import { avisoPorRevisar } from "../../../utils/porRevisar.js";
-  import { faltaPorLlenar } from "../../../utils/equipoPagina.js";
+  import { resumenPorEstacion } from "../../../utils/equipoPagina.js";
 
   const TABS = PESTANAS;
   // Las pestañas que se unieron (Actividades, Conjuntos, Programación…): quien las tenía abiertas llega a la nueva.
@@ -43,7 +43,10 @@
   let actividades = [];
   let conjuntos = [];
   let equipos = [];
+  /** { [estacionId]: líneas }: se piden estación por estación; una que falle cae a «las que tienen equipos». */
+  let lineasPorEstacion = {};
   let tipos = [];
+  let listasRepuestos = [];
   /** «Hay N cosas escritas a mano por revisar» (vacío si no hay o si falla: no estorba el resto). */
   let aviso = "";
   let anioActual = new Date().getFullYear();
@@ -52,24 +55,17 @@
 
   $: estacionesInactivas = estaciones.filter((e) => !e.activa).length;
   $: filasDisc = filasDisciplinas($disciplinas, conjuntos, actividades);
-  $: resumenEstaciones = resumirEstaciones(equipos);
+  $: resumenEstaciones = resumenPorEstacion(equipos, lineasPorEstacion, estaciones);
 
-  /**
-   * Por estación: líneas (las que tienen equipos: la lista completa de líneas se pide estación por estación),
-   * equipos activos y lo que falta por llenar.
-   */
-  function resumirEstaciones(lista) {
-    const r = {};
-    for (const e of lista) {
-      const x = (r[e.estacionId] ??= { lineas: new Set(), suyos: [] });
-      x.suyos.push(e);
-      if (e.subsistemaId != null && e.activo) x.lineas.add(e.subsistemaId);
-    }
-    return Object.fromEntries(Object.entries(r).map(([id, x]) => [id, {
-      lineas: x.lineas.size,
-      equipos: x.suyos.filter((e) => e.activo).length,
-      falta: faltaPorLlenar(x.suyos),
-    }]));
+  async function cargarLineas(lista) {
+    const pares = await Promise.all((lista ?? []).filter((s) => s.activa).map(async (s) => {
+      try {
+        return [s.id, (await substationAdmin.listarSubsistemas(s.id)) ?? []];
+      } catch {
+        return null;
+      }
+    }));
+    lineasPorEstacion = Object.fromEntries(pares.filter(Boolean));
   }
 
   async function cargarCronogramas() {
@@ -85,11 +81,19 @@
     citasDestino = siguiente.citas.length;
   }
 
+  /** Las listas se piden por disciplina: se juntan las de todas las que registran repuestos. */
+  async function cargarListasRepuestos() {
+    await cargarDisciplinas();
+    const codigos = $disciplinas.filter((d) => d.usaRepuestos).map((d) => d.codigo);
+    const listas = await Promise.all(codigos.map((d) => substationAdmin.listarListasRepuestos(d).catch(() => [])));
+    return listas.flatMap((l) => l ?? []);
+  }
+
   async function cargar() {
     errorCarga = "";
     try {
       let revisar;
-      [estaciones, actividades, conjuntos, equipos, tipos, revisar] = await Promise.all([
+      [estaciones, actividades, conjuntos, equipos, tipos, revisar, listasRepuestos] = await Promise.all([
         substationAdmin.listarEstaciones(),
         substationAdmin.listarActividades(),
         substationAdmin.listarConjuntos(),
@@ -97,9 +101,13 @@
         substationAdmin.listarEquipos().catch(() => []),
         substationAdmin.listarTiposEquipo().catch(() => []),
         substationAdmin.porRevisar().catch(() => null),
+        // Solo para el buscador (referencias de listas): si falla, la búsqueda sigue sin ellas.
+        cargarListasRepuestos().catch(() => []),
         cargarCronogramas(),
       ]);
       equipos = equipos ?? [];
+      cargarLineas(estaciones);
+      listasRepuestos = listasRepuestos ?? [];
       aviso = avisoPorRevisar(revisar);
     } catch (e) {
       // Primera carga: pantalla de error con "Reintentar". Recarga tras guardar: se
@@ -130,7 +138,7 @@
   }
 </script>
 
-<EsperaDisciplinas>
+<EsperaDisciplinas recargar>
 <div class="sub-mod">
   {#if !esAdmin}
     <div class="sub-card denegado">
@@ -156,7 +164,7 @@
     </div>
 
     <div class="barra-sup">
-      <BuscadorConfig {estaciones} {equipos} {conjuntos} />
+      <BuscadorConfig {estaciones} {equipos} {conjuntos} {tipos} listas={listasRepuestos} />
     </div>
 
     {#if aviso}

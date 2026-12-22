@@ -80,6 +80,7 @@ function abrir(id = '40', q = '') {
 
 describe('Página de un conjunto', () => {
   beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.clearAllMocks();
     authStore.set({ currentUser: { name: 'admin', role: 'ADMIN' } });
     disciplinas.set(CON_HOJA_DE_VIDA);
@@ -315,6 +316,16 @@ describe('Página de un conjunto', () => {
     expect(screen.queryByText('Seguir con 2 · Elementos y repuestos →')).toBeNull();
   });
 
+  it('recién creado: el parámetro creado=1 se quita de la dirección sin navegar', async () => {
+    window.location.hash = '#/subestaciones/configuracion/conjunto/40?creado=1&seccion=datos';
+    const reemplazar = vi.spyOn(window.history, 'replaceState');
+    abrir('40', 'creado=1&seccion=datos');
+    await screen.findByText('Datos del conjunto');
+    expect(reemplazar).toHaveBeenCalledWith(window.history.state, '', '#/subestaciones/configuracion/conjunto/40?seccion=datos');
+    expect(window.location.hash).toBe('#/subestaciones/configuracion/conjunto/40?seccion=datos');
+    reemplazar.mockRestore();
+  });
+
   it('con varios por estación y sin equipos salen todas las estaciones para poder agregar', async () => {
     substationAdmin.listarEquipos.mockResolvedValue([]);
     abrir('40', 'seccion=equipos');
@@ -389,6 +400,8 @@ describe('Página de un conjunto', () => {
     await fireEvent.click(screen.getByLabelText('Es un par motor-bomba'));
     expect(varios.checked).toBe(true);
     expect(varios.disabled).toBe(true);
+    expect(screen.getByText(/Un par siempre tiene varios: un motor y una bomba por línea/)).toBeTruthy();
+    expect(screen.queryByText(/Hay uno por estación/)).toBeNull();
     await fireEvent.click(screen.getByText('Guardar datos'));
     await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(41, expect.objectContaining({
       esPar: true, variosEquipos: true,

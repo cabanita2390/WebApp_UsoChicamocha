@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    origenEjecucion, seguimientoTexto, prioridadSugerida, fechaLimiteSugerida,
+    origenEjecucion, seguimientoTexto, prioridadSugerida, fechaLimiteSugerida, actividadParecida,
 } from '../../utils/ordenes.js';
 
 describe('utils/ordenes', () => {
@@ -55,5 +55,18 @@ describe('fechaDMA', () => {
     it('formatea dd/mm/aaaa', () => {
         expect(fechaDMA('2027-03-09')).toBe('09/03/2027');
         expect(fechaDMA('')).toBe('');
+    });
+});
+
+describe('actividadParecida', () => {
+    const catalogo = [{ id: 1, nombre: 'Cambio de rodamientos' }, { id: 2, nombre: 'Inspección general' }];
+    it('reconoce la escrita aunque cambien tildes, mayúsculas o espacios', () => {
+        expect(actividadParecida('  CAMBIO  de Rodamientos ', catalogo)?.id).toBe(1);
+        expect(actividadParecida('inspeccion general', catalogo)?.id).toBe(2);
+    });
+    it('null si es distinta o está vacía', () => {
+        expect(actividadParecida('Cambio de sellos', catalogo)).toBeNull();
+        expect(actividadParecida('  ', catalogo)).toBeNull();
+        expect(actividadParecida('x', undefined)).toBeNull();
     });
 });

@@ -11,13 +11,14 @@
   } from "../../../../stores/subestacionesFilters.js";
   import { alCambiarEjecuciones } from "../../../../stores/subestacionesEventos.js";
   import { tipoLabel, disciplinaLabel, MESES_LARGOS } from "../../../../config/subestaciones.js";
-  import { IMPREVISTO, porcentaje, semaforoMes, nivelCriticidad } from "../../../../utils/cronograma.js";
+  import { IMPREVISTO, porcentaje, semaforoMes, nivelIntervenciones, AYUDA_INTERVENCIONES, AYUDA_EJECUTADO } from "../../../../utils/cronograma.js";
   import ActividadesMasEjecutadas from "./ActividadesMasEjecutadas.svelte";
   import Loader from "../../../shared/Loader.svelte";
   import SubToast from "../SubToast.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
   import DetalleEstacion from "./DetalleEstacion.svelte";
   import ElementosIntervenidos from "./ElementosIntervenidos.svelte";
+  import { disciplinaConMasEquipos } from "../../../../utils/hojaVida.js";
   import HojaVidaResumen from "./HojaVidaResumen.svelte";
   import SelectorDisciplina from "../SelectorDisciplina.svelte";
   import ThOrden from "../ThOrden.svelte";
@@ -135,9 +136,18 @@
   // Con «Todas las disciplinas» también se ofrece: al tocarla pasa a la primera disciplina con equipos.
   $: disciplinaConEquipos = $disciplinas.find((d) => d.usaEquipos)?.codigo ?? null;
   $: ofreceHojaVida = hayEquipos || (!$disciplinaFiltro && !!disciplinaConEquipos);
-  function verHojaVida() {
+  // Con «Todas las disciplinas» abre en la que tiene más equipos cargados (el back pide una disciplina).
+  async function verHojaVida() {
     if (!hayEquipos) {
-      disciplinaFiltro.set(disciplinaConEquipos);
+      const conEq = $disciplinas.filter((d) => d.usaEquipos);
+      let elegida = disciplinaConEquipos;
+      try {
+        const porDisciplina = await Promise.all(conEq.map(async (d) => ({
+          codigo: d.codigo, resumen: await substationAdmin.resumenHojaVida(d.codigo).catch(() => []),
+        })));
+        elegida = disciplinaConMasEquipos(porDisciplina) ?? elegida;
+      } catch { /* se queda con la primera */ }
+      disciplinaFiltro.set(elegida);
       cargar();
     }
     vista = "hv";
@@ -194,10 +204,10 @@
         imp: (s) => s.ejecutadoNoProgramado ?? 0,
       };
   $: filasOrdenadas = ordenarFilas(filas, orden, valores, (s) => s.estacionNombre);
-  // Criticidad: qué parte de todas las intervenciones del año le tocó a cada estación.
+  // Intervenciones: qué parte de todas las intervenciones del año le tocó a cada estación.
   $: totalIntervenciones = filas.reduce((t, f) => t + (f.ejecutadoTotal ?? 0), 0);
   $: criticidad = Object.fromEntries(filas.map((f) => [f.estacionId,
-    nivelCriticidad(totalIntervenciones ? ((f.ejecutadoTotal ?? 0) * 100) / totalIntervenciones : null)]));
+    nivelIntervenciones(totalIntervenciones ? ((f.ejecutadoTotal ?? 0) * 100) / totalIntervenciones : null, totalIntervenciones)]));
   $: intervenidas = filas.filter((f) => (f.ejecutadoTotal ?? 0) > 0).length;
   const ordenar = (e) => (orden = e.detail);
 
@@ -341,8 +351,8 @@
         {:else}
           <ThOrden campo="avance" {orden} on:orden={ordenar}>Avance del año</ThOrden>
           <ThOrden campo="atrasadas" dirInicial="desc" der {orden} on:orden={ordenar} title="Citas de meses ya cerrados que no se ejecutaron">Atrasadas</ThOrden>
-          <ThOrden campo="ejecutado" dirInicial="desc" der {orden} on:orden={ordenar} title="Registros del año: mantenimiento · inspección · total">Ejecutado</ThOrden>
-          <ThOrden campo="criticidad" dirInicial="desc" {orden} on:orden={ordenar} title="Qué parte de todas las intervenciones del año: Alto desde 12 %, Medio desde 6 %">Criticidad</ThOrden>
+          <ThOrden campo="ejecutado" dirInicial="desc" der {orden} on:orden={ordenar} title={AYUDA_EJECUTADO}>Ejecutado</ThOrden>
+          <ThOrden campo="criticidad" dirInicial="desc" {orden} on:orden={ordenar} title={AYUDA_INTERVENCIONES}>Intervenciones</ThOrden>
         {/if}
         <ThOrden campo="imp" dirInicial="desc" der {orden} on:orden={ordenar} title="Registros sin cita del cronograma y qué parte son del total de registros">Imprevistos</ThOrden>
       </div>
@@ -391,14 +401,14 @@
               {/if}
             </span>
             <span class="der num" class:tenue={!s.atrasadas}>{s.atrasadas}</span>
-            <span class="der num ejecutado" title="Mantenimiento · inspección · total">
+            <span class="der num ejecutado" title={AYUDA_EJECUTADO}>
               {#if s.ejecutadoTotal}
                 <span class="tenue">{s.ejecutadoMantenimiento ?? 0} · {s.ejecutadoInspeccion ?? 0} ·</span> <strong>{s.ejecutadoTotal}</strong>
               {:else}<span class="tenue">—</span>{/if}
             </span>
             <span>
               {#if criticidad[s.estacionId]?.l !== "—"}
-                <span class="sub-badge" style="color:{criticidad[s.estacionId].c};background:{criticidad[s.estacionId].bg}">{criticidad[s.estacionId].l}</span>
+                <span class="sub-badge" title={AYUDA_INTERVENCIONES} style="color:{criticidad[s.estacionId].c};background:{criticidad[s.estacionId].bg}">{criticidad[s.estacionId].l}{#if criticidad[s.estacionId].pct != null} · {criticidad[s.estacionId].pct} %{/if}</span>
               {:else}<span class="tenue">—</span>{/if}
             </span>
             <span class="der">
@@ -412,6 +422,9 @@
         <div class="sub-empty">Sin estaciones activas.</div>
       {/each}
     </div>
+    {#if vista !== "mes"}
+      <p class="pie leyenda">Ejecutado: <span class="tenue">mantenimiento · inspección ·</span> <strong>total</strong> de registros del año. Intervenciones: parte de todos los registros del año que le tocó a la estación (Muchas desde 12 %, Algunas desde 6 %, Pocas por debajo); solo compara estaciones, no indica fallas.</p>
+    {/if}
     <p class="pie">Click en una estación para ver su detalle. Los imprevistos son registros sin cita del cronograma: no suman al avance.</p>
     {/if}
     <div class="tops">

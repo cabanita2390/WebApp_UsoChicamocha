@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, gruposPorLinea, proponerLinea, faltaPorLlenar, lugarTexto,
+  fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, gruposPorLinea, LUGARES, proponerLinea, faltaPorLlenar, lugarTexto,
 } from '../../utils/equipoPagina.js';
 
 const CONJUNTOS = [
@@ -84,7 +84,9 @@ describe('utils/equipoPagina', () => {
     expect(g[0].par).toBe('Motor 1 + Bomba 1');
     expect(g[1].equipos).toEqual([]);
     expect(g[2].equipos.map((e) => e.nombre)).toEqual(['Tablero']);
-    expect(gruposPorLinea([], [])).toEqual([{ key: 'sin', linea: null, titulo: 'Sin línea', par: '', equipos: [] }]);
+    expect(g[0].parCompleto).toBe(true);
+    expect(g[0].valvulas).toEqual([]);
+    expect(gruposPorLinea([], [])).toEqual([{ key: 'sin', linea: null, titulo: 'Sin línea', par: '', valvulas: [], parCompleto: false, equipos: [] }]);
   });
 
   it('proponerLinea toma el primer número libre', () => {
@@ -100,5 +102,27 @@ describe('utils/equipoPagina', () => {
       { activo: false, tipoEquipoId: null, serie: '' },
     ])).toBe('1 equipo sin tipo · 1 sin serie');
     expect(faltaPorLlenar([{ activo: true, tipoEquipoId: 1, serie: 'A' }])).toBe('');
+  });
+
+  it('la válvula: una línea con motor, bomba y varias válvulas; no cuenta para el par', () => {
+    expect(LUGARES.map((l) => l.value)).toEqual(['', 'MOTOR', 'BOMBA', 'VALVULA']);
+    expect(lugarTexto('VALVULA')).toBe('Válvula');
+    const lineas = [{ id: 1, nombre: 'Línea 1', orden: 1, activo: true }];
+    const [g] = gruposPorLinea([
+      { id: 11, nombre: 'Motor 1', subsistemaId: 1, rolPar: 'MOTOR', activo: true },
+      { id: 12, nombre: 'Válvula de pie', subsistemaId: 1, rolPar: 'VALVULA', activo: true },
+      { id: 13, nombre: 'Válvula de control', subsistemaId: 1, rolPar: 'VALVULA', activo: true },
+      { id: 14, nombre: 'Válvula vieja', subsistemaId: 1, rolPar: 'VALVULA', activo: false },
+    ], lineas);
+    expect(g.valvulas).toEqual(['Válvula de control', 'Válvula de pie']);
+    expect(g.par).toBe('Motor 1');
+    expect(g.parCompleto).toBe(false);
+    // Con solo válvulas no hay par.
+    const [h] = gruposPorLinea([{ id: 12, nombre: 'Válvula de pie', subsistemaId: 1, rolPar: 'VALVULA', activo: true }], lineas);
+    expect(h.par).toBe('');
+    expect(h.parCompleto).toBe(false);
+    // El cuerpo la manda como lugar en la línea y sin línea la quita.
+    const ficha = { ...fichaDe(null, { estacionId: '4', conjuntoId: '1', nombre: 'V1', subsistemaId: '1' }), rolPar: 'VALVULA' };
+    expect(cuerpoEquipo({ ficha, tipo: '', donde: { ELECTRICO: '1' }, conjuntos: [{ id: 1, disciplina: 'ELECTRICO' }], origenId: 1 }).rolPar).toBe('VALVULA');
   });
 });

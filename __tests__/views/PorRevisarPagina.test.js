@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { writable, get } from 'svelte/store';
 
 const authStore = writable({ currentUser: { name: 'admin', role: 'ADMIN' } });
@@ -13,7 +13,7 @@ vi.mock('svelte-spa-router', () => ({
 }));
 
 vi.mock('../../stores/substationAdmin.js', () => ({
-  substationAdmin: { porRevisar: vi.fn(), marcarCriticoVisto: vi.fn() },
+  substationAdmin: { porRevisar: vi.fn(), marcarCriticoVisto: vi.fn(), confirmarRepuesto: vi.fn(), confirmarElemento: vi.fn(), unirRepuesto: vi.fn() },
 }));
 
 import PorRevisarPagina from '../../components/views/subestaciones/config/PorRevisarPagina.svelte';
@@ -21,11 +21,12 @@ import { substationAdmin } from '../../stores/substationAdmin.js';
 import { configuracionTab } from '../../stores/subestacionesFilters.js';
 import { disciplinas } from '../../stores/disciplinas.js';
 import { DISCIPLINAS_FIXTURE } from '../__mocks__/disciplinas.js';
-import { filasPorRevisar, avisoPorRevisar, fechaCorta } from '../../utils/porRevisar.js';
+import { filasPorRevisar, avisoPorRevisar, fechaCorta, parecidaDe, otrasOpcionesDe } from '../../utils/porRevisar.js';
 
 const DATOS = {
   repuestos: [
-    { id: 13, nombre: '6313 c3', conjuntoElementoId: 7, conjuntoId: 42, conjunto: 'Motor-Bomba', elemento: 'Rodamientos', listaId: 4, lista: 'Rodamientos', disciplina: 'ELECTROMECANICO', operario: 'Orlando', fecha: '2026-12-09' },
+    { id: 13, nombre: '6313 c3', conjuntoElementoId: 7, conjuntoId: 42, conjunto: 'Motor-Bomba', elemento: 'Rodamientos', listaId: 4, lista: 'Rodamientos', disciplina: 'ELECTROMECANICO', operario: 'Orlando', fecha: '2026-12-09',
+      opciones: [{ id: 12, nombre: '6313-C3' }, { id: 15, nombre: '6205-2RS' }] },
     { id: 14, nombre: 'Tornillo', conjuntoElementoId: 8, conjuntoId: 40, conjunto: 'Motores', elemento: 'Borneras', listaId: null, lista: null, disciplina: 'ELECTRICO' },
   ],
   elementos: [{ conjuntoElementoId: 9, conjuntoId: 42, conjunto: 'Motor-Bomba', elemento: 'Sello mecánico', disciplina: 'ELECTROMECANICO', destino: 'BOMBA', operario: 'Pedro', fecha: '2026-12-11' }],
@@ -57,8 +58,20 @@ describe('utils/porRevisar', () => {
   });
 });
 
+describe('utils/porRevisar · unir', () => {
+  it('la parecida ignora guiones y mayúsculas; las demás opciones quedan para el selector', () => {
+    const [ref, propia] = filasPorRevisar(DATOS);
+    expect(parecidaDe(ref)?.id).toBe(12);
+    expect(otrasOpcionesDe(ref).map((o) => o.id)).toEqual([15]);
+    // Sin opciones (pieza propia, elemento) no hay nada que unir.
+    expect(parecidaDe(propia)).toBeNull();
+    expect(otrasOpcionesDe(propia)).toEqual([]);
+  });
+});
+
 describe('Página «Por revisar»', () => {
   beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.clearAllMocks();
     querystring.set('');
     authStore.set({ currentUser: { name: 'admin', role: 'ADMIN' } });
@@ -90,13 +103,81 @@ describe('Página «Por revisar»', () => {
     expect(await screen.findByText(/✓ Visto/)).toBeTruthy();
   });
 
-  it('las referencias y los elementos se revisan donde viven', async () => {
+  it('«Corregir →» lleva a la lista o al conjunto donde se corrige el nombre', async () => {
     render(PorRevisarPagina);
-    await fireEvent.click(await screen.findByRole('button', { name: 'Revisar en la lista →' }));
+    await screen.findByRole('row', { name: '6313 c3' });
+    const enlaces = screen.getAllByRole('button', { name: 'Corregir →' });
+    await fireEvent.click(enlaces[0]);
     expect(get(configuracionTab)).toBe('rep');
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion?lista=4&disciplina=ELECTROMECANICO');
-    await fireEvent.click(screen.getAllByRole('button', { name: 'Revisar en el conjunto →' })[0]);
+    await fireEvent.click(enlaces[1]);
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/conjunto/40?seccion=partes');
+  });
+
+  it('una referencia se confirma en la misma fila y la fila dice qué pasó', async () => {
+    substationAdmin.confirmarRepuesto.mockResolvedValue({ id: 13 });
+    render(PorRevisarPagina);
+    const fila = await screen.findByRole('row', { name: '6313 c3' });
+    await fireEvent.click(within(fila).getByRole('button', { name: 'Confirmar' }));
+    // Antes de confirmar pide la vida útil (con «Sin vida útil» como opción) y la manda.
+    const vida = within(fila).getByLabelText('Se cambia cada, 6313 c3');
+    expect(within(fila).getByRole('option', { name: 'Sin vida útil (no avisará cuándo cambiarlo)' })).toBeTruthy();
+    await fireEvent.change(vida, { target: { value: 'm6' } });
+    await fireEvent.click(within(fila).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(substationAdmin.confirmarRepuesto).toHaveBeenCalledWith(13,
+      { nombre: '6313 c3', vidaUtilMeses: 6, vidaUtilHoras: null, cambiarVidaUtil: true }));
+    expect(await within(fila).findByText('✓ Confirmada')).toBeTruthy();
+  });
+
+  it('«Es «X»» une con la parecida, y el selector ofrece las demás', async () => {
+    substationAdmin.unirRepuesto.mockResolvedValue({ id: 12, nombre: '6313-C3' });
+    render(PorRevisarPagina);
+    const fila = await screen.findByRole('row', { name: '6313 c3' });
+    const select = within(fila).getByLabelText('Unir 6313 c3 con');
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Es…', 'Es «6205-2RS»']);
+    await fireEvent.click(within(fila).getByRole('button', { name: 'Es «6313-C3»' }));
+    await waitFor(() => expect(substationAdmin.unirRepuesto).toHaveBeenCalledWith(13, 12));
+    expect(await within(fila).findByText('✓ Unida con «6313-C3»')).toBeTruthy();
+  });
+
+  it('pregunta antes de unir; si se cancela no une y el selector vuelve a «Es…»', async () => {
+    window.confirm.mockReturnValue(false);
+    render(PorRevisarPagina);
+    const fila = await screen.findByRole('row', { name: '6313 c3' });
+    const select = within(fila).getByLabelText('Unir 6313 c3 con');
+    await fireEvent.change(select, { target: { value: '15' } });
+    expect(window.confirm).toHaveBeenCalledWith('¿Unir «6313 c3» con «6205-2RS»? Las visitas que la usaron pasan a «6205-2RS». No se puede deshacer.');
+    expect(substationAdmin.unirRepuesto).not.toHaveBeenCalled();
+    expect(select.value).toBe('');
+  });
+
+  it('el selector une con otra opción', async () => {
+    substationAdmin.unirRepuesto.mockResolvedValue({ id: 15 });
+    render(PorRevisarPagina);
+    const fila = await screen.findByRole('row', { name: '6313 c3' });
+    await fireEvent.change(within(fila).getByLabelText('Unir 6313 c3 con'), { target: { value: '15' } });
+    await waitFor(() => expect(substationAdmin.unirRepuesto).toHaveBeenCalledWith(13, 15));
+    expect(await within(fila).findByText('✓ Unida con «6205-2RS»')).toBeTruthy();
+  });
+
+  it('un elemento se confirma; no tiene «Es …»', async () => {
+    substationAdmin.confirmarElemento.mockResolvedValue(null);
+    render(PorRevisarPagina);
+    const fila = await screen.findByRole('row', { name: 'Sello mecánico' });
+    expect(within(fila).queryByLabelText(/Unir/)).toBeNull();
+    await fireEvent.click(within(fila).getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(substationAdmin.confirmarElemento).toHaveBeenCalledWith(9));
+    expect(await within(fila).findByText('✓ Confirmado')).toBeTruthy();
+  });
+
+  it('un error del servidor no marca la fila como hecha', async () => {
+    substationAdmin.confirmarRepuesto.mockRejectedValue(new Error('No se pudo'));
+    render(PorRevisarPagina);
+    const fila = await screen.findByRole('row', { name: '6313 c3' });
+    await fireEvent.click(within(fila).getByRole('button', { name: 'Confirmar' }));
+    await fireEvent.click(within(fila).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(substationAdmin.confirmarRepuesto).toHaveBeenCalled());
+    expect(within(fila).queryByText('✓ Confirmada')).toBeNull();
   });
 
   it('sin nada por revisar lo dice', async () => {

@@ -12,7 +12,7 @@
   import { origenEjecucion, seguimientoTexto } from "../../../../utils/ordenes.js";
   import Loader from "../../../shared/Loader.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   export let actividadId;
   export let anioInicial;
@@ -184,7 +184,7 @@
   const ESTADO = {
     ok: { ...BADGE.ok, g: "✓", l: "Ejecutada" },
     bad: { ...BADGE.bad, g: "✕", l: "No ejecutada" },
-    actual: { ...BADGE.warn, g: "⧗", l: "En curso" },
+    actual: { ...BADGE.warn, g: "⧗", l: "Pendiente (mes actual)" },
     pen: { c: "#52514e", bg: "#fff", g: "○", l: "Programada" },
   };
 
@@ -419,7 +419,7 @@
 {/if}
 
 {#if mostrarDetalle}
-  <SubestacionEjecucionDetalleModal ejecucion={detalle} isLoading={detalleCargando} on:close={() => (mostrarDetalle = false)} />
+  <EjecucionPagina volverTexto="Volver a la actividad" ejecucion={detalle} isLoading={detalleCargando} on:close={() => (mostrarDetalle = false)} />
 {/if}
 
 <style>

@@ -52,7 +52,7 @@ export const substationAdmin = {
     /**
      * body: { estacionId, conjuntoId (el de origen), nombre, disciplinas: [], codigo, marca, modelo, potencia, serie,
      * anioAdquisicion, tieneManual, cargoResponsable, observaciones, otrosConjuntoIds: [] (D10), subsistemaId (D12),
-     * rolPar (V61: MOTOR | BOMBA | "" = ninguno), tipoEquipoId (V61: 0 = sin tipo), ubicacionManual (V61) }
+     * rolPar (V61: MOTOR | BOMBA | VALVULA | "" = ninguno), tipoEquipoId (V61: 0 = sin tipo), ubicacionManual (V61) }
      */
     crearEquipo: (body) => fetchWithAuth('substation/equipos', { method: 'POST', body: json(body) }),
     actualizarEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}`, { method: 'PUT', body: json(body) }),
@@ -75,6 +75,13 @@ export const substationAdmin = {
     actualizarTipoEquipo: (id, body) => fetchWithAuth(`substation/tipos-equipo/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoTipoEquipo: (id, activa) =>
         fetchWithAuth(`substation/tipos-equipo/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+    /**
+     * Un componente de la ficha como repuesto del elemento (el celular lo ofrece en «Repuestos»). Si el elemento usa una
+     * lista compartida, va a la lista. body: { conjuntoId, elementoId, nombre, unidad, vidaUtilMeses, vidaUtilHoras }.
+     * 409 si ya es repuesto de ese elemento; un «Por revisar» con el mismo nombre queda confirmado.
+     */
+    crearRepuestoDesdeTipo: (id, body) =>
+        fetchWithAuth(`substation/tipos-equipo/${id}/repuestos`, { method: 'POST', body: json(body) }),
 
     // Listas de repuestos compartidas (V61): «Rodamientos de bombas» la usan varios elementos
     /** [{ id, nombre, disciplina, activa, repuestos: RepuestoResponse[], usadaEn: ["Conjunto › Elemento"] }] */
@@ -93,8 +100,6 @@ export const substationAdmin = {
         fetchWithAuth(`substation/ejecuciones/${ejecucionId}/critico-otro/visto`, { method: 'PATCH' }),
 
     // Motivos de retraso: la lista que el operario elige al registrar una cita vencida
-    // «Cómo se registra» una disciplina (solo ADMIN); campos null = no cambian.
-    actualizarDisciplina: (codigo, body) => fetchWithAuth(`substation/disciplinas/${codigo}`, { method: 'PUT', body: json(body) }),
     listarMotivosRetraso: () => fetchWithAuth('substation/motivos-retraso?incluirInactivos=true'),
     crearMotivoRetraso: (body) => fetchWithAuth('substation/motivos-retraso', { method: 'POST', body: json(body) }),
     actualizarMotivoRetraso: (id, body) => fetchWithAuth(`substation/motivos-retraso/${id}`, { method: 'PUT', body: json(body) }),
@@ -103,6 +108,13 @@ export const substationAdmin = {
     /** «Es "Terminal de ojo 4/0"»: une un repuesto (por revisar) con otro del mismo elemento. */
     unirRepuesto: (origenId, destinoId) =>
         fetchWithAuth(`substation/repuestos/${origenId}/unir`, { method: 'PUT', body: json({ destinoId }) }),
+
+    /** «Confirmar» una referencia por revisar: cuerpo { nombre, vidaUtilMeses, vidaUtilHoras, cambiarVidaUtil }. Devuelve el RepuestoResponse. */
+    confirmarRepuesto: (id, cuerpo = {}) =>
+        fetchWithAuth(`substation/repuestos/${id}/confirmar`, { method: 'PATCH', body: json(cuerpo) }),
+    /** «Confirmar» un elemento escrito por un operario (queda como parte del conjunto). 204 sin cuerpo. */
+    confirmarElemento: (conjuntoElementoId) =>
+        fetchWithAuth(`substation/conjunto-elementos/${conjuntoElementoId}/confirmar`, { method: 'PATCH' }),
 
     // Hoja de vida (solo ADMIN y SUPERVISOR_OPERATIVO)
     /** [{ estacionId, estacionNombre, cifras, necesitanAtencion, sinVisitas }]: solo estaciones con equipos de la disciplina. */

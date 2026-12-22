@@ -17,11 +17,7 @@ export const opcionesDisciplina = derived(disciplinas, (l) => l.map((d) => ({ va
 
 let carga = null;
 
-/** Lee las disciplinas una vez por carga de la página; si falla, se puede reintentar. */
-export function cargarDisciplinas() {
-    if (get(disciplinasListas)) {
-        return Promise.resolve();
-    }
+function pedir() {
     if (!carga) {
         // api.js se carga aquí y no arriba: las utilidades puras (cronograma, filtros) usan los
         // nombres de este módulo sin arrastrar la sesión.
@@ -37,6 +33,22 @@ export function cargarDisciplinas() {
             });
     }
     return carga;
+}
+
+/** Lee las disciplinas una vez por carga de la página; si falla, se puede reintentar. */
+export function cargarDisciplinas() {
+    if (get(disciplinasListas)) {
+        return Promise.resolve();
+    }
+    return pedir();
+}
+
+/**
+ * Vuelve a leerlas aunque ya estén (Configuración las cambia: sin esto otras pantallas verían las banderas
+ * de antes hasta recargar). Conserva la lista actual mientras llega la nueva, así nada parpadea.
+ */
+export function recargarDisciplinas() {
+    return pedir();
 }
 
 /** La disciplina con ese código, o undefined. */

@@ -48,6 +48,7 @@
       <button class="sub-btn-primary" on:click={() => dispatch("nueva")}>+ Nueva actividad</button>
     </div>
   </div>
+  <p class="nota">Las actividades escritas a mano en una orden son de un solo uso y no salen aquí.</p>
   <div class="sub-th" style="grid-template-columns:{cols}">
     <ThOrden campo="nombre" {orden} on:orden={(e) => (orden = e.detail)}>Nombre</ThOrden>
     <ThOrden campo="corto" {orden} on:orden={(e) => (orden = e.detail)}>Nombre corto</ThOrden>
@@ -87,6 +88,12 @@
   .sub-th,
   .sub-tr {
     min-width: 860px;
+  }
+  .nota {
+    margin: 0;
+    padding: 8px 16px;
+    font-size: 12.5px;
+    color: #52514e;
   }
   .nombre {
     padding-right: 12px;

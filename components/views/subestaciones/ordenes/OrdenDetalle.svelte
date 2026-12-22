@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../../../shared/FechaInput.svelte";
   /**
    * Detalle de una orden de trabajo: el hallazgo (antes) junto a la visita que lo corrigió
    * (después), la verificación y la línea de tiempo.
@@ -14,7 +15,7 @@
   import { ORDEN_ESTADO, PRIORIDAD, isoLocal, fechaLimiteInvalida, fechaDMA } from "../../../../utils/ordenes.js";
   import Loader from "../../../shared/Loader.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   export let id;
 
@@ -202,7 +203,8 @@
               </select>
             </label>
             <label class="sub-field">Fecha límite
-              <input class="sub-input" type="date" min={hoy} max={maximo} bind:value={edicion.fechaLimite} />
+              <FechaInput class="sub-input" min={hoy} max={maximo} bind:value={edicion.fechaLimite} />
+              {#if edicion.fechaLimite}<span class="sub-field-hint">Fecha elegida: {fechaCorta(edicion.fechaLimite)} (día/mes/año)</span>{/if}
             </label>
             <label class="sub-field">Asignada a
               <select class="sub-select" bind:value={edicion.asignadoAId}>
@@ -271,7 +273,7 @@
 {/if}
 
 {#if registro}
-  <SubestacionEjecucionDetalleModal ejecucion={registro} on:close={() => (registro = null)} on:verOrden={() => (registro = null)} />
+  <EjecucionPagina volverTexto="Volver a la orden" ejecucion={registro} on:close={() => (registro = null)} on:verOrden={() => (registro = null)} />
 {/if}
 
 <style>

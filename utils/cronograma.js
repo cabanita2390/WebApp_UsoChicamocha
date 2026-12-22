@@ -53,7 +53,9 @@ export function semaforoMes(cumple, programado, transcurrido) {
     const diferencia = avance - Number(transcurrido ?? 0);
     if (diferencia >= -10) return { ...BADGE.ok, color: COLOR.ok, g: '▲', l: 'Al día', pct };
     if (diferencia >= -30) return { ...BADGE.warn, color: COLOR.warn, g: '■', l: 'Algo atrasado', pct };
-    return { ...BADGE.bad, color: COLOR.bad, g: '▼', l: 'Atrasado', pct };
+    // «Atrasado» solo cuando el mes ya se acabó; a mitad de mes todavía hay tiempo de alcanzar.
+    const cerrado = Number(transcurrido ?? 0) >= 100;
+    return { ...BADGE.bad, color: COLOR.bad, g: '▼', l: cerrado ? 'Atrasado' : 'Va por debajo del ritmo', pct };
 }
 
 /**
@@ -134,7 +136,7 @@ export const nombreChip = (actividad) => actividad?.nombreCorto || actividad?.no
 
 /**
  * Estado que ve el usuario (leyenda y filtro de Estado): 'new' borrador nuevo, 'ok' ejecutada,
- * 'bad' no ejecutada, 'cur' en curso (pendiente del mes actual), 'pen' programada.
+ * 'bad' no ejecutada, 'cur' pendiente del mes actual (sin visita del mes actual), 'pen' programada.
  */
 export function estadoVisible(cita, anio, hoy) {
     if (esNueva(cita)) return 'new';
@@ -146,7 +148,7 @@ export function estadoVisible(cita, anio, hoy) {
 /** Estados de la leyenda y del filtro, en el orden del panel de Filtros. */
 export const ESTADOS_CITA = [
     { value: 'bad', l: 'No ejecutada', g: '✕', c: BADGE.bad.c, bg: BADGE.bad.bg, bd: '0', ayuda: 'Mes cerrado sin registro' },
-    { value: 'cur', l: 'En curso', g: '⧗', c: BADGE.warn.c, bg: BADGE.warn.bg, bd: '0', ayuda: 'Del mes actual, sin registro' },
+    { value: 'cur', l: 'Pendiente (mes actual)', g: '⧗', c: BADGE.warn.c, bg: BADGE.warn.bg, bd: '0', ayuda: 'Del mes actual, sin registro' },
     { value: 'ok', l: 'Ejecutada', g: '✓', c: BADGE.ok.c, bg: BADGE.ok.bg, bd: '0', ayuda: 'Con registro desde el móvil' },
     { value: 'pen', l: 'Programada', g: '', c: '#52514e', bg: '#fff', bd: '1px solid rgba(11,11,11,0.14)', ayuda: 'Meses que vienen' },
     { value: 'new', l: 'Nueva (borrador)', g: '+', c: '#1f5fae', bg: '#dbe9fb', bd: '1.5px solid #2a78d6', ayuda: 'Sin publicar a móvil' },
@@ -158,8 +160,8 @@ export function chip(cita, { anio, hoy, actividad, disciplinaFiltrada }) {
     let st;
     if (e === 'ok') st = { bg: BADGE.ok.bg, c: BADGE.ok.c, g: '✓', bd: '0', t: `Ejecutada ${fechaCorta(cita.fechaEjecucion)}` };
     else if (e === 'bad') st = { bg: BADGE.bad.bg, c: BADGE.bad.c, g: '✕', bd: '0', t: 'No ejecutada' };
-    // La pendiente del mes en curso se ve "En curso" igual que en los detalles (no como una futura).
-    else if (anio === hoy.anioActual && cita.mes === hoy.mesActual) st = { bg: BADGE.warn.bg, c: BADGE.warn.c, g: '⧗', bd: '0', t: 'En curso' };
+    // La pendiente del mes en curso se ve "Pendiente (mes actual)" igual que en los detalles (no como una futura).
+    else if (anio === hoy.anioActual && cita.mes === hoy.mesActual) st = { bg: BADGE.warn.bg, c: BADGE.warn.c, g: '⧗', bd: '0', t: 'Pendiente (mes actual)' };
     else st = { bg: '#fff', c: '#52514e', g: '', bd: '1px solid rgba(11,11,11,0.14)', t: esSinMes(cita) ? 'Hasta el 31/12' : 'Programada' };
     if (esNueva(cita)) st = { ...st, bd: '1.5px solid #2a78d6', bg: '#dbe9fb', c: '#1f5fae', g: '+', t: 'Borrador · nueva' };
     return {
@@ -394,3 +396,23 @@ export function nivelCriticidad(participacion) {
     if (participacion >= CRITICIDAD_MEDIA) return { ...BADGE.warn, l: 'Medio', orden: 2 };
     return { ...BADGE.ok, l: 'Bajo', orden: 1 };
 }
+
+/**
+ * Peso de una estación entre las intervenciones del año (columna «Intervenciones» del Panel).
+ * Mide qué parte de todos los registros del año le tocó; no es una alarma. Mismos cortes que el Excel.
+ * participacion: 0-100, o null si todavía no hay intervenciones.
+ */
+export const MIN_REGISTROS_INTERVENCIONES = 10;
+
+/** `totalRegistros`: registros del año en todas las estaciones; con muy pocos la escala no dice nada («Pocos datos»). */
+export function nivelIntervenciones(participacion, totalRegistros = Infinity) {
+    if (participacion == null) return { ...BADGE.neu, l: '—', pct: null, orden: 0 };
+    if (totalRegistros < MIN_REGISTROS_INTERVENCIONES) return { ...BADGE.neu, l: 'Pocos datos', pct: null, orden: 0 };
+    const pct = Math.round(participacion);
+    if (participacion >= CRITICIDAD_ALTA) return { ...BADGE.warn, l: 'Muchas', pct, orden: 3 };
+    if (participacion >= CRITICIDAD_MEDIA) return { ...BADGE.neu, l: 'Algunas', pct, orden: 2 };
+    return { ...BADGE.neu, l: 'Pocas', pct, orden: 1 };
+}
+
+export const AYUDA_INTERVENCIONES = `Qué parte de todos los registros del año le tocó a la estación: Muchas desde ${CRITICIDAD_ALTA} %, Algunas desde ${CRITICIDAD_MEDIA} %, Pocas por debajo. Solo compara estaciones entre sí.`;
+export const AYUDA_EJECUTADO = 'Registros del año de la estación: mantenimiento · inspección · total.';

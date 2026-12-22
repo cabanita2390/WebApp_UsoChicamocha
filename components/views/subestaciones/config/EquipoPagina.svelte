@@ -1,4 +1,5 @@
 <script>
+  import AyudaTermino from "../../../shared/AyudaTermino.svelte";
   /**
    * Página de un equipo (Configuración › Estaciones › Surba › Bomba 1). Es el único lugar donde se edita un
    * equipo: la estación y el conjunto lo muestran y traen aquí. Tres secciones, cada una se guarda por su lado:
@@ -274,7 +275,7 @@
   ];
 </script>
 
-<EsperaDisciplinas>
+<EsperaDisciplinas recargar>
 <PaginaConfig {migas} volverTexto={estacion ? `← ${estacion.nombre}` : "← Estaciones"} {titulo} {subtitulo}
   activo={equipo ? equipo.activo : null} secciones={SECCIONES} bind:seccion {cargando} {errorCarga} que="el equipo"
   on:volver={() => irA(rutaVolver)} on:ir={(e) => irA(e.detail)} on:reintentar={() => { cargando = true; cargar(); }}>
@@ -294,7 +295,7 @@
   <section class="sub-card seccion" hidden={seccion !== "ficha"} aria-label="Ficha del equipo">
     <div class="cuerpo">
       <div class="sec-cab">
-        <span class="sec-titulo">Ficha (F18)</span>
+        <span class="sec-titulo">Ficha (F18)<AyudaTermino termino="f18" /></span>
         <span class="se-ve">Se ve en: <span class="se-ve-chip">F18 · encabezado</span><span class="se-ve-chip">Celular · «¿Cuál?»</span></span>
       </div>
       {#if esNuevo}
@@ -305,7 +306,7 @@
               {#each estaciones.filter((s) => s.activa) as s (s.id)}<option value={String(s.id)}>{s.nombre}</option>{/each}
             </select>
           </label>
-          <label class="sub-field">¿En qué conjunto lo revisan?
+          <label class="sub-field">¿En qué conjunto lo revisan?<AyudaTermino termino="conjunto" />
             <select class="sub-select" bind:value={ficha.conjuntoId}>
               <option value="">Elegir conjunto…</option>
               {#each conEquipos as d (d.codigo)}
@@ -343,7 +344,7 @@
           <select class="sub-select" bind:value={ficha.rolPar} disabled={!ficha.subsistemaId}>
             {#each LUGARES as l}<option value={l.value}>{l.label}</option>{/each}
           </select>
-          <span class="sub-field-hint">{ficha.subsistemaId ? "El motor y la bomba de una línea se revisan juntos; la bomba usa las horas de su motor." : "Primero elige su línea."}</span>
+          <span class="sub-field-hint">{!ficha.subsistemaId ? "Primero elige su línea." : ficha.rolPar === "VALVULA" ? "Una línea puede tener varias válvulas; no forman par con el motor y la bomba." : "El motor y la bomba de una línea se revisan juntos; la bomba usa las horas de su motor."}</span>
         </label>
         <span></span>
         <label class="sub-field">¿Tiene manual?

@@ -58,6 +58,7 @@
 
 <div class="sub-card motivos">
   <span class="sub-field-hint">El operario elige uno de estos motivos cuando registra una cita vencida. También puede escribir «Otro motivo».</span>
+  <span class="se-ve">Se ve en: <span class="se-ve-chip">Celular · paso Cita</span><span class="se-ve-chip">Detalle de la visita</span><span class="se-ve-chip">Excel · Visitas</span></span>
   {#if cargando}
     <span class="gris">Cargando…</span>
   {:else}
@@ -98,6 +99,21 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+  .se-ve {
+    display: inline-flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 12.5px;
+    color: #52514e;
+  }
+  .se-ve-chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eef3fa;
+    color: #174a88;
+    font-weight: 600;
   }
   .gris {
     color: #6b6a66;

@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   import DescargaExcel from "./subestaciones/DescargaExcel.svelte";
   import { disciplinas, usaElementos } from "../../stores/disciplinas.js";
   import { onMount, onDestroy } from "svelte";
@@ -7,7 +8,7 @@
   import { addNotification } from "../../stores/ui.js";
   import Loader from "../shared/Loader.svelte";
   import DataGrid from "../shared/DataGrid.svelte";
-  import SubestacionEjecucionDetalleModal from "../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "./subestaciones/ejecucion/EjecucionPagina.svelte";
   import { createEjecucionesColumns, ejecucionesSortParams } from "../../config/table-definitions/substation.js";
   import { get } from "svelte/store";
   import { ejecucionesFiltroInicial, disciplinaFiltro } from "../../stores/subestacionesFilters.js";
@@ -370,11 +371,11 @@
       </label>
         <label class="filter-chip">
         <span class="chip-lab">Desde</span>
-        <input type="date" bind:value={filtros.fechaInicio} />
+        <FechaInput bind:value={filtros.fechaInicio} />
       </label>
         <label class="filter-chip">
         <span class="chip-lab">Hasta</span>
-        <input type="date" bind:value={filtros.fechaFin} />
+        <FechaInput bind:value={filtros.fechaFin} />
       </label>
       </div>
     </PanelFiltros>
@@ -410,7 +411,7 @@
 </div>
 
 {#if mostrarDetalle}
-  <SubestacionEjecucionDetalleModal
+  <EjecucionPagina volverTexto="Volver a Ejecuciones"
     ejecucion={detalle}
     isLoading={detalleLoading}
     on:close={() => (mostrarDetalle = false)}
