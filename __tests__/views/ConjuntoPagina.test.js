@@ -18,6 +18,7 @@ vi.mock('../../stores/substationAdmin.js', () => ({
   substationAdmin: {
     listarConjuntos: vi.fn(),
     listarElementos: vi.fn(),
+    listarTiposEquipo: vi.fn(() => Promise.resolve([])),
     listarEstaciones: vi.fn(),
     listarEquipos: vi.fn(),
     crearConjunto: vi.fn(),
@@ -88,6 +89,8 @@ describe('Página de un conjunto', () => {
     substationAdmin.listarElementos.mockResolvedValue(ELEMENTOS);
     substationAdmin.listarEstaciones.mockResolvedValue(ESTACIONES);
     substationAdmin.listarEquipos.mockResolvedValue(EQUIPOS);
+    substationAdmin.listarTiposEquipo.mockResolvedValue([
+      { id: 9, nombre: 'Motor WEG', activo: true }, { id: 10, nombre: 'Motor viejo', activo: false }]);
   });
   afterEach(() => disciplinas.set(DISCIPLINAS_FIXTURE));
 
@@ -406,6 +409,48 @@ describe('Página de un conjunto', () => {
     await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(41, expect.objectContaining({
       esPar: true, variosEquipos: true,
     })));
+  });
+
+  it('el tipo de los equipos que nacen con la primera visita se elige en Datos y 0 lo quita', async () => {
+    substationAdmin.actualizarConjunto.mockResolvedValue({ ...MOTORES, tipoEquipoId: 9, tipoEquipoNombre: 'Motor WEG', version: 4 });
+    abrir('40', 'seccion=datos');
+    await screen.findByText('Datos del conjunto');
+    const select = screen.getByLabelText(/Tipo de los equipos que nacen con la primera visita/);
+    expect([...select.options].map((o) => o.textContent)).toEqual(['— Ninguno', 'Motor WEG']);
+    await fireEvent.change(select, { target: { value: '9' } });
+    await fireEvent.click(screen.getByText('Guardar datos'));
+    await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(40, expect.objectContaining({ tipoEquipoId: 9, version: 3 })));
+    // Ahora lo quita: 0 = ninguno.
+    await fireEvent.change(select, { target: { value: '' } });
+    await fireEvent.click(screen.getByText('Guardar datos'));
+    await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenLastCalledWith(40, expect.objectContaining({ tipoEquipoId: 0 })));
+  });
+
+  it('un conjunto por par no ofrece el tipo por defecto ni lo manda', async () => {
+    substationAdmin.listarConjuntos.mockResolvedValue([{ ...MOTORES, id: 42, esPar: true }]);
+    abrir('42', 'seccion=datos');
+    await screen.findByText('Datos del conjunto');
+    expect(screen.queryByLabelText(/Tipo de los equipos que nacen con la primera visita/)).toBeNull();
+  });
+
+  it('los elementos que vienen de tipos salen aparte, de solo lectura, y no se mandan al guardar', async () => {
+    const CON_TIPO = { ...MOTORES, elementos: [
+      ...MOTORES.elementos,
+      { id: 80, nombre: 'Rodamientos', tipoEquipoId: 9, tipoComponenteId: 5, repuestos: [], medidas: [] },
+      { id: 81, nombre: 'Bobinado', tipoEquipoId: 9, tipoComponenteId: 6, repuestos: [], medidas: [] }] };
+    substationAdmin.listarConjuntos.mockResolvedValue([CON_TIPO, TRANSFORMADOR]);
+    substationAdmin.guardarElementosConjunto.mockResolvedValue({ ...MOTORES, version: 4 });
+    abrir('40', 'seccion=partes');
+    await screen.findByText('Elementos y repuestos', { selector: '.sec-titulo' });
+    expect(substationAdmin.listarConjuntos).toHaveBeenCalledWith({ conTipos: true });
+    const grupo = screen.getByRole('group', { name: 'Vienen de tipos de equipo' });
+    expect(grupo.textContent).toContain('Motor WEG');
+    expect(grupo.textContent).toContain('Rodamientos · Bobinado');
+    await fireEvent.click(screen.getByRole('button', { name: /Motor WEG →/ }));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/9');
+    // Los de tipo no son filas editables.
+    expect(screen.queryByDisplayValue('Rodamientos')).toBeNull();
+    expect(screen.getByRole('tab', { name: /Elementos y repuestos/ }).textContent).toContain('· 2');
   });
 
   it('un rol distinto de ADMIN no ve la página', async () => {

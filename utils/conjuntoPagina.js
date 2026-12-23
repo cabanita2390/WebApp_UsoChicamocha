@@ -23,12 +23,15 @@ export function datosDe(conjunto, disciplinaInicial = "") {
         llevaHoras: !!conjunto?.llevaHoras,
         // Conjunto por par motor-bomba (V61): el operario elige la línea y cada elemento dice si es del motor o de la bomba.
         esPar: !!conjunto?.esPar,
+        // V74: el tipo de los equipos que nacen con la primera visita ("" = ninguno); no aplica en un par.
+        tipoEquipoId: conjunto?.tipoEquipoId != null ? String(conjunto.tipoEquipoId) : "",
     };
 }
 
 /** Lo que se edita en «Elementos y repuestos»: los elementos del conjunto con su vida útil («Cambio total») y sus repuestos. */
 export function partesDe(conjunto) {
-    return (conjunto?.elementos ?? []).map((e) => ({
+    // Los que vienen de un tipo de equipo (V74) no se editan aquí ni se mandan al guardar.
+    return (conjunto?.elementos ?? []).filter((e) => e.tipoEquipoId == null).map((e) => ({
         elementoId: e.id,
         nombre: e.nombre,
         pideDetalle: !!e.pideDetalle,

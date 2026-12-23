@@ -43,6 +43,27 @@ export function fichaDe(e, inicial = {}) {
 /** «¿De qué tipo es?»: el id como texto, "" sin tipo. */
 export const tipoDe = (e) => (e?.tipoEquipoId != null ? String(e.tipoEquipoId) : "");
 
+/** Los componentes del tipo que este equipo NO tiene (V74), como números y en orden. */
+export const quitadosDe = (e) => [...(e?.componentesQuitados ?? [])].map(Number).sort((a, b) => a - b);
+
+/** «Lo tiene» puesto o quitado para un componente. */
+export const conQuitado = (quitados, id, loTiene) =>
+    (loTiene ? quitados.filter((q) => q !== id) : [...new Set([...quitados, id])]).sort((a, b) => a - b);
+
+/**
+ * Los componentes del tipo que se ven en alguna disciplina, agrupados por disciplina (en el orden de `disciplinas`):
+ * [{ codigo, nombre, componentes: [{ id, descripcion }] }]. Un componente en dos disciplinas sale en las dos.
+ */
+export function componentesPorDisciplina(tipo, disciplinas) {
+    return disciplinas
+        .map((d) => ({
+            codigo: d.codigo,
+            nombre: d.nombre,
+            componentes: (tipo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo)).map((c) => ({ id: c.id, descripcion: c.descripcion })),
+        }))
+        .filter((g) => g.componentes.length);
+}
+
 /**
  * «3 Dónde aparece»: por cada disciplina con hoja de vida por equipo, el conjunto donde lo revisan ("" = no lo
  * revisan en esa). Un equipo aparece en un conjunto por disciplina (D10).
@@ -63,10 +84,10 @@ export const conjuntosElegidos = (donde) => Object.values(donde).filter(Boolean)
 /**
  * El cuerpo completo que espera el servidor (PUT y POST piden todo): la ficha, el tipo y dónde aparece. Cada sección
  * se guarda por su lado mandando lo guardado de las otras. El origen se conserva si sigue elegido; si no, pasa al
- * primero que quede. tipoEquipoId: 0 quita el tipo. rolPar: "" quita el lugar en el par. Las disciplinas son las de
+ * primero que quede. tipoEquipoId: 0 quita el tipo. componentesQuitados (V74) solo si se pasa `quitados`. rolPar: "" quita el lugar en el par. Las disciplinas son las de
  * los conjuntos elegidos más las que ya tenía y «Dónde aparece» no pregunta (compartido sin conjunto propio todavía).
  */
-export function cuerpoEquipo({ ficha, tipo, donde, conjuntos, origenId, disciplinasPrevias = [] }) {
+export function cuerpoEquipo({ ficha, tipo, donde, conjuntos, origenId, disciplinasPrevias = [], quitados }) {
     const elegidos = conjuntosElegidos(donde);
     const origen = elegidos.includes(Number(origenId)) ? Number(origenId) : (elegidos[0] ?? Number(origenId));
     const disciplinas = [...new Set([
@@ -94,6 +115,8 @@ export function cuerpoEquipo({ ficha, tipo, donde, conjuntos, origenId, discipli
         tieneManual: ficha.tieneManual === "" ? null : ficha.tieneManual === "true",
         ubicacionManual: ficha.ubicacionManual?.trim() ?? "",
         tipoEquipoId: tipo === "" || tipo == null ? 0 : Number(tipo),
+        // V74: lo que el equipo no tiene del tipo (sin tipo no hay nada que quitar); sin `quitados` no se manda y el servidor no lo cambia.
+        ...(quitados !== undefined ? { componentesQuitados: tipo === "" || tipo == null ? [] : quitados } : {}),
     };
 }
 

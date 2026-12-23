@@ -1,43 +1,50 @@
 <script>
   /**
-   * Página de un tipo de equipo (Configuración › Tipos de equipo › Bomba estándar): lo que sale en el F18 de cada
-   * equipo de ese tipo. Tres secciones:
-   *   1 Componentes: el nombre del tipo y sus piezas (código, descripción y cantidad como en el papel), en orden.
+   * Página de un tipo de equipo (Configuración › Tipos de equipo › Bomba estándar). Desde V74 el tipo es la PLANTILLA de
+   * sus equipos. Tres secciones:
+   *   1 Componentes: el nombre y el rol del tipo y sus piezas (código, descripción y cantidad como en el F18). Cada una
+   *     se marca en las disciplinas donde aparece, y en su «Detalle» se dice si pide cómo está, su propio paso, cada
+   *     cuánto se cambia entero, sus repuestos y lo que se mide en cada disciplina.
    *   2 Preventivo: actividad, periodicidad (escrita o tomada de un repuesto) y materiales.
    *   3 Equipos de este tipo: solo lectura, cada uno lleva a su página.
-   * Cada sección se guarda entera. «nuevo» crea el tipo con su nombre y sus componentes.
-   * Un componente guardado que es una pieza que se cambia («Retenedor», «Rodamiento 6313-C3») puede volverse repuesto
-   * de un elemento con «Crear como repuesto»: así el celular lo ofrece en el paso «Repuestos» de la visita.
+   * Cada sección se guarda entera. «nuevo» crea el tipo con su nombre y sus componentes. Al guardar se manda la versión que
+   * se vio: si otra persona guardó antes, el servidor responde 409 y se ofrece recargar.
    */
   import { push, replace, querystring } from "svelte-spa-router";
   import { auth } from "../../../../stores/auth.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
-  import { disciplinas } from "../../../../stores/disciplinas.js";
+  import { disciplinas, disciplinaLabel } from "../../../../stores/disciplinas.js";
   import { RUTA_CONFIGURACION, rutaTipoEquipo, rutaEquipo, rutaListaRepuestos } from "../../../../utils/configuracion.js";
   import { cambio } from "../../../../utils/conjuntoPagina.js";
   import { lugarTexto } from "../../../../utils/equipoPagina.js";
   import {
-    componentesDe, preventivoDe, componenteVacio, preventivoVacio, cuerpoComponentes, cuerpoPreventivo,
-    problemaComponentes, problemaPreventivo, repuestosConVida,
-    tieneReferencia, nombreSugerido, elementosConRepuestos, yaEsRepuesto, elementoSugerido, vidaSugerida,
-    cuerpoRepuestoDesdeTipo,
+    ROLES, rolDe, clonar, componentesDe, preventivoDe, componenteVacio, preventivoVacio, cuerpoComponentes, cuerpoPreventivo,
+    problemaComponentes, problemaPreventivo, repuestosConVida, repuestosDeComponentes, seCambia, conDisciplina, cuantasMedidas,
+    textoUsadoEn, esChoqueDeTipo,
   } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
+  import PanelRepuestos from "./PanelRepuestos.svelte";
+  import PanelMedidas from "./PanelMedidas.svelte";
 
   /** { id }: el id del tipo o «nuevo». */
   export let params = {};
 
   $: esAdmin = $auth?.currentUser?.role === "ADMIN";
   $: esNuevo = params?.id === "nuevo";
+  // Una casilla por cada disciplina con equipos: el back dice cuáles son.
+  $: conEquipos = $disciplinas.filter((d) => d.usaEquipos);
+  $: codigosEq = conEquipos.map((d) => d.codigo);
 
   let cargando = true;
   let errorCarga = "";
   let tipo = null;
   let nombre = "";
   let nombreBase = "";
+  let rol = "";
+  let rolBase = "";
   let componentes = [];
   let componentesBase = [];
   let preventivo = [];
@@ -48,14 +55,14 @@
   let guardando = "";
   let errores = { componentes: "", preventivo: "" };
   let confirmarQuitar = false;
-  /** Elementos que pueden llevar repuestos (de los conjuntos de las disciplinas con repuestos). */
-  let elementosRep = [];
-  /** El componente que se está volviendo repuesto (su id) y lo que se escribe en el panel. */
-  let nuevoRep = null;
-  let creandoRep = false;
-  let errorRep = "";
+  /** Los componentes con su «Detalle» abierto (por uid). */
+  let abiertos = {};
+  /** Va a guardar componentes de un tipo con equipos: pide confirmar. */
+  let confirmando = false;
+  /** Otra persona guardó el tipo mientras se editaba (409): el mensaje del servidor. */
+  let choque = "";
 
-  $: compSucio = nombre !== nombreBase || cambio(componentes, componentesBase);
+  $: compSucio = nombre !== nombreBase || rol !== rolBase || cambio(componentes, componentesBase);
   $: prevSucio = cambio(preventivo, preventivoBase);
   $: problemaComp = !nombre.trim() ? "Falta el nombre" : problemaComponentes(componentes);
   $: problemaPrev = problemaPreventivo(preventivo);
@@ -67,34 +74,38 @@
   $: titulo = esNuevo ? (nombre.trim() || "Nuevo tipo de equipo") : (tipo?.nombre ?? "…");
   $: subtitulo = esNuevo
     ? "Primero su nombre y sus componentes; después su preventivo."
-    : `Lo usan ${tipo?.equipos ?? 0} ${tipo?.equipos === 1 ? "equipo" : "equipos"}: un cambio aquí se ve en el F18 de todos.`;
+    : "Es la plantilla de sus equipos: un cambio aquí se ve en el F18 y en el celular de todos.";
+  $: nEquipos = tipo?.equipos ?? 0;
+  $: usadoEn = tipo?.usadoEn ?? [];
+  $: columnas = 5 + conEquipos.length + 1;
 
   function aplicar(t) {
     tipo = t;
     nombre = t?.nombre ?? "";
     nombreBase = nombre;
-    componentes = componentesDe(t);
-    componentesBase = componentesDe(t);
+    rol = rolDe(t);
+    rolBase = rol;
+    componentes = componentesDe(t, codigosEq);
+    componentesBase = clonar(componentes);
     preventivo = preventivoDe(t);
     preventivoBase = preventivoDe(t);
   }
 
   async function cargar() {
     errorCarga = "";
+    choque = "";
     try {
       const conRepuestos = $disciplinas.filter((d) => d.usaRepuestos).map((d) => d.codigo);
-      const [tipos, eqs, listas, conjuntos] = await Promise.all([
+      const [tipos, eqs, listas] = await Promise.all([
         esNuevo ? Promise.resolve([]) : substationAdmin.listarTiposEquipo(),
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
         Promise.all(conRepuestos.map((d) => substationAdmin.listarListasRepuestos(d).catch(() => []))),
-        esNuevo || !conRepuestos.length ? Promise.resolve([]) : substationAdmin.listarConjuntos().catch(() => []),
       ]);
       repuestos = repuestosConVida(listas.flat().filter((l) => l.activa));
-      elementosRep = elementosConRepuestos(conjuntos ?? [], conRepuestos);
       if (esNuevo) {
         aplicar(null);
-        componentes = [componenteVacio()];
-        componentesBase = [componenteVacio()];
+        componentes = [componenteVacio(codigosEq)];
+        componentesBase = clonar(componentes);
         seccion = "componentes";
       } else {
         const t = tipos.find((x) => String(x.id) === String(params.id));
@@ -118,43 +129,63 @@
     cargar();
   }
 
+  /** Guardar componentes: si el tipo ya tiene equipos, primero se pide confirmar (el cambio les llega a todos). */
+  function pedirGuardarComponentes() {
+    if (!esNuevo && nEquipos > 0 && !confirmando) {
+      confirmando = true;
+      return;
+    }
+    guardar("componentes");
+  }
+
   /** Guarda una sección. El nombre va siempre (lo exige el servidor); la lista de la otra sección no se toca. */
   async function guardar(que) {
     if (guardando) return;
     guardando = que;
+    confirmando = false;
     errores = { ...errores, [que]: "" };
     try {
       if (esNuevo) {
-        const t = await substationAdmin.crearTipoEquipo({ nombre: nombre.trim(), componentes: cuerpoComponentes(componentes), preventivo: [] });
+        const t = await substationAdmin.crearTipoEquipo({ nombre: nombre.trim(), componentes: cuerpoComponentes(componentes), preventivo: [], rol });
         nombreBase = nombre;
-        componentesBase = componentes;
+        componentesBase = clonar(componentes);
+        rolBase = rol;
         flash(`${t.nombre} creado`);
         replace(rutaTipoEquipo(t.id, { seccion: "preventivo" }));
         return;
       }
       const body = que === "componentes"
-        ? { nombre: nombre.trim(), componentes: cuerpoComponentes(componentes), preventivo: null }
-        : { nombre: nombreBase, componentes: null, preventivo: cuerpoPreventivo(preventivo) };
+        ? { nombre: nombre.trim(), componentes: cuerpoComponentes(componentes), preventivo: null, rol, version: tipo.version }
+        : { nombre: nombreBase, componentes: null, preventivo: cuerpoPreventivo(preventivo), rol: null, version: tipo.version };
       const r = await substationAdmin.actualizarTipoEquipo(tipo.id, body);
       // Lo que se editaba en la otra sección y no se guardó se conserva.
-      const [n, c, p] = [nombre, componentes, preventivo];
+      const [n, ro, c, p] = [nombre, rol, componentes, preventivo];
       aplicar(r);
-      if (que !== "componentes") [nombre, componentes] = [n, c];
+      if (que !== "componentes") [nombre, rol, componentes] = [n, ro, c];
       if (que !== "preventivo") preventivo = p;
       flash(`${r.nombre} guardado`);
     } catch (e) {
-      errores = { ...errores, [que]: e.message };
+      if (esChoqueDeTipo(e)) choque = e.message;
+      else errores = { ...errores, [que]: e.message };
     } finally {
       guardando = "";
     }
   }
 
+  function recargar() {
+    choque = "";
+    cargando = true;
+    cargar();
+  }
+
   function descartar(que) {
     if (que === "componentes") {
       nombre = nombreBase;
-      componentes = componentesBase.map((c) => ({ ...c }));
+      rol = rolBase;
+      componentes = clonar(componentesBase);
+      confirmando = false;
     } else {
-      preventivo = preventivoBase.map((p) => ({ ...p }));
+      preventivo = clonar(preventivoBase);
     }
     errores = { ...errores, [que]: "" };
   }
@@ -165,6 +196,25 @@
     const copia = [...lista];
     [copia[i], copia[j]] = [copia[j], copia[i]];
     return copia;
+  }
+
+  function alternarDetalle(c) {
+    abiertos = { ...abiertos, [c.uid]: !abiertos[c.uid] };
+  }
+
+  /** «Es "Terminal de ojo 4/0"»: se une ya (no espera a Guardar) y las visitas pasan al que queda. */
+  async function unirRepuesto(i, j, destinoId) {
+    const origen = componentes[i].repuestos[j];
+    if (!origen?.id || !destinoId) return;
+    try {
+      const destino = await substationAdmin.unirRepuesto(origen.id, Number(destinoId));
+      const sin = (lista) => lista.map((c) => ({ ...c, repuestos: c.repuestos.filter((r) => r.id !== origen.id) }));
+      componentes = sin(componentes);
+      componentesBase = sin(componentesBase);
+      flash(`«${origen.nombre}» unido con «${destino.nombre}»: las visitas quedaron con ese nombre`);
+    } catch (e) {
+      flash(e.message, { error: true });
+    }
   }
 
   async function cambiarEstado() {
@@ -183,54 +233,16 @@
     }
   }
 
-  // ---- Crear como repuesto ----
-  /** Los conjuntos de los equipos de este tipo: ahí se busca primero el elemento que se propone. */
-  $: conjuntosDelTipo = [...new Set(equipos.filter((e) => e.activo).flatMap((e) => e.conjuntoIds ?? [e.conjuntoId]))];
-  /** Solo los componentes ya guardados y sin tocar (el panel usa lo que está en el servidor). */
-  $: guardado = (c) => c.id != null && componentesBase.some((b) => b.id === c.id && b.descripcion === c.descripcion);
-  $: dondeYa = (c) => yaEsRepuesto(c.descripcion, elementosRep);
-
-  function abrirRepuesto(c) {
-    const vida = vidaSugerida(c.descripcion, preventivoBase);
-    nuevoRep = {
-      componenteId: c.id, descripcion: c.descripcion,
-      elemento: elementoSugerido(c.descripcion, elementosRep, conjuntosDelTipo) ?? "",
-      nombre: nombreSugerido(c.descripcion), unidad: "",
-      vida: vida ? String(vida.valor) : "", unidadVida: vida?.unidad ?? "horas",
-    };
-    errorRep = "";
-  }
-
-  $: elementoElegido = nuevoRep ? elementosRep.find((e) => e.valor === nuevoRep.elemento) : null;
-  $: cuerpoRep = nuevoRep ? cuerpoRepuestoDesdeTipo(nuevoRep) : null;
-
-  async function crearRepuesto() {
-    if (!cuerpoRep || creandoRep) return;
-    creandoRep = true;
-    errorRep = "";
-    try {
-      const r = await substationAdmin.crearRepuestoDesdeTipo(tipo.id, cuerpoRep);
-      const donde = elementoElegido?.lista ? `la lista ${elementoElegido.lista}` : elementoElegido?.texto;
-      flash(`${r?.nombre ?? cuerpoRep.nombre} ahora es repuesto de ${donde}: el celular lo ofrece al marcar ese elemento`);
-      elementosRep = elementosRep.map((e) => (e.valor === nuevoRep.elemento
-        || (elementoElegido?.lista && e.lista === elementoElegido.lista)
-        ? { ...e, repuestos: [...e.repuestos, r?.nombre ?? cuerpoRep.nombre] } : e));
-      nuevoRep = null;
-    } catch (e) {
-      errorRep = e.message;
-    } finally {
-      creandoRep = false;
-    }
-  }
-
-  const periodicidadDe = (p) => repuestos.find((r) => String(r.id) === p.repuestoId)?.periodicidad || p.periodicidadRepuesto;
+  // Los repuestos que dan la periodicidad: los de las listas compartidas y los de los componentes de este tipo.
+  $: todosRepuestos = [...repuestos, ...repuestosDeComponentes(componentesBase)];
+  const periodicidadDe = (p) => todosRepuestos.find((r) => String(r.id) === p.repuestoId)?.periodicidad || p.periodicidadRepuesto;
   // Un repuesto que ya no está en las listas activas sigue saliendo mientras la fila lo use.
-  $: opcionesRepuesto = (p) => (p.repuestoId && !repuestos.some((r) => String(r.id) === p.repuestoId)
-    ? [{ id: Number(p.repuestoId), nombre: p.repuestoNombre || `Repuesto ${p.repuestoId}` }, ...repuestos] : repuestos);
+  $: opcionesRepuesto = (p) => (p.repuestoId && !todosRepuestos.some((r) => String(r.id) === p.repuestoId)
+    ? [{ id: Number(p.repuestoId), nombre: p.repuestoNombre || `Repuesto ${p.repuestoId}` }, ...todosRepuestos] : todosRepuestos);
 
   /** «Cambiar allá»: la periodicidad se cambia en la referencia, en la pestaña Repuestos. */
   function cambiarAlla(p) {
-    const r = repuestos.find((x) => String(x.id) === p.repuestoId);
+    const r = todosRepuestos.find((x) => String(x.id) === p.repuestoId);
     if (!r?.listaId) return;
     if (prevSucio && !confirm("Hay cambios sin guardar en el preventivo. ¿Salir sin guardarlos?")) return;
     configuracionTab.set("rep");
@@ -253,21 +265,40 @@
   secciones={SECCIONES} bind:seccion {cargando} {errorCarga} que="el tipo de equipo"
   on:volver={() => irA(RUTA_CONFIGURACION)} on:ir={(e) => irA(e.detail)} on:reintentar={() => { cargando = true; cargar(); }}>
 
+  {#if choque}
+    <div class="choque" role="alert">
+      <span>{choque}</span>
+      <button type="button" class="sub-btn" on:click={recargar}>Recargar</button>
+    </div>
+  {/if}
+
   <!-- 1 · Componentes -->
   <section class="sub-card seccion" hidden={seccion !== "componentes"} aria-label="Componentes">
     <div class="cuerpo">
       <div class="sec-cab">
         <span class="sec-titulo">Componentes</span>
-        <span class="se-ve">Se ve en: <span class="se-ve-chip">F18 · Componentes</span></span>
+        <span class="se-ve">Se ve en: <span class="se-ve-chip">F18 · Componentes</span><span class="se-ve-chip">Celular · cada disciplina marcada</span></span>
       </div>
-      <label class="sub-field nombre-tipo">Nombre del tipo
-        <input class="sub-input" bind:value={nombre} maxlength="120" placeholder="Ej. Bomba estándar" />
-        <span class="sub-field-hint">«Tipo de equipo», no «Modelo»: el modelo del fabricante va en la ficha de cada equipo.</span>
-      </label>
+      <div class="dos">
+        <label class="sub-field nombre-tipo">Nombre del tipo
+          <input class="sub-input" bind:value={nombre} maxlength="120" placeholder="Ej. Bomba estándar" />
+          <span class="sub-field-hint">«Tipo de equipo», no «Modelo»: el modelo del fabricante va en la ficha de cada equipo.</span>
+        </label>
+        <label class="sub-field rol-tipo">Rol
+          <select class="sub-select" bind:value={rol} aria-label="Rol del tipo">
+            {#each ROLES as r (r.value)}<option value={r.value}>{r.label}</option>{/each}
+          </select>
+          <span class="sub-field-hint">En una línea motor-bomba, a qué equipo van sus componentes.</span>
+        </label>
+      </div>
       <table class="tabla">
-        <thead><tr><th class="c-orden">Orden</th><th class="c-cod">Código</th><th>Descripción</th><th class="c-cant">Cantidad</th>{#if elementosRep.length}<th class="c-rep">Repuesto</th>{/if}<th class="c-quitar"><span class="sr">Quitar</span></th></tr></thead>
+        <thead><tr>
+          <th class="c-orden">Orden</th><th class="c-cod">Código</th><th>Componente</th><th class="c-cant">Cantidad</th>
+          {#each conEquipos as d (d.codigo)}<th class="c-disc">{d.nombre}</th>{/each}
+          <th class="c-cambia">Se cambia</th><th class="c-det"><span class="sr">Detalle</span></th><th class="c-quitar"><span class="sr">Quitar</span></th>
+        </tr></thead>
         <tbody>
-          {#each componentes as c, i}
+          {#each componentes as c, i (c.uid)}
             <tr>
               <td class="c-orden"><span class="flechas">
                 <button type="button" aria-label="Subir componente {i + 1}" disabled={i === 0} on:click={() => (componentes = mover(componentes, i, -1))}>↑</button>
@@ -276,65 +307,61 @@
               <td><input class="sub-input" bind:value={c.codigo} maxlength="40" aria-label="Código del componente {i + 1}" /></td>
               <td><input class="sub-input" bind:value={c.descripcion} maxlength="300" placeholder="Ej. Impulsor" aria-label="Descripción del componente {i + 1}" /></td>
               <td><input class="sub-input" bind:value={c.cantidad} maxlength="40" placeholder="Ej. 1" aria-label="Cantidad del componente {i + 1}" /></td>
-              {#if elementosRep.length}
-                <td class="c-rep">
-                  {#if guardado(c) && dondeYa(c)}
-                    <span class="gris" title="El celular ya lo ofrece al marcar ese elemento">Ya es repuesto de {dondeYa(c)}</span>
-                  {:else if guardado(c) && tieneReferencia(c.descripcion)}
-                    <button type="button" class="enlace" aria-label="Crear «{c.descripcion}» como repuesto"
-                      on:click={() => abrirRepuesto(c)}>Crear como repuesto</button>
-                  {/if}
-                </td>
-              {/if}
+              {#each conEquipos as d (d.codigo)}
+                <td class="c-disc"><input type="checkbox" checked={c.disciplinas.includes(d.codigo)}
+                  aria-label="{c.descripcion || `Componente ${i + 1}`} en {d.nombre}"
+                  on:change={(e) => (c.disciplinas = conDisciplina(c.disciplinas, d.codigo, e.currentTarget.checked))} /></td>
+              {/each}
+              <td class="c-cambia">{#if seCambia(c)}<span class="sub-badge ok">Se cambia</span>{:else}<span class="gris">—</span>{/if}</td>
+              <td class="c-det"><button type="button" class="enlace" aria-expanded={!!abiertos[c.uid]}
+                aria-label="Detalle de {c.descripcion || `componente ${i + 1}`}" on:click={() => alternarDetalle(c)}>{abiertos[c.uid] ? "Cerrar" : "Detalle"}</button></td>
               <td class="c-quitar"><button type="button" class="quitar" aria-label="Quitar componente {i + 1}" on:click={() => (componentes = componentes.filter((_, k) => k !== i))}>Quitar</button></td>
             </tr>
+            {#if abiertos[c.uid]}
+              <tr class="fila-detalle">
+                <td colspan={columnas}>
+                  <div class="detalle" role="group" aria-label="Detalle de {c.descripcion || `componente ${i + 1}`}">
+                    <div class="checks">
+                      <label class="check"><input type="checkbox" bind:checked={c.pideDetalle} />Al marcarlo, el operario escribe cómo lo encontró</label>
+                      <label class="check"><input type="checkbox" bind:checked={c.pasoPropio} />Se pregunta en su propio paso del celular</label>
+                    </div>
+                    <span class="mini-t">Repuestos y cambio total</span>
+                    <PanelRepuestos bind:elemento={componentes[i]} nombre={c.descripcion} on:unir={(e) => unirRepuesto(i, e.detail.j, e.detail.destinoId)} />
+                    {#each conEquipos.filter((d) => c.disciplinas.includes(d.codigo)) as d (d.codigo)}
+                      {#if c.medidasPor[d.codigo]}
+                        <span class="mini-t">Lo que se mide en {d.nombre}</span>
+                        <PanelMedidas bind:elemento={componentes[i].medidasPor[d.codigo]} />
+                      {/if}
+                    {:else}
+                      <span class="sub-field-hint">Marca una disciplina para poder definir lo que se mide ahí.</span>
+                    {/each}
+                  </div>
+                </td>
+              </tr>
+            {/if}
           {:else}
-            <tr><td colspan={elementosRep.length ? 6 : 5} class="gris">Sin componentes: la sección sale vacía en el F18, como el papel.</td></tr>
+            <tr><td colspan={columnas} class="gris">Sin componentes: la sección sale vacía en el F18, como el papel.</td></tr>
           {/each}
         </tbody>
       </table>
-      {#if nuevoRep}
-        <div class="panel-rep" role="group" aria-label="Crear como repuesto">
-          <span class="sec-titulo">«{nuevoRep.descripcion}» como repuesto</span>
-          <span class="sec-ayuda">Queda en el elemento que elijas: el operario lo verá en el paso «Repuestos» cuando marque ese elemento. La ficha F18 no cambia.</span>
-          <div class="campos-rep">
-            <label class="sub-field">Elemento
-              <select class="sub-select" bind:value={nuevoRep.elemento} aria-label="Elemento del repuesto">
-                <option value="">Elige…</option>
-                {#each elementosRep as e (e.valor)}<option value={e.valor}>{e.texto}</option>{/each}
-              </select>
-              {#if elementoElegido?.lista}<span class="sub-field-hint">Usa la lista «{elementoElegido.lista}»: el repuesto va a la lista y lo ven todos los elementos que la usan.</span>{/if}
-            </label>
-            <label class="sub-field">Nombre<input class="sub-input" bind:value={nuevoRep.nombre} maxlength="200" aria-label="Nombre del repuesto" /></label>
-            <label class="sub-field">Se cambia cada
-              <span class="vida">
-                <input class="sub-input" type="number" min="1" bind:value={nuevoRep.vida} placeholder="Sin vida útil" aria-label="Vida útil del repuesto" />
-                <select class="sub-select" bind:value={nuevoRep.unidadVida} aria-label="Unidad de la vida útil">
-                  <option value="horas">horas</option><option value="meses">meses</option>
-                </select>
-              </span>
-            </label>
-            <label class="sub-field">Unidad<input class="sub-input" bind:value={nuevoRep.unidad} maxlength="30" placeholder="unidad" aria-label="Unidad del repuesto" /></label>
-          </div>
-          {#if errorRep}<div class="sub-field-error" role="alert">{errorRep}</div>{/if}
-          <div class="acciones-rep">
-            <button type="button" class="sub-btn" disabled={creandoRep} on:click={() => (nuevoRep = null)}>Cancelar</button>
-            <button type="button" class="sub-btn-primary" disabled={!cuerpoRep || creandoRep} on:click={crearRepuesto}>
-              {creandoRep ? "Creando…" : "Crear repuesto"}</button>
-          </div>
-        </div>
-      {/if}
-      <button type="button" class="sub-btn agregar" on:click={() => (componentes = [...componentes, componenteVacio()])}>+ Agregar componente</button>
-      <span class="sub-field-hint">La cantidad es texto, como en el papel: «5 vueltas de ½" × 28 cm».</span>
+      <button type="button" class="sub-btn agregar" on:click={() => (componentes = [...componentes, componenteVacio(codigosEq)])}>+ Agregar componente</button>
+      <span class="sub-field-hint">La cantidad es texto, como en el papel: «5 vueltas de ½" × 28 cm». Las casillas dicen en qué disciplinas el operario ve el componente; sin casillas solo sale en el F18.</span>
       {#if errores.componentes}<div class="sub-field-error" role="alert">{errores.componentes}</div>{/if}
+      {#if !esNuevo}
+        <p class="uso">{#if nEquipos}Lo usan {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"}{#if usadoEn.length}{" "}en: {textoUsadoEn(usadoEn, disciplinaLabel)}{/if}.{:else}Ningún equipo lo usa todavía.{/if}</p>
+        {#if confirmando}
+          <div class="confirma" role="alert">Este cambio se verá en {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"} en su próxima sincronización.</div>
+        {/if}
+      {/if}
     </div>
     <div class="pie">
       {#if compSucio && !esNuevo}<span class="pendiente"><span class="punto"></span>Cambios sin guardar en los componentes.</span>{/if}
       {#if problemaComp && (compSucio || esNuevo)}<span class="gris">{problemaComp}</span>{/if}
       <span class="espacio"></span>
-      {#if !esNuevo}<button class="sub-btn" disabled={!compSucio || !!guardando} on:click={() => descartar("componentes")}>Descartar</button>{/if}
-      <button class="sub-btn-primary" disabled={!!problemaComp || (!esNuevo && !compSucio) || !!guardando} on:click={() => guardar("componentes")}>
-        {guardando === "componentes" ? "Guardando…" : esNuevo ? "Crear tipo" : "Guardar componentes"}</button>
+      {#if confirmando}<button class="sub-btn" on:click={() => (confirmando = false)}>Cancelar</button>{/if}
+      {#if !esNuevo && !confirmando}<button class="sub-btn" disabled={!compSucio || !!guardando} on:click={() => descartar("componentes")}>Descartar</button>{/if}
+      <button class="sub-btn-primary" disabled={!!problemaComp || (!esNuevo && !compSucio) || !!guardando} on:click={pedirGuardarComponentes}>
+        {guardando === "componentes" ? "Guardando…" : esNuevo ? "Crear tipo" : confirmando ? "Sí, guardar" : "Guardar componentes"}</button>
     </div>
   </section>
 
@@ -361,7 +388,7 @@
               </select>
               {#if p.repuestoId}
                 <span class="sub-field-hint">Sale «{periodicidadDe(p) || "—"}» en la ficha. Lo toma de Repuestos › {opcionesRepuesto(p).find((r) => String(r.id) === p.repuestoId)?.nombre ?? p.repuestoNombre}.
-                  {#if repuestos.some((r) => String(r.id) === p.repuestoId && r.listaId)}<button type="button" class="enlace-alla" on:click={() => cambiarAlla(p)}>Cambiar allá</button>{/if}</span>
+                  {#if todosRepuestos.some((r) => String(r.id) === p.repuestoId && r.listaId)}<button type="button" class="enlace-alla" on:click={() => cambiarAlla(p)}>Cambiar allá</button>{/if}</span>
               {:else}
                 <input class="sub-input" bind:value={p.periodicidad} maxlength="80" placeholder="Ej. Diario (operador); quincenal (mecánico)" aria-label="Periodicidad escrita {i + 1}" />
               {/if}
@@ -373,7 +400,7 @@
           <span class="gris">Sin preventivo: la sección sale vacía en el F18, como el papel.</span>
         {/each}
         <button type="button" class="sub-btn agregar" on:click={() => (preventivo = [...preventivo, preventivoVacio()])}>+ Agregar actividad</button>
-        {#if !repuestos.length}<span class="sub-field-hint">Para tomar la periodicidad de un repuesto, crea primero su lista en la pestaña Repuestos (con «Se cambia cada»).</span>{/if}
+        {#if !todosRepuestos.length}<span class="sub-field-hint">Para tomar la periodicidad de un repuesto, crea primero su lista en la pestaña Repuestos (con «Se cambia cada»).</span>{/if}
         {#if errores.preventivo}<div class="sub-field-error" role="alert">{errores.preventivo}</div>{/if}
       </div>
       <div class="pie">
@@ -460,34 +487,68 @@
     width: 130px;
   }
   .c-cant {
-    width: 200px;
+    width: 150px;
   }
-  .c-rep {
-    width: 220px;
+  .c-disc,
+  .c-cambia,
+  .c-det {
+    text-align: center;
     font-size: 13px;
+    white-space: nowrap;
   }
-  .panel-rep {
+  .c-disc input {
+    width: 18px;
+    height: 18px;
+  }
+  .fila-detalle td {
+    background: #f9f8f5;
+    padding: 10px 14px 14px;
+  }
+  .detalle {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid #d9e4f2;
-    border-radius: 8px;
-    background: #f7faff;
-  }
-  .campos-rep {
-    display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.6fr);
     gap: 10px;
   }
-  .vida {
+  .detalle .checks {
     display: flex;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 18px;
   }
-  .acciones-rep {
+  .check {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 13px;
+  }
+  .mini-t {
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .rol-tipo {
+    max-width: 320px;
+  }
+  .uso {
+    margin: 0;
+    font-size: 13px;
+    color: #52514e;
+  }
+  .confirma {
+    padding: 8px 12px;
+    border: 1px solid #f0e0bd;
+    border-radius: 8px;
+    background: #fdf8ec;
+    font-size: 13px;
+  }
+  .choque {
     display: flex;
-    justify-content: flex-end;
-    gap: 8px;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border: 1px solid #f0e0bd;
+    border-radius: 8px;
+    background: #fdf8ec;
+    font-size: 13px;
   }
   .c-quitar {
     width: 64px;
@@ -563,8 +624,7 @@
     gap: 8px;
   }
   @media (max-width: 860px) {
-    .prev,
-    .campos-rep {
+    .prev {
       grid-template-columns: 1fr;
     }
   }

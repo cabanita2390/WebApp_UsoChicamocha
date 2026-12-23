@@ -187,7 +187,7 @@
     {:else if $configuracionTab === "disc"}
       <DisciplinasTabla filas={filasDisc} on:abrir={(e) => push(rutaDisciplina(e.detail.codigo))} />
     {:else if $configuracionTab === "tipos"}
-      <TiposEquipoTabla {tipos} on:nuevo={() => push(rutaTipoEquipo("nuevo"))} on:abrir={(e) => push(rutaTipoEquipo(e.detail.id))} />
+      <TiposEquipoTabla {tipos} {conjuntos} on:nuevo={() => push(rutaTipoEquipo("nuevo"))} on:abrir={(e) => push(rutaTipoEquipo(e.detail.id))} />
     {:else if $configuracionTab === "rep"}
       <RepuestosConfig />
     {:else}

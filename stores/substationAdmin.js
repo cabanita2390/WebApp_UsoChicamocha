@@ -31,9 +31,11 @@ export const substationAdmin = {
     cambiarEstadoActividad: (id, activa) =>
         fetchWithAuth(`substation/actividades/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
 
-    // Conjuntos y elementos (Eléctrico: "¿Qué se intervino?"). body: { nombre, disciplina, icono, variosEquipos, llevaHoras, version }.
+    // Conjuntos y elementos (Eléctrico: "¿Qué se intervino?"). body: { nombre, disciplina, icono, variosEquipos, llevaHoras, tipoEquipoId (V74: tipo de los equipos que nacen con la primera visita; 0 = ninguno), version }.
     // version: la que se vio al abrir; si otra persona guardó después, el servidor responde 409 (no se borra lo suyo).
-    listarConjuntos: () => fetchWithAuth('substation/conjuntos?incluirInactivas=true'),
+    /** conTipos (V74): agrega los elementos que vienen de tipos de equipo (cada uno con tipoEquipoId y tipoComponenteId). */
+    listarConjuntos: ({ conTipos = false } = {}) =>
+        fetchWithAuth(`substation/conjuntos?incluirInactivas=true${conTipos ? '&conTipos=true' : ''}`),
     crearConjunto: (body) => fetchWithAuth('substation/conjuntos', { method: 'POST', body: json(body) }),
     actualizarConjunto: (id, body) => fetchWithAuth(`substation/conjuntos/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoConjunto: (id, activa) =>
@@ -52,7 +54,8 @@ export const substationAdmin = {
     /**
      * body: { estacionId, conjuntoId (el de origen), nombre, disciplinas: [], codigo, marca, modelo, potencia, serie,
      * anioAdquisicion, tieneManual, cargoResponsable, observaciones, otrosConjuntoIds: [] (D10), subsistemaId (D12),
-     * rolPar (V61: MOTOR | BOMBA | VALVULA | "" = ninguno), tipoEquipoId (V61: 0 = sin tipo), ubicacionManual (V61) }
+     * rolPar (V61: MOTOR | BOMBA | VALVULA | "" = ninguno), tipoEquipoId (V61: 0 = sin tipo), ubicacionManual (V61),
+     * componentesQuitados (V74: ids de componente del tipo que este equipo NO tiene; null = no cambia, [] = tiene todo) }
      */
     crearEquipo: (body) => fetchWithAuth('substation/equipos', { method: 'POST', body: json(body) }),
     actualizarEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}`, { method: 'PUT', body: json(body) }),
@@ -70,18 +73,23 @@ export const substationAdmin = {
     // Tipos de equipo (V61): la clase de máquina, con sus componentes y su preventivo del F18
     /** [{ id, nombre, activo, componentes: [{ id, codigo, descripcion, cantidad }], preventivo: [{ id, actividad, periodicidad, materiales, repuestoId, repuestoNombre }], equipos }] */
     listarTiposEquipo: () => fetchWithAuth('substation/tipos-equipo?incluirInactivos=true'),
-    /** body: { nombre, componentes?: [{ id?, codigo, descripcion, cantidad }], preventivo?: [{ id?, actividad, periodicidad, materiales, repuestoId }] } */
+    /**
+     * V74: el tipo es la plantilla de sus equipos. body: { nombre, rol ("MOTOR" | "BOMBA" | "VALVULA" | "" = ninguno; null = no cambia),
+     * version (la que se vio; 409 si otra persona guardó), preventivo?: [{ id?, actividad, periodicidad, materiales, repuestoId }],
+     * componentes?: [{ id?, codigo, descripcion, cantidad, disciplinas (las casillas; [] = solo F18), pideDetalle, pasoPropio,
+     * vidaUtilMeses, vidaUtilHoras (cambio total), repuestos: [{ id?, nombre, unidad, vidaUtilMeses, vidaUtilHoras }],
+     * medidas: [{ disciplina, nombre, tipo, unidad, minimo, maximo, entero, opciones, grupo }] }] }
+     */
     crearTipoEquipo: (body) => fetchWithAuth('substation/tipos-equipo', { method: 'POST', body: json(body) }),
     actualizarTipoEquipo: (id, body) => fetchWithAuth(`substation/tipos-equipo/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoTipoEquipo: (id, activa) =>
         fetchWithAuth(`substation/tipos-equipo/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
     /**
-     * Un componente de la ficha como repuesto del elemento (el celular lo ofrece en «Repuestos»). Si el elemento usa una
-     * lista compartida, va a la lista. body: { conjuntoId, elementoId, nombre, unidad, vidaUtilMeses, vidaUtilHoras }.
-     * 409 si ya es repuesto de ese elemento; un «Por revisar» con el mismo nombre queda confirmado.
+     * Asistente «Pasar a tipo» (V74). body: { conjuntoIds, nombre, rol, elementoIds?, equipoIds?, porDefecto, simular }.
+     * Con simular = true solo dice lo que haría: { simulado, nombre, componentes: [{ nombre, disciplinas, repuestos, medidas }],
+     * equipos: [texto], quedanEnElConjunto: [texto], tipo }; con false crea el tipo y responde con él en `tipo`.
      */
-    crearRepuestoDesdeTipo: (id, body) =>
-        fetchWithAuth(`substation/tipos-equipo/${id}/repuestos`, { method: 'POST', body: json(body) }),
+    pasarATipo: (body) => fetchWithAuth('substation/tipos-equipo/desde-conjunto', { method: 'POST', body: json(body) }),
 
     // Listas de repuestos compartidas (V61): «Rodamientos de bombas» la usan varios elementos
     /** [{ id, nombre, disciplina, activa, repuestos: RepuestoResponse[], usadaEn: ["Conjunto › Elemento"] }] */

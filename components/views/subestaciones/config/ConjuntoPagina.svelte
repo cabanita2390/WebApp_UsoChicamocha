@@ -17,12 +17,13 @@
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { disciplinaFiltro } from "../../../../stores/subestacionesFilters.js";
-  import { RUTA_CONFIGURACION, rutaDisciplina, rutaEquipo } from "../../../../utils/configuracion.js";
+  import { RUTA_CONFIGURACION, rutaDisciplina, rutaEquipo, rutaTipoEquipo } from "../../../../utils/configuracion.js";
   import { disciplinas, disciplinaLabel, usaConjuntos, usaElementos, usaEquipos, usaRepuestos } from "../../../../stores/disciplinas.js";
   import { ICONOS_CONJUNTO } from "../../../../config/iconosConjunto.js";
   import {
     rutaConjunto, datosDe, partesDe, cuerpoPartes, cambio, estacionesConVarios, esChoqueDeVersion, esHashDeConjunto, rutaDeHash, hashSinParametro, sinElementosConfirmados, AVISO_SIN_ELEMENTOS,
   } from "../../../../utils/conjuntoPagina.js";
+  import { elementosPorTipo } from "../../../../utils/tipoEquipo.js";
   import Loader from "../../../shared/Loader.svelte";
   import SubToast from "../SubToast.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
@@ -46,6 +47,10 @@
   let equiposTodos = [];
   /** Todos los conjuntos (de todas las disciplinas): la ficha de un equipo elige dónde más aparece (D10). */
   let todosConjuntos = [];
+  /** Tipos de equipo (V74): para elegir el de los equipos que nacen con la primera visita y para nombrar los grupos de abajo. */
+  let tipos = [];
+  /** Los elementos de este conjunto que vienen de tipos de equipo (solo lectura). */
+  let delTipo = [];
 
   let datos = datosDe(null);
   let datosBase = datosDe(null);
@@ -94,6 +99,8 @@
       listas = []; // sin listas se usan las piezas propias, como antes
     }
   }
+  $: tiposDeEquipo = tipos.filter((t) => t.activo || String(t.id) === datos.tipoEquipoId);
+  $: gruposDelTipo = elementosPorTipo(delTipo, tipos);
   $: SECCIONES = [
     { id: "datos", n: 1, label: "Datos", sucio: datosSucio, activa: true },
     ...(conElementos ? [{ id: "partes", n: 2, label: "Elementos y repuestos", cuenta: partesBase.length, sucio: partesSucio, activa: !esNuevo }] : []),
@@ -129,12 +136,17 @@
       return;
     }
     try {
-      const [conjuntos, elementos, ests, equipos] = await Promise.all([
-        esNuevo ? Promise.resolve([]) : substationAdmin.listarConjuntos(),
+      const [crudos, elementos, ests, equipos, tps] = await Promise.all([
+        esNuevo ? Promise.resolve([]) : substationAdmin.listarConjuntos({ conTipos: true }),
         substationAdmin.listarElementos(),
         substationAdmin.listarEstaciones(),
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
+        substationAdmin.listarTiposEquipo().catch(() => []),
       ]);
+      // Los elementos que vienen de tipos se muestran aparte; en el resto de la página solo cuentan los propios.
+      const conjuntos = (crudos ?? []).map((c) => ({ ...c, elementos: (c.elementos ?? []).filter((e) => e.tipoEquipoId == null) }));
+      delTipo = esNuevo ? [] : ((crudos ?? []).find((x) => String(x.id) === String(params.id))?.elementos ?? []).filter((e) => e.tipoEquipoId != null);
+      tipos = tps ?? [];
       catalogoElementos = elementos;
       todosConjuntos = conjuntos;
       estaciones = ests;
@@ -182,6 +194,8 @@
         disciplina: datos.disciplina,
         icono: datos.icono,
         ...(conEquipos ? { variosEquipos: datos.variosEquipos || datos.esPar, llevaHoras: datos.llevaHoras, esPar: datos.esPar } : {}),
+        // El tipo de los equipos que nacen con la primera visita: solo si cambió y el conjunto no es por par (0 = ninguno).
+        ...(conEquipos && !datos.esPar && datos.tipoEquipoId !== datosBase.tipoEquipoId ? { tipoEquipoId: datos.tipoEquipoId === "" ? 0 : Number(datos.tipoEquipoId) } : {}),
       };
       if (esNuevo) {
         const creado = await substationAdmin.crearConjunto(body);
@@ -441,6 +455,15 @@
                   ? "Se cargan en la sección «Equipos» de esta página. En la visita el operario elige en cuál trabajó («¿Cuál?»)."
                   : "Hay uno por estación: no hay que cargarlo, se crea solo la primera vez que un operario marca este conjunto allí."}</span>
               {/if}
+              {#if !datos.esPar}
+                <label class="sub-field">Tipo de los equipos que nacen con la primera visita
+                  <select class="sub-select" bind:value={datos.tipoEquipoId}>
+                    <option value="">— Ninguno</option>
+                    {#each tiposDeEquipo as t (t.id)}<option value={String(t.id)}>{t.nombre}{t.activo ? "" : " (quitado)"}</option>{/each}
+                  </select>
+                  <span class="sub-field-hint">Si todavía no hay equipo cargado, el que crea la primera visita toma este tipo y trae sus componentes.</span>
+                </label>
+              {/if}
               <label class="check"><input type="checkbox" bind:checked={datos.llevaHoras} />Tienen horómetro (registran horas de funcionamiento)</label>
               <span class="sub-field-hint sangria">{datos.llevaHoras ? "En cada visita el operario anota las horas que marca el horómetro (es opcional)." : "No se preguntan horas en la visita."}</span>
             </div>
@@ -471,6 +494,18 @@
                 on:unido={(e) => (partesBase = partesBase.map((p) => ({ ...p, repuestos: (p.repuestos ?? []).filter((r) => r.id !== e.detail.repuestoId) })))} />
             {/key}
             {#if errorPartes}<div class="sub-field-error" role="alert">{errorPartes}</div>{/if}
+            {#if gruposDelTipo.length}
+              <div class="del-tipo" role="group" aria-label="Vienen de tipos de equipo">
+                <span class="sec-sub">Vienen de tipos de equipo</span>
+                <span class="sub-field-hint">Se editan en el tipo, no aquí. Guardar los elementos de este conjunto no los toca.</span>
+                {#each gruposDelTipo as g (g.tipoEquipoId)}
+                  <div class="del-tipo-grupo">
+                    <button type="button" class="enlace-tipo" on:click={() => push(rutaTipoEquipo(g.tipoEquipoId))}>{g.nombre} →</button>
+                    <span class="del-tipo-lista">{g.elementos.map((e) => e.nombre).join(" · ")}</span>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
           <div class="pie">
             {#if partesSucio}<span class="pendiente"><span class="punto"></span>Cambios sin guardar en los elementos.</span>{/if}
@@ -520,6 +555,35 @@
 </EsperaDisciplinas>
 
 <style>
+  .del-tipo {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid #e3e8f0;
+    border-radius: 8px;
+    background: #f7faff;
+  }
+  .del-tipo-grupo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+    font-size: 13px;
+  }
+  .enlace-tipo {
+    all: unset;
+    cursor: pointer;
+    color: #1f5fae;
+    font-weight: 600;
+  }
+  .enlace-tipo:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
+  }
+  .del-tipo-lista {
+    color: #52514e;
+  }
   .ruta {
     display: flex;
     align-items: center;

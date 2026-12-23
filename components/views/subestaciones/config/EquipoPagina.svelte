@@ -18,6 +18,7 @@
   import { anioInvalido, cambio, sigueElPatron } from "../../../../utils/conjuntoPagina.js";
   import {
     LUGARES, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
+    quitadosDe, conQuitado, componentesPorDisciplina,
   } from "../../../../utils/equipoPagina.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
@@ -42,6 +43,9 @@
   let fichaBase = fichaDe(null);
   let tipo = "";
   let tipoBase = "";
+  /** V74: los componentes del tipo que este equipo no tiene (ids). */
+  let quitados = [];
+  let quitadosBase = [];
   let donde = {};
   let dondeBase = {};
 
@@ -83,7 +87,8 @@
   $: patronOk = !esNuevo || !ficha.nombre.trim() || sigueElPatron(ficha.nombre, hermanos);
 
   $: fichaSucia = cambio(ficha, fichaBase);
-  $: tipoSucio = tipo !== tipoBase;
+  $: tipoSucio = tipo !== tipoBase || cambio(quitados, quitadosBase);
+  $: gruposTipo = componentesPorDisciplina(tipoElegido, $disciplinas);
   $: dondeSucio = cambio(donde, dondeBase);
   $: hayCambios = fichaSucia || tipoSucio || dondeSucio;
   $: fichaInvalida = !ficha.nombre.trim() || !ficha.estacionId || anioInvalido(ficha.anioAdquisicion)
@@ -117,6 +122,8 @@
     fichaBase = fichaDe(e);
     tipo = tipoDe(e);
     tipoBase = tipoDe(e);
+    quitados = quitadosDe(e);
+    quitadosBase = quitadosDe(e);
     donde = dondeDe(e, conjuntos, codigosEquipos);
     dondeBase = dondeDe(e, conjuntos, codigosEquipos);
   }
@@ -186,6 +193,7 @@
       const cuerpo = cuerpoEquipo({
         ficha: que === "ficha" ? ficha : fichaBase,
         tipo: que === "tipo" ? tipo : tipoBase,
+        quitados: que === "tipo" ? quitados : quitadosBase,
         donde: que === "donde" ? donde : dondeBase,
         conjuntos,
         origenId: equipo.conjuntoId,
@@ -193,10 +201,10 @@
       });
       const r = await substationAdmin.actualizarEquipo(equipo.id, cuerpo);
       // Lo que se editaba en las otras secciones y no se guardó se conserva.
-      const [f, t, d] = [ficha, tipo, donde];
+      const [f, t, q, d] = [ficha, tipo, quitados, donde];
       aplicar(r);
       if (que !== "ficha") ficha = f;
-      if (que !== "tipo") tipo = t;
+      if (que !== "tipo") [tipo, quitados] = [t, q];
       if (que !== "donde") donde = d;
       flash(`${r.nombre} guardado`);
     } catch (e) {
@@ -240,7 +248,7 @@
 
   function descartar(que) {
     if (que === "ficha") ficha = { ...fichaBase };
-    if (que === "tipo") tipo = tipoBase;
+    if (que === "tipo") [tipo, quitados] = [tipoBase, [...quitadosBase]];
     if (que === "donde") donde = { ...dondeBase };
     errores = { ...errores, [que]: "" };
   }
@@ -262,6 +270,7 @@
     destinoSalida = null;
     ficha = fichaBase;
     tipo = tipoBase;
+    quitados = quitadosBase;
     donde = dondeBase;
     if (r === RUTA_CONFIGURACION) configuracionTab.set("est");
     push(r);
@@ -379,7 +388,7 @@
         <span class="sec-ayuda">Las piezas y el preventivo son los de su tipo de equipo. Un equipo distinto (por ejemplo, con impulsor en bronce) usa otro tipo: aquí no se editan piezas sueltas.</span>
         <div class="dos">
           <label class="sub-field">¿De qué tipo es?
-            <select class="sub-select" bind:value={tipo}>
+            <select class="sub-select" bind:value={tipo} on:change={() => (quitados = tipo === tipoBase ? [...quitadosBase] : [])}>
               <option value="">— Sin tipo (el F18 sale con esas secciones vacías)</option>
               {#each tiposVisibles as t (t.id)}<option value={String(t.id)}>{t.nombre}{t.activo ? "" : " (inactivo)"}</option>{/each}
             </select>
@@ -409,6 +418,22 @@
                 </table>
               {:else}<span class="gris">Sin preventivo: la sección sale vacía, como el papel.</span>{/if}
             </div>
+          </div>
+        {/if}
+        {#if tipoElegido && gruposTipo.length}
+          <div class="tiene" role="group" aria-label="Lo que tiene este equipo">
+            <span class="mini-t">¿Qué componentes tiene este equipo?</span>
+            <span class="sub-field-hint">Desmarca lo que este equipo no tiene: el celular no se lo preguntará.</span>
+            {#each gruposTipo as g (g.codigo)}
+              <div class="tiene-grupo">
+                <span class="tiene-disc">{g.nombre}</span>
+                {#each g.componentes as c (c.id)}
+                  <label class="check"><input type="checkbox" checked={!quitados.includes(c.id)}
+                    aria-label="Lo tiene: {c.descripcion} ({g.nombre})"
+                    on:change={(e) => (quitados = conQuitado(quitados, c.id, e.currentTarget.checked))} />Lo tiene · {c.descripcion}</label>
+                {/each}
+              </div>
+            {/each}
           </div>
         {/if}
         {#if errores.tipo}<div class="sub-field-error" role="alert">{errores.tipo}</div>{/if}
@@ -488,6 +513,28 @@
 </EsperaDisciplinas>
 
 <style>
+  .tiene {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tiene-grupo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    align-items: center;
+  }
+  .tiene-disc {
+    min-width: 130px;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .check {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 13px;
+  }
   .chips {
     display: inline-flex;
     gap: 6px;

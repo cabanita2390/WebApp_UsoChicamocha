@@ -41,6 +41,7 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     cambiarEstadoSubsistema: vi.fn(),
     listarMotivosRetraso: vi.fn(() => Promise.resolve([])),
     listarTiposEquipo: vi.fn(() => Promise.resolve([])),
+    pasarATipo: vi.fn(),
     listarListasRepuestos: vi.fn(() => Promise.resolve([])),
     porRevisar: vi.fn(() => Promise.resolve({ elementos: [], repuestos: [], criticos: [], total: 0 })),
   },
@@ -215,6 +216,86 @@ describe('SubestacionesConfiguracion', () => {
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/3');
     await fireEvent.click(screen.getByText('+ Nuevo tipo'));
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/nuevo');
+  });
+
+  describe('Pasar a tipo', () => {
+    const CONJ = [
+      { id: 40, nombre: 'Motores', disciplina: 'ELECTRICO', activa: true, esPar: false },
+      { id: 41, nombre: 'Motor-Bomba', disciplina: 'ELECTROMECANICO', activa: true, esPar: true },
+      { id: 42, nombre: 'Postes', disciplina: 'CIVIL', activa: true },
+      { id: 43, nombre: 'Viejo', disciplina: 'ELECTRICO', activa: false },
+    ];
+    const SIMULACION = {
+      simulado: true, nombre: 'Motor WEG', tipo: null,
+      componentes: [{ nombre: 'Rodamientos', disciplinas: ['ELECTRICO', 'ELECTROMECANICO'], repuestos: 2, medidas: 1 }],
+      equipos: ['Motor 1 (Surba)', 'Motor 2 (Surba)'], quedanEnElConjunto: ['Acoplamiento (pieza de la línea)'],
+    };
+
+    async function abrirAsistente() {
+      disciplinas.set(DISCIPLINAS_FIXTURE.map((d) => ({ ...d, usaEquipos: d.codigo !== 'CIVIL' })));
+      substationAdmin.listarConjuntos.mockResolvedValue(CONJ);
+      configuracionTab.set('tipos');
+      render(SubestacionesConfiguracion);
+      await fireEvent.click(await screen.findByText('Pasar a tipo'));
+      return screen.getByRole('dialog', { name: 'Pasar a tipo' });
+    }
+
+    it('ofrece los conjuntos activos de las disciplinas con equipos, cada uno con su disciplina', async () => {
+      const dlg = await abrirAsistente();
+      const nombres = [...dlg.querySelectorAll('.conjuntos .check')].map((l) => l.textContent.trim());
+      expect(nombres).toEqual(['Motores · Eléctrico', 'Motor-Bomba · Electromecánico']);
+      expect(dlg.textContent).toContain('Los elementos también se quedan en el conjunto mientras haya celulares con la app anterior');
+      expect(screen.getByText('Ver qué hará').disabled).toBe(true);
+    });
+
+    it('«Ver qué hará» simula sin crear; «Crear tipo» crea y abre la página del tipo', async () => {
+      substationAdmin.pasarATipo.mockImplementation(async (b) => (b.simular ? SIMULACION : { ...SIMULACION, simulado: false, tipo: { id: 77, nombre: 'Motor WEG' } }));
+      const dlg = await abrirAsistente();
+      await fireEvent.click(screen.getByLabelText(/Motores/));
+      await fireEvent.input(screen.getByLabelText('Nombre del tipo'), { target: { value: 'Motor WEG' } });
+      // Sin conjunto por par no se pregunta el rol.
+      expect(screen.queryByLabelText(/¿De qué equipo de la línea son\?/)).toBeNull();
+      await fireEvent.click(screen.getByLabelText(/Que los equipos que nazcan en la primera visita sean de este tipo/));
+      await fireEvent.click(screen.getByText('Ver qué hará'));
+
+      await waitFor(() => expect(substationAdmin.pasarATipo).toHaveBeenCalledWith({
+        conjuntoIds: [40], nombre: 'Motor WEG', rol: '', elementoIds: null, equipoIds: null, porDefecto: true, simular: true,
+      }));
+      const r = await screen.findByRole('region', { name: 'Lo que hará' });
+      expect(r.textContent).toContain('Rodamientos · Eléctrico, Electromecánico');
+      expect(r.textContent).toContain('2 repuestos · 1 medida');
+      expect(r.textContent).toContain('Motor 2 (Surba)');
+      expect(r.textContent).toContain('Acoplamiento (pieza de la línea)');
+      expect(substationAdmin.pasarATipo).toHaveBeenCalledTimes(1);
+      expect(dlg).toBeTruthy();
+
+      await fireEvent.click(screen.getByText('Crear tipo'));
+      await waitFor(() => expect(substationAdmin.pasarATipo).toHaveBeenLastCalledWith(expect.objectContaining({ simular: false, conjuntoIds: [40] })));
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/77'));
+    });
+
+    it('con un conjunto por par pide el rol (motor o bomba) y no ofrece «por defecto»', async () => {
+      substationAdmin.pasarATipo.mockResolvedValue(SIMULACION);
+      await abrirAsistente();
+      await fireEvent.click(screen.getByLabelText(/Motor-Bomba/));
+      await fireEvent.input(screen.getByLabelText('Nombre del tipo'), { target: { value: 'Bomba KSB' } });
+      expect(screen.getByText('Di si es del motor o de la bomba')).toBeTruthy();
+      expect(screen.getByText('Ver qué hará').disabled).toBe(true);
+      expect(screen.queryByLabelText(/Que los equipos que nazcan/)).toBeNull();
+      await fireEvent.change(screen.getByLabelText(/¿De qué equipo de la línea son\?/), { target: { value: 'BOMBA' } });
+      await fireEvent.click(screen.getByText('Ver qué hará'));
+      await waitFor(() => expect(substationAdmin.pasarATipo).toHaveBeenCalledWith(expect.objectContaining({ conjuntoIds: [41], rol: 'BOMBA', porDefecto: false })));
+    });
+
+    it('si el servidor lo rechaza, dice por qué y no cierra', async () => {
+      substationAdmin.pasarATipo.mockRejectedValue(new Error('Ya existe un tipo llamado «Motor WEG»'));
+      await abrirAsistente();
+      await fireEvent.click(screen.getByLabelText(/Motores/));
+      await fireEvent.input(screen.getByLabelText('Nombre del tipo'), { target: { value: 'Motor WEG' } });
+      await fireEvent.click(screen.getByText('Crear tipo'));
+      expect(await screen.findByText('Ya existe un tipo llamado «Motor WEG»')).toBeTruthy();
+      expect(push).not.toHaveBeenCalled();
+    });
   });
 
   it('avisa arriba lo que hay por revisar y lleva a su página', async () => {

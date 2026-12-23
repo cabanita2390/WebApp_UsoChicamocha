@@ -1,12 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import {
   componentesDe, preventivoDe, cuerpoComponentes, cuerpoPreventivo, problemaComponentes, problemaPreventivo,
-  periodicidadDeRepuesto, repuestosConVida, componenteVacio, preventivoVacio,
+  periodicidadDeRepuesto, repuestosConVida, componenteVacio, preventivoVacio, seCambia, conDisciplina, cuantasMedidas,
+  textoUsadoEn, repuestosDeComponentes, esChoqueDeTipo, hayPar, problemaPasarATipo, cuerpoPasarATipo, elementosPorTipo, rolDe, ROLES,
 } from '../../utils/tipoEquipo.js';
 
+const CODIGOS = ['ELECTRICO', 'ELECTROMECANICO'];
 const TIPO = {
-  id: 3, nombre: 'Bomba estándar',
-  componentes: [{ id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1' }, { id: 2, codigo: null, descripcion: 'Empaque', cantidad: null }],
+  id: 3, nombre: 'Bomba estándar', rol: 'BOMBA', version: 2,
+  componentes: [
+    { id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: true, pasoPropio: false,
+      vidaUtilMeses: null, vidaUtilHoras: 20000, seCambia: true,
+      repuestos: [{ id: 12, nombre: '6313-C3', unidad: 'unidad', vidaUtilHoras: 5000, vidaUtilMeses: null, provisional: false }],
+      medidas: [
+        { id: 7, disciplina: 'ELECTROMECANICO', nombre: 'Temperatura', tipo: 'NUMERO', unidad: '°C', minimo: 0, maximo: 90, entero: false, opciones: [], grupo: null },
+        { id: 8, disciplina: 'ELECTRICO', nombre: 'Estado', tipo: 'OPCION', unidad: null, minimo: null, maximo: null, entero: false, opciones: ['Bien', 'Mal'], grupo: 'Antes' },
+      ] },
+    { id: 2, codigo: null, descripcion: 'Empaque', cantidad: null, disciplinas: [], repuestos: [], medidas: [] },
+  ],
   preventivo: [
     { id: 5, actividad: 'Cambio de rodamientos', periodicidad: 'Cada 5000 horas', materiales: null, repuestoId: 12, repuestoNombre: '6313-C3' },
     { id: 6, actividad: 'Engrase', periodicidad: 'Quincenal', materiales: 'Grasa', repuestoId: null, repuestoNombre: null },
@@ -14,19 +25,64 @@ const TIPO = {
 };
 
 describe('utils/tipoEquipo', () => {
-  it('lee los componentes y el preventivo como texto; la fila con repuesto no repite la periodicidad escrita', () => {
-    expect(componentesDe(TIPO)[1]).toEqual({ id: 2, codigo: '', descripcion: 'Empaque', cantidad: '' });
-    const p = preventivoDe(TIPO);
-    expect(p[0]).toMatchObject({ repuestoId: '12', periodicidad: '', periodicidadRepuesto: 'Cada 5000 horas', repuestoNombre: '6313-C3' });
-    expect(p[1]).toMatchObject({ repuestoId: '', periodicidad: 'Quincenal', materiales: 'Grasa' });
+  it('lee los componentes con sus disciplinas, vida útil, repuestos y medidas por disciplina', () => {
+    const [imp, emp] = componentesDe(TIPO, CODIGOS);
+    expect(imp).toMatchObject({
+      id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: true, pasoPropio: false, vida: 'h20000',
+    });
+    expect(imp.repuestos).toEqual([{ id: 12, nombre: '6313-C3', unidad: 'unidad', vida: 'h5000', provisional: false }]);
+    expect(imp.medidasPor.ELECTROMECANICO.medidas.map((m) => m.nombre)).toEqual(['Temperatura']);
+    expect(imp.medidasPor.ELECTRICO.medidas.map((m) => m.nombre)).toEqual(['Estado']);
+    expect(emp).toMatchObject({ id: 2, codigo: '', cantidad: '', disciplinas: [], vida: '', repuestos: [] });
+    // Una casilla sin medidas igual trae su lista, para poder editarla.
+    expect(emp.medidasPor).toEqual({ ELECTRICO: { medidas: [] }, ELECTROMECANICO: { medidas: [] } });
     expect(componentesDe(null)).toEqual([]);
   });
 
-  it('envía sin filas vacías, con la periodicidad escrita solo si no toma la de un repuesto', () => {
-    expect(cuerpoComponentes([...componentesDe(TIPO), componenteVacio()])).toEqual([
-      { id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1' },
-      { id: 2, codigo: null, descripcion: 'Empaque', cantidad: null },
-    ]);
+  it('lee el preventivo como texto; la fila con repuesto no repite la periodicidad escrita', () => {
+    const p = preventivoDe(TIPO);
+    expect(p[0]).toMatchObject({ repuestoId: '12', periodicidad: '', periodicidadRepuesto: 'Cada 5000 horas', repuestoNombre: '6313-C3' });
+    expect(p[1]).toMatchObject({ repuestoId: '', periodicidad: 'Quincenal', materiales: 'Grasa' });
+  });
+
+  it('arma el payload: disciplinas, vida útil (meses u horas, nunca las dos), repuestos y medidas de las disciplinas marcadas', () => {
+    const filas = componentesDe(TIPO, CODIGOS);
+    const [imp] = cuerpoComponentes([...filas, componenteVacio(CODIGOS)]);
+    expect(cuerpoComponentes([...filas, componenteVacio(CODIGOS)])).toHaveLength(2);
+    expect(imp).toEqual({
+      id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: true, pasoPropio: false,
+      vidaUtilMeses: null, vidaUtilHoras: 20000,
+      repuestos: [{ id: 12, nombre: '6313-C3', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: 5000 }],
+      // Solo la medida de la disciplina marcada, con su disciplina y sin id.
+      medidas: [{ disciplina: 'ELECTROMECANICO', nombre: 'Temperatura', tipo: 'NUMERO', grupo: null, unidad: '°C', minimo: 0, maximo: 90, entero: false }],
+    });
+  });
+
+  it('marcar una disciplina suma sus medidas; los repuestos sin nombre no se envían y la vida en meses se envía en meses', () => {
+    const filas = componentesDe(TIPO, CODIGOS);
+    filas[0].disciplinas = conDisciplina(filas[0].disciplinas, 'ELECTRICO', true);
+    filas[0].vida = 'm24';
+    filas[0].repuestos.push({ id: null, nombre: '  ', unidad: 'unidad', vida: '' });
+    const [imp] = cuerpoComponentes(filas);
+    expect(imp.disciplinas).toEqual(['ELECTROMECANICO', 'ELECTRICO']);
+    expect(imp).toMatchObject({ vidaUtilMeses: 24, vidaUtilHoras: null });
+    expect(imp.repuestos).toHaveLength(1);
+    expect(imp.medidas.map((m) => `${m.disciplina}:${m.nombre}`)).toEqual(['ELECTROMECANICO:Temperatura', 'ELECTRICO:Estado']);
+    expect(imp.medidas[1]).toMatchObject({ tipo: 'OPCION', opciones: ['Bien', 'Mal'], grupo: 'Antes' });
+    expect(conDisciplina(['A', 'B'], 'A', false)).toEqual(['B']);
+    expect(conDisciplina(['A'], 'A', true)).toEqual(['A']);
+  });
+
+  it('«se cambia» es tener repuestos o vida útil; cuenta las medidas de las disciplinas marcadas', () => {
+    const [imp, emp] = componentesDe(TIPO, CODIGOS);
+    expect(seCambia(imp)).toBe(true);
+    expect(seCambia(emp)).toBe(false);
+    expect(seCambia({ ...emp, vida: 'm6' })).toBe(true);
+    expect(seCambia({ ...emp, repuestos: [{ nombre: '  ' }] })).toBe(false);
+    expect(cuantasMedidas(imp)).toBe(1);
+  });
+
+  it('el preventivo se envía sin filas vacías y con la periodicidad escrita solo si no toma la de un repuesto', () => {
     const filas = preventivoDe(TIPO);
     filas[0].periodicidad = 'escrita por error';
     expect(cuerpoPreventivo([...filas, preventivoVacio()])).toEqual([
@@ -38,6 +94,11 @@ describe('utils/tipoEquipo', () => {
   it('avisa lo que el servidor rechazaría', () => {
     expect(problemaComponentes([{ ...componenteVacio(), codigo: 'X' }])).toBe('Falta la descripción en 1 componente');
     expect(problemaComponentes([componenteVacio()])).toBeNull();
+    const conMedidaMala = { ...componenteVacio(CODIGOS), descripcion: 'Motor', disciplinas: ['ELECTRICO'] };
+    conMedidaMala.medidasPor.ELECTRICO.medidas = [{ nombre: 'Estado', tipo: 'OPCION', opciones: 'Solo una' }];
+    expect(problemaComponentes([conMedidaMala])).toBe('Revisa las medidas de «Motor»');
+    // Una medida de una disciplina sin marcar no se envía, así que no estorba.
+    expect(problemaComponentes([{ ...conMedidaMala, disciplinas: [] }])).toBeNull();
     expect(problemaPreventivo([{ ...preventivoVacio(), materiales: 'Grasa' }, { ...preventivoVacio(), repuestoId: '3' }]))
       .toBe('Falta la actividad en 2 filas');
   });
@@ -57,80 +118,45 @@ describe('utils/tipoEquipo', () => {
       { id: 20, nombre: 'Empaques › Kit', periodicidad: 'Cada 12 meses', listaId: 5, disciplina: 'ELECTROMECANICO' },
       { id: 12, nombre: 'Rodamientos › 6313-C3', periodicidad: 'Cada 5000 horas', listaId: 4, disciplina: 'ELECTROMECANICO' },
     ]);
-  });
-});
-
-import {
-  clave, tieneReferencia, nombreSugerido, elementosConRepuestos, yaEsRepuesto, elementoSugerido, vidaSugerida,
-  cuerpoRepuestoDesdeTipo,
-} from '../../utils/tipoEquipo.js';
-
-const CONJUNTOS = [
-  { id: 5, nombre: 'Bomba', disciplina: 'ELECTROMECANICO', activa: true, elementos: [
-    { id: 12, nombre: 'Rodamientos', repuestos: [{ nombre: '6313-C3' }, { nombre: 'Viejo', provisional: true }], listaRepuestosNombre: 'Rodamientos de bombas' },
-    { id: 13, nombre: 'Sello mecánico', repuestos: [] },
-    { id: 14, nombre: 'Acoplamiento', repuestos: [{ nombre: 'Núcleo de acople' }] },
-  ] },
-  { id: 6, nombre: 'Motor', disciplina: 'ELECTROMECANICO', activa: true, elementos: [{ id: 12, nombre: 'Rodamientos', repuestos: [] }] },
-  { id: 7, nombre: 'Gabinete', disciplina: 'ELECTRICO', activa: true, elementos: [{ id: 30, nombre: 'Fusibles', repuestos: [] }] },
-  { id: 8, nombre: 'Viejo', disciplina: 'ELECTROMECANICO', activa: false, elementos: [{ id: 31, nombre: 'Eje', repuestos: [] }] },
-];
-const ELEMENTOS = elementosConRepuestos(CONJUNTOS, ['ELECTROMECANICO']);
-
-describe('Componente como repuesto', () => {
-  it('solo elementos de conjuntos activos con repuestos, sin los provisionales', () => {
-    expect(ELEMENTOS.map((e) => e.texto)).toEqual(['Bomba › Rodamientos', 'Bomba › Sello mecánico', 'Bomba › Acoplamiento', 'Motor › Rodamientos']);
-    expect(ELEMENTOS[0]).toMatchObject({ valor: '5:12', conjuntoId: 5, elementoId: 12, lista: 'Rodamientos de bombas', repuestos: ['6313-C3'] });
+    // Los repuestos de los componentes ya guardados también pueden dar la periodicidad del preventivo.
+    expect(repuestosDeComponentes(componentesDe(TIPO, CODIGOS))).toEqual([
+      { id: 12, nombre: 'Impulsor › 6313-C3', periodicidad: 'Cada 5000 horas', listaId: null, disciplina: null },
+    ]);
   });
 
-  it('se ofrece si trae referencia o es una pieza que se cambia', () => {
-    expect(tieneReferencia('Retenedor')).toBe(true);
-    expect(tieneReferencia('Núcleo de acople')).toBe(true);
-    expect(tieneReferencia('Pernos M12')).toBe(true);
-    expect(tieneReferencia('Carcasa')).toBe(false);
-    expect(tieneReferencia('Placa de identificación')).toBe(false);
+  it('rol, dónde se usa y el choque de versión', () => {
+    expect(ROLES.map((r) => r.label)).toEqual(['Sin rol', 'Motor', 'Bomba', 'Válvula']);
+    expect(rolDe(TIPO)).toBe('BOMBA');
+    expect(rolDe({ rol: null })).toBe('');
+    expect(textoUsadoEn([
+      { conjuntoNombre: 'Motores', disciplina: 'ELECTRICO' }, { conjuntoNombre: 'Motor', disciplina: 'ELECTROMECANICO' },
+    ], (d) => ({ ELECTRICO: 'Eléctrico', ELECTROMECANICO: 'Electromecánico' })[d])).toBe('Motores (Eléctrico), Motor (Electromecánico)');
+    expect(esChoqueDeTipo({ status: 409, message: 'Otra persona guardó «Bomba» mientras lo editabas.' })).toBe(true);
+    expect(esChoqueDeTipo({ status: 409, message: 'Ya existe un tipo con ese nombre' })).toBe(false);
   });
 
-  it('nombre propuesto: sin «Rodamiento» cuando trae referencia', () => {
-    expect(nombreSugerido('Rodamiento 6313-C3')).toBe('6313-C3');
-    expect(nombreSugerido('Rodamientos de 6315  C3')).toBe('6315 C3');
-    expect(nombreSugerido('Rodamientos')).toBe('Rodamientos');
-    expect(nombreSugerido(' Retenedor  85x110 ')).toBe('Retenedor 85x110');
+  describe('Pasar a tipo', () => {
+    const CONJUNTOS = [{ id: 7, esPar: false }, { id: 21, esPar: true }];
+    it('pide conjunto, nombre y, si alguno es por par, motor o bomba', () => {
+      expect(hayPar(CONJUNTOS, ['21'])).toBe(true);
+      expect(hayPar(CONJUNTOS, ['7'])).toBe(false);
+      expect(problemaPasarATipo({ conjuntoIds: [], nombre: 'x', rol: '' }, CONJUNTOS)).toBe('Elige al menos un conjunto');
+      expect(problemaPasarATipo({ conjuntoIds: ['7'], nombre: ' ', rol: '' }, CONJUNTOS)).toBe('Falta el nombre del tipo');
+      expect(problemaPasarATipo({ conjuntoIds: ['7', '21'], nombre: 'Motor', rol: '' }, CONJUNTOS)).toBe('Di si es del motor o de la bomba');
+      expect(problemaPasarATipo({ conjuntoIds: ['7', '21'], nombre: 'Motor', rol: 'MOTOR' }, CONJUNTOS)).toBeNull();
+      expect(problemaPasarATipo({ conjuntoIds: ['7'], nombre: 'Motor', rol: '' }, CONJUNTOS)).toBeNull();
+    });
+    it('el cuerpo deja que el servidor decida los elementos y los equipos', () => {
+      expect(cuerpoPasarATipo({ conjuntoIds: ['7', '21'], nombre: ' Motor WEG ', rol: 'MOTOR', porDefecto: true }, true)).toEqual({
+        conjuntoIds: [7, 21], nombre: 'Motor WEG', rol: 'MOTOR', elementoIds: null, equipoIds: null, porDefecto: true, simular: true,
+      });
+    });
   });
 
-  it('dice dónde ya es repuesto (igual, contenido o con otra escritura)', () => {
-    expect(yaEsRepuesto('Rodamiento 6313-C3', ELEMENTOS)).toBe('Bomba › Rodamientos');
-    expect(yaEsRepuesto('NUCLEO DE ACOPLE', ELEMENTOS)).toBe('Bomba › Acoplamiento');
-    expect(yaEsRepuesto('Retenedor', ELEMENTOS)).toBeNull();
-    expect(yaEsRepuesto('', ELEMENTOS)).toBeNull();
-    expect(clave('Núcleo  de-acople')).toBe('nucleodeacople');
-  });
-
-  it('propone el elemento por la pieza, primero en los conjuntos del tipo', () => {
-    expect(elementoSugerido('Retenedor', ELEMENTOS)).toBe('5:13');
-    expect(elementoSugerido('Rodamiento 6313', ELEMENTOS)).toBe('5:12');
-    expect(elementoSugerido('Rodamiento 6313', ELEMENTOS, [6])).toBe('6:12');
-    expect(elementoSugerido('Núcleo de acople', ELEMENTOS)).toBe('5:14');
-    expect(elementoSugerido('Carcasa', ELEMENTOS)).toBeNull();
-  });
-
-  it('toma la vida útil del preventivo que nombra la pieza', () => {
-    const prev = [
-      { actividad: 'Engrase', periodicidad: 'Quincenal' },
-      { actividad: 'Cambio de rodamientos', periodicidad: '', periodicidadRepuesto: 'Cada 5000 horas' },
-      { actividad: 'Cambio de retenedores', periodicidad: 'Cada 6 meses' },
-    ];
-    expect(vidaSugerida('Rodamiento 6313-C3', prev)).toEqual({ valor: 5000, unidad: 'horas' });
-    expect(vidaSugerida('Retenedor', prev)).toEqual({ valor: 6, unidad: 'meses' });
-    expect(vidaSugerida('Impulsor', prev)).toBeNull();
-  });
-
-  it('el cuerpo lleva una sola vida útil y nada si falta el elemento o el nombre', () => {
-    expect(cuerpoRepuestoDesdeTipo({ elemento: '5:13', nombre: ' Retenedor ', unidad: '', vida: '4000', unidadVida: 'horas' }))
-      .toEqual({ conjuntoId: 5, elementoId: 13, nombre: 'Retenedor', unidad: null, vidaUtilMeses: null, vidaUtilHoras: 4000 });
-    expect(cuerpoRepuestoDesdeTipo({ elemento: '5:13', nombre: 'X', vida: 12, unidadVida: 'meses' }).vidaUtilMeses).toBe(12);
-    expect(cuerpoRepuestoDesdeTipo({ elemento: '5:13', nombre: 'X', vida: '', unidadVida: 'meses' }).vidaUtilMeses).toBeNull();
-    expect(cuerpoRepuestoDesdeTipo({ elemento: '', nombre: 'X' })).toBeNull();
-    expect(cuerpoRepuestoDesdeTipo({ elemento: '5:13', nombre: '  ' })).toBeNull();
+  it('agrupa por tipo los elementos que vienen de tipos', () => {
+    expect(elementosPorTipo([
+      { id: 1, nombre: 'Propio', tipoEquipoId: null }, { id: 2, nombre: 'A', tipoEquipoId: 9 }, { id: 3, nombre: 'B', tipoEquipoId: 9 }, { id: 4, nombre: 'C', tipoEquipoId: 11 },
+    ], [{ id: 9, nombre: 'Motor WEG' }]).map((g) => [g.nombre, g.elementos.map((e) => e.nombre)]))
+      .toEqual([['Motor WEG', ['A', 'B']], ['Tipo 11', ['C']]]);
   });
 });
