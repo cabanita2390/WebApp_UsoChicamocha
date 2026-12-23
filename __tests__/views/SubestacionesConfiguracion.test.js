@@ -274,17 +274,18 @@ describe('SubestacionesConfiguracion', () => {
       await waitFor(() => expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/77'));
     });
 
-    it('con un conjunto por par pide el rol (motor o bomba) y no ofrece «por defecto»', async () => {
+    it('con un conjunto por par pide el rol (motor o bomba) y «por defecto» es para esa parte de la línea nueva', async () => {
       substationAdmin.pasarATipo.mockResolvedValue(SIMULACION);
       await abrirAsistente();
       await fireEvent.click(screen.getByLabelText(/Motor-Bomba/));
       await fireEvent.input(screen.getByLabelText('Nombre del tipo'), { target: { value: 'Bomba KSB' } });
       expect(screen.getByText('Di si es del motor o de la bomba')).toBeTruthy();
       expect(screen.getByText('Ver qué hará').disabled).toBe(true);
-      expect(screen.queryByLabelText(/Que los equipos que nazcan/)).toBeNull();
       await fireEvent.change(screen.getByLabelText(/¿De qué equipo de la línea son\?/), { target: { value: 'BOMBA' } });
+      expect(screen.getByText(/la bomba de una línea nueva nace con este tipo/)).toBeTruthy();
+      await fireEvent.click(screen.getByLabelText(/Que los equipos que nazcan/));
       await fireEvent.click(screen.getByText('Ver qué hará'));
-      await waitFor(() => expect(substationAdmin.pasarATipo).toHaveBeenCalledWith(expect.objectContaining({ conjuntoIds: [41], rol: 'BOMBA', porDefecto: false })));
+      await waitFor(() => expect(substationAdmin.pasarATipo).toHaveBeenCalledWith(expect.objectContaining({ conjuntoIds: [41], rol: 'BOMBA', porDefecto: true })));
     });
 
     it('si el servidor lo rechaza, dice por qué y no cierra', async () => {

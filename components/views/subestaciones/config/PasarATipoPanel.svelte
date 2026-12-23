@@ -31,8 +31,7 @@
 
   $: ids = elegidos.map(Number);
   $: conPar = hayPar(conjuntos, ids);
-  $: soloPares = ids.length > 0 && ids.every((id) => conjuntos.find((c) => c.id === id)?.esPar);
-  $: datos = { conjuntoIds: elegidos, nombre, rol: conPar ? rol : "", porDefecto: porDefecto && !soloPares };
+  $: datos = { conjuntoIds: elegidos, nombre, rol: conPar ? rol : "", porDefecto };
   $: problema = problemaPasarATipo(datos, conjuntos);
 
   // Lo que se vio al simular ya no vale si se cambia algo.
@@ -103,8 +102,9 @@
         {/if}
       </div>
 
-      {#if !soloPares}
-        <label class="check"><input type="checkbox" bind:checked={porDefecto} />Que los equipos que nazcan en la primera visita sean de este tipo</label>
+      <label class="check"><input type="checkbox" bind:checked={porDefecto} />Que los equipos que nazcan en la primera visita sean de este tipo</label>
+      {#if conPar}
+        <span class="sub-field-hint">En una línea motor-bomba: {rol === "BOMBA" ? "la bomba" : "el motor"} de una línea nueva nace con este tipo.</span>
       {/if}
 
       {#if simulacion}

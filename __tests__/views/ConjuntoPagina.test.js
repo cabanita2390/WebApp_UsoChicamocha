@@ -426,11 +426,24 @@ describe('Página de un conjunto', () => {
     await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenLastCalledWith(40, expect.objectContaining({ tipoEquipoId: 0 })));
   });
 
-  it('un conjunto por par no ofrece el tipo por defecto ni lo manda', async () => {
+  it('un conjunto por par ofrece el tipo del motor y el de la bomba de una línea nueva, cada uno con su rol', async () => {
+    substationAdmin.listarTiposEquipo.mockResolvedValue([
+      { id: 9, nombre: 'Motor WEG', activo: true, rol: 'MOTOR' }, { id: 11, nombre: 'Bomba Ruhrpumpen', activo: true, rol: 'BOMBA' },
+      { id: 12, nombre: 'Válvula', activo: true, rol: 'VALVULA' }]);
     substationAdmin.listarConjuntos.mockResolvedValue([{ ...MOTORES, id: 42, esPar: true }]);
+    substationAdmin.actualizarConjunto.mockResolvedValue({ ...MOTORES, id: 42, esPar: true, tipoEquipoId: 9, tipoEquipoBombaId: 11, version: 4 });
     abrir('42', 'seccion=datos');
     await screen.findByText('Datos del conjunto');
     expect(screen.queryByLabelText(/Tipo de los equipos que nacen con la primera visita/)).toBeNull();
+    const motor = screen.getByLabelText('Tipo del motor de una línea nueva');
+    const bomba = screen.getByLabelText('Tipo de la bomba de una línea nueva');
+    expect([...motor.options].map((o) => o.textContent)).toEqual(['— Ninguno', 'Motor WEG']);
+    expect([...bomba.options].map((o) => o.textContent)).toEqual(['— Ninguno', 'Bomba Ruhrpumpen']);
+    await fireEvent.change(motor, { target: { value: '9' } });
+    await fireEvent.change(bomba, { target: { value: '11' } });
+    await fireEvent.click(screen.getByText('Guardar datos'));
+    await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(42, expect.objectContaining({
+      tipoEquipoId: 9, tipoEquipoBombaId: 11 })));
   });
 
   it('los elementos que vienen de tipos salen aparte, de solo lectura, y no se mandan al guardar', async () => {

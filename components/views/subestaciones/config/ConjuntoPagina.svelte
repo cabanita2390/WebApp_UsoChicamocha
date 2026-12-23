@@ -100,6 +100,9 @@
     }
   }
   $: tiposDeEquipo = tipos.filter((t) => t.activo || String(t.id) === datos.tipoEquipoId);
+  // En un par, el motor de la línea nueva toma un tipo con rol Motor y la bomba uno con rol Bomba (el servidor lo exige).
+  $: tiposMotor = tiposDeEquipo.filter((t) => t.rol === "MOTOR" || String(t.id) === datos.tipoEquipoId);
+  $: tiposBomba = tipos.filter((t) => (t.activo && t.rol === "BOMBA") || String(t.id) === datos.tipoEquipoBombaId);
   $: gruposDelTipo = elementosPorTipo(delTipo, tipos);
   $: SECCIONES = [
     { id: "datos", n: 1, label: "Datos", sucio: datosSucio, activa: true },
@@ -194,8 +197,10 @@
         disciplina: datos.disciplina,
         icono: datos.icono,
         ...(conEquipos ? { variosEquipos: datos.variosEquipos || datos.esPar, llevaHoras: datos.llevaHoras, esPar: datos.esPar } : {}),
-        // El tipo de los equipos que nacen con la primera visita: solo si cambió y el conjunto no es por par (0 = ninguno).
-        ...(conEquipos && !datos.esPar && datos.tipoEquipoId !== datosBase.tipoEquipoId ? { tipoEquipoId: datos.tipoEquipoId === "" ? 0 : Number(datos.tipoEquipoId) } : {}),
+        // El tipo de los equipos que nacen con la primera visita (en un par, el del motor y el de la bomba de la línea
+        // nueva): solo si cambió (0 = ninguno).
+        ...(conEquipos && datos.tipoEquipoId !== datosBase.tipoEquipoId ? { tipoEquipoId: datos.tipoEquipoId === "" ? 0 : Number(datos.tipoEquipoId) } : {}),
+        ...(conEquipos && datos.esPar && datos.tipoEquipoBombaId !== datosBase.tipoEquipoBombaId ? { tipoEquipoBombaId: datos.tipoEquipoBombaId === "" ? 0 : Number(datos.tipoEquipoBombaId) } : {}),
       };
       if (esNuevo) {
         const creado = await substationAdmin.crearConjunto(body);
@@ -462,6 +467,20 @@
                     {#each tiposDeEquipo as t (t.id)}<option value={String(t.id)}>{t.nombre}{t.activo ? "" : " (quitado)"}</option>{/each}
                   </select>
                   <span class="sub-field-hint">Si todavía no hay equipo cargado, el que crea la primera visita toma este tipo y trae sus componentes.</span>
+                </label>
+              {:else}
+                <label class="sub-field">Tipo del motor de una línea nueva
+                  <select class="sub-select" bind:value={datos.tipoEquipoId} aria-label="Tipo del motor de una línea nueva">
+                    <option value="">— Ninguno</option>
+                    {#each tiposMotor as t (t.id)}<option value={String(t.id)}>{t.nombre}{t.activo ? "" : " (quitado)"}</option>{/each}
+                  </select>
+                </label>
+                <label class="sub-field">Tipo de la bomba de una línea nueva
+                  <select class="sub-select" bind:value={datos.tipoEquipoBombaId} aria-label="Tipo de la bomba de una línea nueva">
+                    <option value="">— Ninguno</option>
+                    {#each tiposBomba as t (t.id)}<option value={String(t.id)}>{t.nombre}{t.activo ? "" : " (quitado)"}</option>{/each}
+                  </select>
+                  <span class="sub-field-hint">Cuando la primera visita crea el motor y la bomba de una línea, cada uno toma su tipo y trae sus componentes. Solo se ofrecen los tipos con rol Motor o Bomba.</span>
                 </label>
               {/if}
               <label class="check"><input type="checkbox" bind:checked={datos.llevaHoras} />Tienen horómetro (registran horas de funcionamiento)</label>

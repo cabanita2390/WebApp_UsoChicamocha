@@ -23,8 +23,10 @@ export function datosDe(conjunto, disciplinaInicial = "") {
         llevaHoras: !!conjunto?.llevaHoras,
         // Conjunto por par motor-bomba (V61): el operario elige la línea y cada elemento dice si es del motor o de la bomba.
         esPar: !!conjunto?.esPar,
-        // V74: el tipo de los equipos que nacen con la primera visita ("" = ninguno); no aplica en un par.
+        // V74: el tipo de los equipos que nacen con la primera visita ("" = ninguno); en un par, el del motor de la línea
+        // nueva, y tipoEquipoBombaId el de su bomba.
         tipoEquipoId: conjunto?.tipoEquipoId != null ? String(conjunto.tipoEquipoId) : "",
+        tipoEquipoBombaId: conjunto?.tipoEquipoBombaId != null ? String(conjunto.tipoEquipoBombaId) : "",
     };
 }
 
