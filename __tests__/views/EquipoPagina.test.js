@@ -86,6 +86,15 @@ describe('Página de un equipo', () => {
     expect(screen.getByText('← Surba')).toBeTruthy();
   });
 
+  it('Ficha: la línea que ya tiene se ve en el selector aunque las líneas lleguen después', async () => {
+    let soltar;
+    substationAdmin.listarSubsistemas.mockReturnValue(new Promise((r) => { soltar = r; }));
+    abrir('70');
+    await screen.findByText('Surba · Línea 1 · Motor');
+    soltar(LINEAS);
+    await waitFor(() => expect(screen.getByLabelText('Línea de bombeo').value).toBe('5'));
+  });
+
   it('Ficha: guarda el cuerpo completo con lo guardado de las otras secciones', async () => {
     abrir('70');
     const serie = await screen.findByLabelText('No. de serie');
@@ -106,8 +115,8 @@ describe('Página de un equipo', () => {
 
   it('Ficha: sin línea no se elige el lugar en el par', async () => {
     abrir('70');
-    const linea = await screen.findByLabelText(/Línea de bombeo/);
-    await fireEvent.change(linea, { target: { value: '' } });
+    await waitFor(() => expect(screen.getByLabelText('Línea de bombeo').value).toBe('5'));
+    await fireEvent.change(screen.getByLabelText('Línea de bombeo'), { target: { value: '' } });
     expect(screen.getByLabelText(/Lugar en la línea/).disabled).toBe(true);
     await fireEvent.click(screen.getByText('Guardar ficha'));
     await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());

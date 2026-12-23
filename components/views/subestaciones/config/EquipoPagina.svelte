@@ -342,10 +342,15 @@
       <div class="tres">
         <label class="sub-field">Línea de bombeo
           <span class="con-boton">
-            <select class="sub-select" bind:value={ficha.subsistemaId} disabled={!ficha.estacionId || !lineasPorEstacion[ficha.estacionId]}>
-              <option value="">— Sin línea</option>
-              {#each lineas as l (l.id)}<option value={String(l.id)}>{l.nombre}</option>{/each}
-            </select>
+            <!-- Las líneas llegan después de la ficha: se vuelve a pintar al llegar para que muestre la que ya tiene
+                 (si no, el navegador deja «— Sin línea» a la vista aunque el equipo sí tenga línea). -->
+            {#key lineasPorEstacion[ficha.estacionId]}
+              <select class="sub-select" bind:value={ficha.subsistemaId} disabled={!ficha.estacionId || !lineasPorEstacion[ficha.estacionId]}
+                aria-label="Línea de bombeo">
+                <option value="">— Sin línea</option>
+                {#each lineas as l (l.id)}<option value={String(l.id)}>{l.nombre}</option>{/each}
+              </select>
+            {/key}
             <button type="button" class="sub-btn" disabled={!ficha.estacionId || creandoLinea} on:click={nuevaLinea}>+ Línea</button>
           </span>
         </label>

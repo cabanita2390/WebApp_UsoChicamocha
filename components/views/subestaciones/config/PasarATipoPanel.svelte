@@ -141,6 +141,10 @@
 <style>
   .pasar {
     max-width: 640px;
+    /* Con la simulación (14 componentes, 12 equipos…) es más alto que la pantalla: se recorre adentro y
+       «Crear tipo» siempre se alcanza (como CrearOrdenModal). */
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
   }
   .conjuntos {
     display: flex;
