@@ -119,6 +119,10 @@
           </ul>
           <span class="mini-t">Equipos que toman el tipo ({simulacion.equipos?.length ?? 0})</span>
           <ul>{#each simulacion.equipos ?? [] as e}<li>{e}</li>{:else}<li class="gris">Ninguno todavía.</li>{/each}</ul>
+          {#if simulacion.equiposQueNoLoToman?.length}
+            <span class="mini-t">Equipos que no lo toman ({simulacion.equiposQueNoLoToman.length})</span>
+            <ul>{#each simulacion.equiposQueNoLoToman as e}<li>{e}</li>{/each}</ul>
+          {/if}
           <span class="mini-t">Se queda solo en el conjunto</span>
           <ul>{#each simulacion.quedanEnElConjunto ?? [] as e}<li>{e}</li>{:else}<li class="gris">Nada.</li>{/each}</ul>
         </div>

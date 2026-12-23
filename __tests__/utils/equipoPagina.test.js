@@ -136,3 +136,37 @@ describe('lugaresPara', () => {
     expect(lugaresPara(true, 'VALVULA').map((l) => l.value)).toContain('VALVULA');
   });
 });
+
+import { tiposParaLugar, tipoNoCuadra, loQueDejaDePreguntarse } from '../../utils/equipoPagina.js';
+
+describe('tipo según el lugar del equipo (prueba del tipo al límite 2026-12-23)', () => {
+  const tipos = [
+    { id: 1, nombre: 'Bomba H', rol: 'BOMBA', activo: true },
+    { id: 2, nombre: 'Motor W', rol: 'MOTOR', activo: true },
+    { id: 3, nombre: 'Genérico', rol: null, activo: true },
+    { id: 4, nombre: 'Viejo', rol: null, activo: false },
+  ];
+  it('a un motor solo le ofrece tipos de motor o sin rol; sin lugar, todos los activos', () => {
+    expect(tiposParaLugar(tipos, 'MOTOR', '').map((t) => t.id)).toEqual([2, 3]);
+    expect(tiposParaLugar(tipos, '', '').map((t) => t.id)).toEqual([1, 2, 3]);
+    expect(tiposParaLugar(tipos, 'MOTOR', '1').map((t) => t.id)).toEqual([1, 2, 3]);
+  });
+  it('dice cuando el tipo que tiene no cuadra', () => {
+    expect(tipoNoCuadra(tipos[0], 'MOTOR')).toContain('«Bomba H» es un tipo de bomba y este equipo es motor');
+    expect(tipoNoCuadra(tipos[2], 'MOTOR')).toBeNull();
+  });
+  it('lo que deja de preguntarse al cambiar de tipo, por disciplina', () => {
+    const antes = { componentes: [
+      { descripcion: 'Rodamientos', disciplinas: ['ELECTROMECANICO'] },
+      { descripcion: 'Ventilador', disciplinas: ['ELECTROMECANICO', 'ELECTRICO'] },
+      { descripcion: 'Placa', disciplinas: [] },
+    ] };
+    const nuevo = { componentes: [{ descripcion: 'rodamientos', disciplinas: ['ELECTROMECANICO'] }] };
+    const discs = [{ codigo: 'ELECTRICO', nombre: 'Eléctrico' }, { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }];
+    expect(loQueDejaDePreguntarse(antes, nuevo, discs)).toEqual([
+      { codigo: 'ELECTRICO', nombre: 'Eléctrico', componentes: ['Ventilador'] },
+      { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico', componentes: ['Ventilador'] },
+    ]);
+    expect(loQueDejaDePreguntarse(null, nuevo, discs)).toEqual([]);
+  });
+});

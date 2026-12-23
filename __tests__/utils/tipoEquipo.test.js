@@ -170,3 +170,31 @@ describe('componente con paso propio (2026-12-23)', () => {
     expect(cuerpoComponentesPaso([{ ...c, pasoPropio: false }])[0].pideDetalle).toBe(true);
   });
 });
+
+import { gruposPeriodicidad, avisoQuitarDisciplina } from '../../utils/tipoEquipo.js';
+
+describe('periodicidad agrupada (prueba del tipo al límite 2026-12-23)', () => {
+  const propios = [{ id: 1, nombre: 'Rodamientos › 6316' }];
+  const compartidos = [
+    { id: 2, nombre: 'Rodamientos › 6313', disciplina: 'ELECTRICO' },
+    { id: 3, nombre: 'Rodamientos › 6313', disciplina: 'ELECTROMECANICO' },
+  ];
+  const nombre = (d) => ({ ELECTRICO: 'Eléctrico', ELECTROMECANICO: 'Electromecánico' }[d]);
+  it('primero los del tipo, luego cada disciplina en su grupo', () => {
+    expect(gruposPeriodicidad(propios, compartidos, nombre).map((g) => g.titulo))
+      .toEqual(['De este tipo', 'Listas compartidas · Eléctrico', 'Listas compartidas · Electromecánico']);
+  });
+  it('el repuesto que ya tiene la fila y no está en ninguna no se pierde', () => {
+    const g = gruposPeriodicidad([], [], nombre, { id: 9, nombre: 'Viejo' });
+    expect(g).toEqual([{ titulo: 'El que tiene ahora', opciones: [{ id: 9, nombre: 'Viejo' }] }]);
+    expect(gruposPeriodicidad(propios, [], nombre, { id: 1, nombre: 'x' })).toHaveLength(1);
+  });
+});
+
+describe('quitar una disciplina con medidas', () => {
+  it('avisa con sus nombres', () => {
+    const c = { descripcion: 'Rodamientos', medidasPor: { ELECTRICO: { medidas: [{ nombre: 'Temperatura' }, { nombre: '' }] } } };
+    expect(avisoQuitarDisciplina(c, 'ELECTRICO', 'Eléctrico')).toContain('su medida «Temperatura» en Eléctrico');
+    expect(avisoQuitarDisciplina(c, 'ELECTROMECANICO', 'Electromecánico')).toBeNull();
+  });
+});

@@ -21,7 +21,7 @@
   import { lugarTexto } from "../../../../utils/equipoPagina.js";
   import {
     ROLES, rolDe, clonar, componentesDe, preventivoDe, componenteVacio, preventivoVacio, cuerpoComponentes, cuerpoPreventivo,
-    problemaComponentes, problemaPreventivo, repuestosConVida, repuestosDeComponentes, seCambia, conDisciplina, cuantasMedidas,
+    problemaComponentes, problemaPreventivo, repuestosConVida, repuestosDeComponentes, gruposPeriodicidad, avisoQuitarDisciplina, seCambia, conDisciplina, cuantasMedidas,
     textoUsadoEn, esChoqueDeTipo,
   } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
@@ -233,8 +233,27 @@
     }
   }
 
+  /** «Duplicar tipo»: una copia de lo guardado para un modelo parecido; se abre la copia para renombrarla. */
+  let duplicando = false;
+  async function duplicar() {
+    if ((compSucio || prevSucio) && !confirm("Se copia lo guardado; los cambios sin guardar no van en la copia. ¿Duplicar?")) return;
+    duplicando = true;
+    try {
+      const r = await substationAdmin.duplicarTipoEquipo(tipo.id);
+      flash(`Se creó «${r.nombre}»: cámbiale el nombre y lo que lo diferencia`);
+      irA(rutaTipoEquipo(r.id));
+    } catch (e) {
+      flash(e.message, { error: true });
+    } finally {
+      duplicando = false;
+    }
+  }
+
   // Los repuestos que dan la periodicidad: los de las listas compartidas y los de los componentes de este tipo.
-  $: todosRepuestos = [...repuestos, ...repuestosDeComponentes(componentesBase)];
+  $: propiosRepuestos = repuestosDeComponentes(componentesBase);
+  $: todosRepuestos = [...propiosRepuestos, ...repuestos];
+  $: gruposDe = (p) => gruposPeriodicidad(propiosRepuestos, repuestos, disciplinaLabel,
+    p.repuestoId ? { id: Number(p.repuestoId), nombre: p.repuestoNombre || `Repuesto ${p.repuestoId}` } : null);
   const periodicidadDe = (p) => todosRepuestos.find((r) => String(r.id) === p.repuestoId)?.periodicidad || p.periodicidadRepuesto;
   // Un repuesto que ya no está en las listas activas sigue saliendo mientras la fila lo use.
   $: opcionesRepuesto = (p) => (p.repuestoId && !todosRepuestos.some((r) => String(r.id) === p.repuestoId)
@@ -310,7 +329,11 @@
               {#each conEquipos as d (d.codigo)}
                 <td class="c-disc"><input type="checkbox" checked={c.disciplinas.includes(d.codigo)}
                   aria-label="{c.descripcion || `Componente ${i + 1}`} en {d.nombre}"
-                  on:change={(e) => (c.disciplinas = conDisciplina(c.disciplinas, d.codigo, e.currentTarget.checked))} /></td>
+                  on:change={(e) => {
+                    const aviso = e.currentTarget.checked ? null : avisoQuitarDisciplina(c, d.codigo, d.nombre);
+                    if (aviso && !confirm(aviso)) { e.currentTarget.checked = true; return; }
+                    c.disciplinas = conDisciplina(c.disciplinas, d.codigo, e.currentTarget.checked);
+                  }} /></td>
               {/each}
               <td class="c-cambia">{#if seCambia(c)}<span class="sub-badge ok">Se cambia</span>{:else}<span class="gris">—</span>{/if}</td>
               <td class="c-det"><button type="button" class="enlace" aria-expanded={!!abiertos[c.uid]}
@@ -389,7 +412,11 @@
             <label class="sub-field">Periodicidad
               <select class="sub-select" bind:value={p.repuestoId} aria-label="Periodicidad de la actividad {i + 1}">
                 <option value="">Escrita</option>
-                {#each opcionesRepuesto(p) as r (r.id)}<option value={String(r.id)}>De {r.nombre}</option>{/each}
+                {#each gruposDe(p) as g (g.titulo)}
+                  <optgroup label={g.titulo}>
+                    {#each g.opciones as r (r.id)}<option value={String(r.id)}>De {r.nombre}</option>{/each}
+                  </optgroup>
+                {/each}
               </select>
               {#if p.repuestoId}
                 <span class="sub-field-hint">Sale «{periodicidadDe(p) || "—"}» en la ficha. Lo toma de Repuestos › {opcionesRepuesto(p).find((r) => String(r.id) === p.repuestoId)?.nombre ?? p.repuestoNombre}.
@@ -446,6 +473,8 @@
         ? (confirmarQuitar ? "¿Confirmar? Deja de ofrecerse al elegir el tipo de un equipo." : "Quitarlo lo deja de ofrecer al elegir el tipo de un equipo. Solo se puede si ningún equipo activo lo tiene.")
         : "Quitado: no se ofrece al elegir el tipo de un equipo."}</span>
       <span class="acciones-baja">
+        <button class="sub-btn" disabled={duplicando} title="Crea una copia con los mismos componentes, repuestos, medidas y preventivo, sin equipos"
+          on:click={duplicar}>{duplicando ? "Duplicando…" : "Duplicar tipo"}</button>
         {#if confirmarQuitar}<button class="sub-btn" on:click={() => (confirmarQuitar = false)}>Cancelar</button>{/if}
         <button class={tipo.activo && confirmarQuitar ? "sub-btn-danger" : "sub-btn-danger-outline"} on:click={cambiarEstado}>
           {tipo.activo ? (confirmarQuitar ? "Sí, quitar" : "Quitar tipo") : "Reactivar"}</button>

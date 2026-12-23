@@ -149,6 +149,43 @@ export function repuestosConVida(listas) {
 }
 
 
+/**
+ * Las opciones de «Periodicidad» agrupadas (prueba del tipo al límite 2026-12-23: salían mezcladas y dos listas con el
+ * mismo nombre en dos disciplinas se veían iguales): primero los repuestos de este tipo, luego las listas compartidas de
+ * cada disciplina. [{ titulo, opciones: [{ id, nombre, ... }] }], sin grupos vacíos. `actual` es el repuesto que ya
+ * tiene la fila y no está en ninguna (de otra lista o quitado): va en su propio grupo para no perderlo.
+ */
+export function gruposPeriodicidad(propios, compartidos, etiquetaDisciplina = (d) => d, actual = null) {
+    const grupos = [{ titulo: "De este tipo", opciones: propios ?? [] }];
+    const porDisciplina = new Map();
+    for (const r of compartidos ?? []) {
+        const d = r.disciplina ?? "";
+        if (!porDisciplina.has(d)) porDisciplina.set(d, []);
+        porDisciplina.get(d).push(r);
+    }
+    for (const [d, opciones] of porDisciplina) {
+        grupos.push({ titulo: d ? `Listas compartidas · ${etiquetaDisciplina(d)}` : "Listas compartidas", opciones });
+    }
+    if (actual && !grupos.some((g) => g.opciones.some((r) => String(r.id) === String(actual.id)))) {
+        grupos.push({ titulo: "El que tiene ahora", opciones: [actual] });
+    }
+    return grupos.filter((g) => g.opciones.length);
+}
+
+/**
+ * Las medidas que se quitan al desmarcar la disciplina de un componente (al guardar dejan de pedirse en las visitas):
+ * sus nombres, para avisar antes (prueba del tipo al límite 2026-12-23).
+ */
+export const medidasDeDisciplina = (c, codigo) => (c?.medidasPor?.[codigo]?.medidas ?? []).map((m) => texto(m.nombre)).filter(Boolean);
+
+/** El aviso antes de desmarcarla; null si no tiene medidas. */
+export function avisoQuitarDisciplina(c, codigo, nombreDisciplina) {
+    const medidas = medidasDeDisciplina(c, codigo);
+    if (!medidas.length) return null;
+    const cuales = medidas.length === 1 ? `su medida «${medidas[0]}»` : `sus ${medidas.length} medidas (${medidas.join(", ")})`;
+    return `Si quitas ${nombreDisciplina} de «${c.descripcion || "este componente"}», al guardar se quitan ${cuales} en ${nombreDisciplina}. ¿Seguir?`;
+}
+
 /** Las medidas de cada disciplina marcada, para el resumen de la fila: «2 medidas». */
 export const cuantasMedidas = (c) => (c.disciplinas ?? []).reduce((n, d) => n + (c.medidasPor?.[d]?.medidas ?? []).filter((m) => texto(m.nombre)).length, 0);
 

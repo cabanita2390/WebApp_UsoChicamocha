@@ -82,6 +82,7 @@ export const substationAdmin = {
      */
     crearTipoEquipo: (body) => fetchWithAuth('substation/tipos-equipo', { method: 'POST', body: json(body) }),
     actualizarTipoEquipo: (id, body) => fetchWithAuth(`substation/tipos-equipo/${id}`, { method: 'PUT', body: json(body) }),
+    duplicarTipoEquipo: (id) => fetchWithAuth(`substation/tipos-equipo/${id}/duplicar`, { method: 'POST' }),
     cambiarEstadoTipoEquipo: (id, activa) =>
         fetchWithAuth(`substation/tipos-equipo/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
     /**

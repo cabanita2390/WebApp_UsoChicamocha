@@ -226,3 +226,38 @@ export function resumenPorEstacion(equipos, lineasPorEstacion = {}, estaciones =
     }
     return r;
 }
+
+const clave = (t) => String(t ?? "").trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+
+/**
+ * Los tipos que se ofrecen a un equipo (prueba del tipo al límite 2026-12-23, B): los activos sin rol o del lugar del
+ * equipo en su línea; sin lugar, todos. El que ya tiene se deja a la vista aunque no cuadre, para poder cambiarlo.
+ */
+export const tiposParaLugar = (tipos, rolPar, actualId) => (tipos ?? []).filter((t) =>
+    String(t.id) === String(actualId ?? "") || (t.activo && (!t.rol || !rolPar || t.rol === rolPar)));
+
+/** «Bomba horizontal es un tipo de bomba y este equipo es motor»; null si cuadra. */
+export function tipoNoCuadra(tipo, rolPar) {
+    if (!tipo?.rol || !rolPar || tipo.rol === rolPar) return null;
+    return `«${tipo.nombre}» es un tipo de ${lugarTexto(tipo.rol).toLowerCase()} y este equipo es ${lugarTexto(rolPar).toLowerCase()} en su línea: elige un tipo de ${lugarTexto(rolPar).toLowerCase()} o uno sin rol.`;
+}
+
+/**
+ * Lo que deja de preguntarse en las visitas al cambiar de tipo: los componentes del tipo anterior que no están (con
+ * el mismo nombre y disciplina) en el nuevo. [{ codigo, nombre, componentes: ["Rodamientos", …] }], en el orden de
+ * `disciplinas`.
+ */
+export function loQueDejaDePreguntarse(antes, nuevo, disciplinas) {
+    if (!antes) return [];
+    return (disciplinas ?? [])
+        .map((d) => {
+            const quedan = new Set((nuevo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo)).map((c) => clave(c.descripcion)));
+            return {
+                codigo: d.codigo,
+                nombre: d.nombre,
+                componentes: (antes.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo) && !quedan.has(clave(c.descripcion)))
+                    .map((c) => c.descripcion),
+            };
+        })
+        .filter((g) => g.componentes.length);
+}

@@ -18,7 +18,7 @@
   import { anioInvalido, cambio, sigueElPatron } from "../../../../utils/conjuntoPagina.js";
   import {
     lugaresPara, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
-    quitadosDe, conQuitado, componentesPorDisciplina,
+    quitadosDe, conQuitado, componentesPorDisciplina, tiposParaLugar, tipoNoCuadra, loQueDejaDePreguntarse,
   } from "../../../../utils/equipoPagina.js";
   import { hayPar } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
@@ -69,7 +69,11 @@
   $: lugares = lugaresPara(enPar, fichaBase?.rolPar ?? "");
   $: lineas = (lineasPorEstacion[ficha.estacionId] ?? []).filter((l) => l.activo || String(l.id) === ficha.subsistemaId);
   $: tipoElegido = tipos.find((t) => String(t.id) === tipo) ?? null;
-  $: tiposVisibles = tipos.filter((t) => t.activo || String(t.id) === tipo);
+  // Solo los tipos de su lugar en la línea (motor, bomba, válvula) o sin rol; el que ya tiene, siempre.
+  $: tiposVisibles = tiposParaLugar(tipos, fichaBase?.rolPar, tipoBase);
+  $: noCuadra = tipoNoCuadra(tipoElegido, fichaBase?.rolPar);
+  $: tipoAnterior = tipos.find((t) => String(t.id) === tipoBase) ?? null;
+  $: dejaDePreguntarse = tipo !== tipoBase ? loQueDejaDePreguntarse(tipoAnterior, tipoElegido, $disciplinas) : [];
   $: estacion = estaciones.find((s) => String(s.id) === String(ficha.estacionId));
   $: compartido = (equipo?.disciplinas ?? []).length > 1;
 
@@ -403,6 +407,14 @@
             </select>
           </label>
         </div>
+        {#if noCuadra}<div class="sub-field-error" role="alert">{noCuadra}</div>{/if}
+        {#if dejaDePreguntarse.length}
+          <div class="aviso-cambio" role="status">
+            Con este cambio, en las visitas ya no se pregunta por:
+            <ul>{#each dejaDePreguntarse as g (g.codigo)}<li><strong>{g.nombre}:</strong> {g.componentes.join(", ")}</li>{/each}</ul>
+            Lo que ya se registró en visitas anteriores se conserva en su hoja de vida.
+          </div>
+        {/if}
         {#if tipoElegido}
           <div class="aviso-info">
             «{tipoElegido.nombre}» lo usan {tipoElegido.equipos ?? 0} {tipoElegido.equipos === 1 ? "equipo" : "equipos"}: un cambio en el tipo se ve en todos.
@@ -647,4 +659,6 @@
       grid-template-columns: 1fr;
     }
   }
+  .aviso-cambio { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 13px; }
+  .aviso-cambio ul { margin: 4px 0 4px 18px; padding: 0; }
 </style>
