@@ -151,6 +151,9 @@ describe('Página de un tipo de equipo', () => {
 
     await fireEvent.click(screen.getByLabelText(/escribe cómo lo encontró/));
     await fireEvent.click(screen.getByLabelText(/propio paso/));
+    // Con paso propio el celular no pide cómo está (2026-12-23): la casilla se va y se avisa qué pide.
+    expect(screen.queryByLabelText(/escribe cómo lo encontró/)).toBeNull();
+    expect(detalle.textContent).toContain('solo pide sus medidas');
     await fireEvent.click(screen.getByText('+ Agregar otro repuesto'));
     await fireEvent.input(screen.getByLabelText('Nombre del repuesto'), { target: { value: 'Rodamiento 6313' } });
     await fireEvent.click(screen.getByText('+ Agregar otra medida'));
@@ -164,7 +167,7 @@ describe('Página de un tipo de equipo', () => {
     await waitFor(() => expect(substationAdmin.actualizarTipoEquipo).toHaveBeenCalled());
     const [, cuerpo] = substationAdmin.actualizarTipoEquipo.mock.calls[0];
     expect(cuerpo.componentes[0]).toMatchObject({
-      pideDetalle: true, pasoPropio: true, vidaUtilMeses: null, vidaUtilHoras: null,
+      pideDetalle: false, pasoPropio: true, vidaUtilMeses: null, vidaUtilHoras: null,
       repuestos: [{ id: null, nombre: 'Rodamiento 6313', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: null }],
       medidas: [{ disciplina: 'ELECTROMECANICO', nombre: 'Temperatura', tipo: 'NUMERO', unidad: '°C', minimo: null, maximo: null, entero: false, grupo: null }],
     });

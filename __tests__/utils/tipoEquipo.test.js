@@ -160,3 +160,13 @@ describe('utils/tipoEquipo', () => {
       .toEqual([['Motor WEG', ['A', 'B']], ['Tipo 11', ['C']]]);
   });
 });
+
+import { cuerpoComponentes as cuerpoComponentesPaso } from '../../utils/tipoEquipo.js';
+
+describe('componente con paso propio (2026-12-23)', () => {
+  it('no guarda «pide detalle»', () => {
+    const c = { id: 1, descripcion: 'Alineación', disciplinas: ['ELECTROMECANICO'], pideDetalle: true, pasoPropio: true, repuestos: [], medidasPor: {} };
+    expect(cuerpoComponentesPaso([c])[0].pideDetalle).toBe(false);
+    expect(cuerpoComponentesPaso([{ ...c, pasoPropio: false }])[0].pideDetalle).toBe(true);
+  });
+});

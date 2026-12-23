@@ -14,6 +14,13 @@ export const LUGARES = [
     { value: "BOMBA", label: "Bomba" },
     { value: "VALVULA", label: "Válvula" },
 ];
+/**
+ * Los lugares que se ofrecen: en un conjunto por par solo van el motor y la bomba (decisión 2026-12-23: el celular
+ * no muestra ahí una válvula y el servidor la rechaza). Si ya era válvula se deja a la vista para que se vea y se
+ * cambie.
+ */
+export const lugaresPara = (enPar, actual = "") =>
+    LUGARES.filter((l) => !enPar || l.value !== "VALVULA" || actual === "VALVULA");
 export const lugarTexto = (rol) => LUGARES.find((l) => l.value === (rol ?? ""))?.label ?? "—";
 
 const texto = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim());

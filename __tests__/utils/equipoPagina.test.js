@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, gruposPorLinea, LUGARES, proponerLinea, faltaPorLlenar, lugarTexto,
+  fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, gruposPorLinea, LUGARES, proponerLinea, faltaPorLlenar, lugarTexto, lugaresPara,
 } from '../../utils/equipoPagina.js';
 
 const CONJUNTOS = [
@@ -124,5 +124,15 @@ describe('utils/equipoPagina', () => {
     // El cuerpo la manda como lugar en la línea y sin línea la quita.
     const ficha = { ...fichaDe(null, { estacionId: '4', conjuntoId: '1', nombre: 'V1', subsistemaId: '1' }), rolPar: 'VALVULA' };
     expect(cuerpoEquipo({ ficha, tipo: '', donde: { ELECTRICO: '1' }, conjuntos: [{ id: 1, disciplina: 'ELECTRICO' }], origenId: 1 }).rolPar).toBe('VALVULA');
+  });
+});
+
+describe('lugaresPara', () => {
+  it('en un conjunto por par no ofrece «Válvula» (2026-12-23)', () => {
+    expect(lugaresPara(true).map((l) => l.value)).toEqual(['', 'MOTOR', 'BOMBA']);
+    expect(lugaresPara(false).map((l) => l.value)).toEqual(['', 'MOTOR', 'BOMBA', 'VALVULA']);
+  });
+  it('si ya era válvula la deja a la vista para que se vea y se cambie', () => {
+    expect(lugaresPara(true, 'VALVULA').map((l) => l.value)).toContain('VALVULA');
   });
 });

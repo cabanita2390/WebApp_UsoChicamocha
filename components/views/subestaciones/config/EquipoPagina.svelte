@@ -17,9 +17,10 @@
   import { RUTA_CONFIGURACION, rutaEstacion, rutaEquipo, rutaTipoEquipo } from "../../../../utils/configuracion.js";
   import { anioInvalido, cambio, sigueElPatron } from "../../../../utils/conjuntoPagina.js";
   import {
-    LUGARES, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
+    lugaresPara, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
     quitadosDe, conQuitado, componentesPorDisciplina,
   } from "../../../../utils/equipoPagina.js";
+  import { hayPar } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
   import HojaVidaEquipoModal from "../hojaVida/HojaVidaEquipoModal.svelte";
@@ -63,6 +64,9 @@
   $: conjuntosDe = (codigo) =>
     conjuntos.filter((c) => c.disciplina === codigo && (c.activa || String(c.id) === donde[codigo]));
   $: conjuntosParaCrear = conjuntos.filter((c) => c.activa && codigosEquipos.includes(c.disciplina));
+  // En un conjunto por par solo van motor y bomba: ahí no se ofrece «Válvula».
+  $: enPar = hayPar(conjuntos, [...conjuntosElegidos(donde), ...(esNuevo && ficha.conjuntoId ? [Number(ficha.conjuntoId)] : [])]);
+  $: lugares = lugaresPara(enPar, fichaBase?.rolPar ?? "");
   $: lineas = (lineasPorEstacion[ficha.estacionId] ?? []).filter((l) => l.activo || String(l.id) === ficha.subsistemaId);
   $: tipoElegido = tipos.find((t) => String(t.id) === tipo) ?? null;
   $: tiposVisibles = tipos.filter((t) => t.activo || String(t.id) === tipo);
@@ -356,9 +360,9 @@
         </label>
         <label class="sub-field">Lugar en la línea
           <select class="sub-select" bind:value={ficha.rolPar} disabled={!ficha.subsistemaId}>
-            {#each LUGARES as l}<option value={l.value}>{l.label}</option>{/each}
+            {#each lugares as l}<option value={l.value}>{l.label}</option>{/each}
           </select>
-          <span class="sub-field-hint">{!ficha.subsistemaId ? "Primero elige su línea." : ficha.rolPar === "VALVULA" ? "Una línea puede tener varias válvulas; no forman par con el motor y la bomba." : "El motor y la bomba de una línea se revisan juntos; la bomba usa las horas de su motor."}</span>
+          <span class="sub-field-hint">{!ficha.subsistemaId ? "Primero elige su línea." : enPar && ficha.rolPar === "VALVULA" ? "Se revisa en un conjunto por par (motor y bomba): una válvula no va ahí. Elige Motor o Bomba, o cámbiala de conjunto en «Dónde aparece»." : ficha.rolPar === "VALVULA" ? "Una línea puede tener varias válvulas; no forman par con el motor y la bomba." : "El motor y la bomba de una línea se revisan juntos; la bomba usa las horas de su motor."}</span>
         </label>
         <span></span>
         <label class="sub-field">¿Tiene manual?

@@ -91,7 +91,8 @@ export const cuerpoComponentes = (filas) =>
             descripcion: String(c.descripcion ?? "").trim(),
             cantidad: texto(c.cantidad),
             disciplinas: [...(c.disciplinas ?? [])],
-            pideDetalle: !!c.pideDetalle,
+            // Con paso propio el celular no pide cómo está (2026-12-23).
+            pideDetalle: !c.pasoPropio && !!c.pideDetalle,
             pasoPropio: !!c.pasoPropio,
             ...valorAVidaUtil(c.vida),
             repuestos: (c.repuestos ?? [])

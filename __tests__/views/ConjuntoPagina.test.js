@@ -361,7 +361,6 @@ describe('Página de un conjunto', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Detalle de Borneras de potencia' }));
     await fireEvent.change(screen.getByLabelText('¿De quién es? Borneras de potencia'), { target: { value: 'BOMBA' } });
-    await fireEvent.click(screen.getByLabelText('¿Tiene su propio paso en el celular?'));
     await fireEvent.click(screen.getByLabelText('Usar una lista compartida'));
     expect(screen.getByLabelText('Lista de repuestos de Borneras de potencia').value).toBe('4');
     expect(screen.getByText(/Rodamientos · la usan 2 elementos/)).toBeTruthy();
@@ -369,8 +368,15 @@ describe('Página de un conjunto', () => {
     await fireEvent.input(screen.getByLabelText('Nombre de la medida'), { target: { value: 'Longitud' } });
     await fireEvent.input(screen.getByRole('textbox', { name: 'Unidad' }), { target: { value: 'cm' } });
     await fireEvent.input(screen.getByLabelText('¿Antes o después? Longitud'), { target: { value: 'Antes de alinear' } });
-    expect(screen.getByText('Es de la bomba. El operario lo marca en su propio paso, anota Longitud (cm) y si cambió piezas elige de Rodamientos.'))
+    expect(screen.getByText('Es de la bomba. El operario lo marca, anota Longitud (cm) y si cambió piezas elige de Rodamientos.'))
       .toBeTruthy();
+    // Con paso propio el celular solo pide las medidas (2026-12-23): las piezas y «¿cómo está?» dejan de ofrecerse,
+    // pero lo guardado se conserva.
+    await fireEvent.click(screen.getByLabelText('¿Tiene su propio paso en el celular?'));
+    expect(screen.queryByLabelText('Usar una lista compartida')).toBeNull();
+    expect(screen.queryByText(/el operario escribe cómo lo encontró/)).toBeNull();
+    expect(screen.getByText(/el celular no los ofrece mientras tenga su propio paso/)).toBeTruthy();
+    expect(screen.getByText('Es de la bomba. El operario lo marca en su propio paso y anota Longitud (cm).')).toBeTruthy();
     await fireEvent.click(screen.getByText('Guardar elementos'));
 
     await waitFor(() => expect(substationAdmin.guardarElementosConjunto).toHaveBeenCalled());

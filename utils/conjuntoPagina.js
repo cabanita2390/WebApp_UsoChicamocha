@@ -117,7 +117,8 @@ export function cuerpoPartes(partes, conRepuestos, { esPar = false } = {}) {
     return partes.map((e) => ({
         elementoId: e.elementoId,
         nombre: e.nombre,
-        pideDetalle: e.pideDetalle,
+        // Con paso propio el celular no pide cómo está (2026-12-23): no se guarda un «pide detalle» que no se usa.
+        pideDetalle: e.pasoPropio ? false : e.pideDetalle,
         pasoPropio: !!e.pasoPropio,
         ...(esPar ? { destino: e.destino ?? "", piezaUnica: piezaUnicaDe(e) } : {}),
         ...(conRepuestos
@@ -163,8 +164,9 @@ export function resumenElemento(e, { esPar = false, conRepuestos = false, listas
         .map((m) => (m.tipo === "NUMERO" && String(m.unidad ?? "").trim() ? `${m.nombre.trim()} (${m.unidad.trim()})` : m.nombre.trim()));
     const partes = [];
     if (medidas.length) partes.push(`anota ${conY(medidas)}`);
-    if (e.pideDetalle) partes.push("escribe cómo está");
-    if (conRepuestos) {
+    // En su propio paso el celular solo pide las medidas.
+    if (e.pideDetalle && !e.pasoPropio) partes.push("escribe cómo está");
+    if (conRepuestos && !e.pasoPropio) {
         const lista = e.usaLista ? listas.find((l) => String(l.id) === String(e.listaRepuestosId)) : null;
         const propias = (e.repuestos ?? []).filter((r) => String(r.nombre ?? "").trim()).length;
         if (lista) partes.push(`si cambió piezas elige de ${lista.nombre}`);

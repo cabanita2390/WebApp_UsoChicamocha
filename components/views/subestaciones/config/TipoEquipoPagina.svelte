@@ -322,9 +322,14 @@
                 <td colspan={columnas}>
                   <div class="detalle" role="group" aria-label="Detalle de {c.descripcion || `componente ${i + 1}`}">
                     <div class="checks">
-                      <label class="check"><input type="checkbox" bind:checked={c.pideDetalle} />Al marcarlo, el operario escribe cómo lo encontró</label>
                       <label class="check"><input type="checkbox" bind:checked={c.pasoPropio} />Se pregunta en su propio paso del celular</label>
+                      {#if !c.pasoPropio}
+                        <label class="check"><input type="checkbox" bind:checked={c.pideDetalle} />Al marcarlo, el operario escribe cómo lo encontró</label>
+                      {/if}
                     </div>
+                    {#if c.pasoPropio}
+                      <span class="sub-field-hint">En su propio paso el celular solo pide sus medidas: no pregunta cómo está ni ofrece estos repuestos. Los repuestos sirven aquí para la periodicidad del preventivo en el F18.</span>
+                    {/if}
                     <span class="mini-t">Repuestos y cambio total</span>
                     <PanelRepuestos bind:elemento={componentes[i]} nombre={c.descripcion} on:unir={(e) => unirRepuesto(i, e.detail.j, e.detail.destinoId)} />
                     {#each conEquipos.filter((d) => c.disciplinas.includes(d.codigo)) as d (d.codigo)}
