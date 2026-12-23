@@ -12,6 +12,9 @@
 
   /** { nombre, vida, repuestos: [{ id, nombre, unidad, vida, provisional }] } */
   export let elemento;
+  /** El nombre que sale en «Cambio total de …»; por defecto el del elemento (un componente de tipo lo trae en `descripcion`). */
+  export let nombre = undefined;
+  $: nombreMostrado = nombre ?? elemento.nombre;
 
   export function agregar() {
     elemento = { ...elemento, repuestos: [...(elemento.repuestos ?? []), { id: null, nombre: "", unidad: "unidad", vida: "", provisional: false }] };
@@ -41,10 +44,10 @@
   <div class="rep rep-completo">
     <div class="rep-fila">
       <span class="completo-txt">
-        Cambio total de «{elemento.nombre}»
+        Cambio total de «{nombreMostrado}»
         <span class="sub-field-hint">Cuando el operario cambia el elemento entero, no solo una pieza. Lo que se le había cambiado antes queda reemplazado.</span>
       </span>
-      <SelectVidaUtil bind:value={elemento.vida} ariaLabel="Se cambia cada, cambio total de {elemento.nombre}" />
+      <SelectVidaUtil bind:value={elemento.vida} ariaLabel="Se cambia cada, cambio total de {nombreMostrado}" />
       <span></span><span></span>
     </div>
   </div>

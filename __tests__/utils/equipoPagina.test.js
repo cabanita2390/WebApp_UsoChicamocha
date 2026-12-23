@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, gruposPorLinea, LUGARES, proponerLinea, faltaPorLlenar, lugarTexto,
+  fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, gruposPorLinea, LUGARES, proponerLinea, faltaPorLlenar, lugarTexto, lugaresPara,
 } from '../../utils/equipoPagina.js';
 
 const CONJUNTOS = [
@@ -124,5 +124,49 @@ describe('utils/equipoPagina', () => {
     // El cuerpo la manda como lugar en la línea y sin línea la quita.
     const ficha = { ...fichaDe(null, { estacionId: '4', conjuntoId: '1', nombre: 'V1', subsistemaId: '1' }), rolPar: 'VALVULA' };
     expect(cuerpoEquipo({ ficha, tipo: '', donde: { ELECTRICO: '1' }, conjuntos: [{ id: 1, disciplina: 'ELECTRICO' }], origenId: 1 }).rolPar).toBe('VALVULA');
+  });
+});
+
+describe('lugaresPara', () => {
+  it('en un conjunto por par no ofrece «Válvula» (2026-12-23)', () => {
+    expect(lugaresPara(true).map((l) => l.value)).toEqual(['', 'MOTOR', 'BOMBA']);
+    expect(lugaresPara(false).map((l) => l.value)).toEqual(['', 'MOTOR', 'BOMBA', 'VALVULA']);
+  });
+  it('si ya era válvula la deja a la vista para que se vea y se cambie', () => {
+    expect(lugaresPara(true, 'VALVULA').map((l) => l.value)).toContain('VALVULA');
+  });
+});
+
+import { tiposParaLugar, tipoNoCuadra, loQueDejaDePreguntarse } from '../../utils/equipoPagina.js';
+
+describe('tipo según el lugar del equipo (prueba del tipo al límite 2026-12-23)', () => {
+  const tipos = [
+    { id: 1, nombre: 'Bomba H', rol: 'BOMBA', activo: true },
+    { id: 2, nombre: 'Motor W', rol: 'MOTOR', activo: true },
+    { id: 3, nombre: 'Genérico', rol: null, activo: true },
+    { id: 4, nombre: 'Viejo', rol: null, activo: false },
+  ];
+  it('a un motor solo le ofrece tipos de motor o sin rol; sin lugar, todos los activos', () => {
+    expect(tiposParaLugar(tipos, 'MOTOR', '').map((t) => t.id)).toEqual([2, 3]);
+    expect(tiposParaLugar(tipos, '', '').map((t) => t.id)).toEqual([1, 2, 3]);
+    expect(tiposParaLugar(tipos, 'MOTOR', '1').map((t) => t.id)).toEqual([1, 2, 3]);
+  });
+  it('dice cuando el tipo que tiene no cuadra', () => {
+    expect(tipoNoCuadra(tipos[0], 'MOTOR')).toContain('«Bomba H» es un tipo de bomba y este equipo es motor');
+    expect(tipoNoCuadra(tipos[2], 'MOTOR')).toBeNull();
+  });
+  it('lo que deja de preguntarse al cambiar de tipo, por disciplina', () => {
+    const antes = { componentes: [
+      { descripcion: 'Rodamientos', disciplinas: ['ELECTROMECANICO'] },
+      { descripcion: 'Ventilador', disciplinas: ['ELECTROMECANICO', 'ELECTRICO'] },
+      { descripcion: 'Placa', disciplinas: [] },
+    ] };
+    const nuevo = { componentes: [{ descripcion: 'rodamientos', disciplinas: ['ELECTROMECANICO'] }] };
+    const discs = [{ codigo: 'ELECTRICO', nombre: 'Eléctrico' }, { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }];
+    expect(loQueDejaDePreguntarse(antes, nuevo, discs)).toEqual([
+      { codigo: 'ELECTRICO', nombre: 'Eléctrico', componentes: ['Ventilador'] },
+      { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico', componentes: ['Ventilador'] },
+    ]);
+    expect(loQueDejaDePreguntarse(null, nuevo, discs)).toEqual([]);
   });
 });

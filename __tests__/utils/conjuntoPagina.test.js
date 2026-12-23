@@ -277,3 +277,20 @@ describe('equipos de un conjunto uno por estación', () => {
     expect(textoEquiposConjunto({ total: 1, estaciones: 1, primeraVisita: 0 })).toBe('1 equipo en 1 estación');
   });
 });
+
+import { cuerpoPartes as cuerpoPartesPaso, resumenElemento as resumenPaso } from '../../utils/conjuntoPagina.js';
+
+describe('elemento con paso propio (2026-12-23)', () => {
+  const alineacion = { elementoId: 7, nombre: 'Alineación', pideDetalle: true, pasoPropio: true, usaLista: false,
+    repuestos: [{ id: 1, nombre: 'Lainas', unidad: 'und', vida: null }], medidas: [] };
+  it('no guarda «pide detalle»: el celular no lo pregunta en su propio paso', () => {
+    expect(cuerpoPartesPaso([alineacion], true)[0].pideDetalle).toBe(false);
+    expect(cuerpoPartesPaso([{ ...alineacion, pasoPropio: false }], true)[0].pideDetalle).toBe(true);
+  });
+  it('conserva las piezas que ya tenía (no se borra nada)', () => {
+    expect(cuerpoPartesPaso([alineacion], true)[0].repuestos).toHaveLength(1);
+  });
+  it('el resumen no promete detalle ni piezas', () => {
+    expect(resumenPaso(alineacion, { conRepuestos: true })).toBe('El operario lo marca en su propio paso.');
+  });
+});

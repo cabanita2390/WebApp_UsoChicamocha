@@ -17,8 +17,10 @@
   import { RUTA_CONFIGURACION, rutaEstacion, rutaEquipo, rutaTipoEquipo } from "../../../../utils/configuracion.js";
   import { anioInvalido, cambio, sigueElPatron } from "../../../../utils/conjuntoPagina.js";
   import {
-    LUGARES, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
+    lugaresPara, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
+    quitadosDe, conQuitado, componentesPorDisciplina, tiposParaLugar, tipoNoCuadra, loQueDejaDePreguntarse,
   } from "../../../../utils/equipoPagina.js";
+  import { hayPar } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
   import HojaVidaEquipoModal from "../hojaVida/HojaVidaEquipoModal.svelte";
@@ -42,6 +44,9 @@
   let fichaBase = fichaDe(null);
   let tipo = "";
   let tipoBase = "";
+  /** V74: los componentes del tipo que este equipo no tiene (ids). */
+  let quitados = [];
+  let quitadosBase = [];
   let donde = {};
   let dondeBase = {};
 
@@ -59,9 +64,16 @@
   $: conjuntosDe = (codigo) =>
     conjuntos.filter((c) => c.disciplina === codigo && (c.activa || String(c.id) === donde[codigo]));
   $: conjuntosParaCrear = conjuntos.filter((c) => c.activa && codigosEquipos.includes(c.disciplina));
+  // En un conjunto por par solo van motor y bomba: ahí no se ofrece «Válvula».
+  $: enPar = hayPar(conjuntos, [...conjuntosElegidos(donde), ...(esNuevo && ficha.conjuntoId ? [Number(ficha.conjuntoId)] : [])]);
+  $: lugares = lugaresPara(enPar, fichaBase?.rolPar ?? "");
   $: lineas = (lineasPorEstacion[ficha.estacionId] ?? []).filter((l) => l.activo || String(l.id) === ficha.subsistemaId);
   $: tipoElegido = tipos.find((t) => String(t.id) === tipo) ?? null;
-  $: tiposVisibles = tipos.filter((t) => t.activo || String(t.id) === tipo);
+  // Solo los tipos de su lugar en la línea (motor, bomba, válvula) o sin rol; el que ya tiene, siempre.
+  $: tiposVisibles = tiposParaLugar(tipos, fichaBase?.rolPar, tipoBase);
+  $: noCuadra = tipoNoCuadra(tipoElegido, fichaBase?.rolPar);
+  $: tipoAnterior = tipos.find((t) => String(t.id) === tipoBase) ?? null;
+  $: dejaDePreguntarse = tipo !== tipoBase ? loQueDejaDePreguntarse(tipoAnterior, tipoElegido, $disciplinas) : [];
   $: estacion = estaciones.find((s) => String(s.id) === String(ficha.estacionId));
   $: compartido = (equipo?.disciplinas ?? []).length > 1;
 
@@ -83,7 +95,8 @@
   $: patronOk = !esNuevo || !ficha.nombre.trim() || sigueElPatron(ficha.nombre, hermanos);
 
   $: fichaSucia = cambio(ficha, fichaBase);
-  $: tipoSucio = tipo !== tipoBase;
+  $: tipoSucio = tipo !== tipoBase || cambio(quitados, quitadosBase);
+  $: gruposTipo = componentesPorDisciplina(tipoElegido, $disciplinas);
   $: dondeSucio = cambio(donde, dondeBase);
   $: hayCambios = fichaSucia || tipoSucio || dondeSucio;
   $: fichaInvalida = !ficha.nombre.trim() || !ficha.estacionId || anioInvalido(ficha.anioAdquisicion)
@@ -117,6 +130,8 @@
     fichaBase = fichaDe(e);
     tipo = tipoDe(e);
     tipoBase = tipoDe(e);
+    quitados = quitadosDe(e);
+    quitadosBase = quitadosDe(e);
     donde = dondeDe(e, conjuntos, codigosEquipos);
     dondeBase = dondeDe(e, conjuntos, codigosEquipos);
   }
@@ -186,6 +201,7 @@
       const cuerpo = cuerpoEquipo({
         ficha: que === "ficha" ? ficha : fichaBase,
         tipo: que === "tipo" ? tipo : tipoBase,
+        quitados: que === "tipo" ? quitados : quitadosBase,
         donde: que === "donde" ? donde : dondeBase,
         conjuntos,
         origenId: equipo.conjuntoId,
@@ -193,10 +209,10 @@
       });
       const r = await substationAdmin.actualizarEquipo(equipo.id, cuerpo);
       // Lo que se editaba en las otras secciones y no se guardó se conserva.
-      const [f, t, d] = [ficha, tipo, donde];
+      const [f, t, q, d] = [ficha, tipo, quitados, donde];
       aplicar(r);
       if (que !== "ficha") ficha = f;
-      if (que !== "tipo") tipo = t;
+      if (que !== "tipo") [tipo, quitados] = [t, q];
       if (que !== "donde") donde = d;
       flash(`${r.nombre} guardado`);
     } catch (e) {
@@ -240,7 +256,7 @@
 
   function descartar(que) {
     if (que === "ficha") ficha = { ...fichaBase };
-    if (que === "tipo") tipo = tipoBase;
+    if (que === "tipo") [tipo, quitados] = [tipoBase, [...quitadosBase]];
     if (que === "donde") donde = { ...dondeBase };
     errores = { ...errores, [que]: "" };
   }
@@ -262,6 +278,7 @@
     destinoSalida = null;
     ficha = fichaBase;
     tipo = tipoBase;
+    quitados = quitadosBase;
     donde = dondeBase;
     if (r === RUTA_CONFIGURACION) configuracionTab.set("est");
     push(r);
@@ -333,18 +350,23 @@
       <div class="tres">
         <label class="sub-field">Línea de bombeo
           <span class="con-boton">
-            <select class="sub-select" bind:value={ficha.subsistemaId} disabled={!ficha.estacionId || !lineasPorEstacion[ficha.estacionId]}>
-              <option value="">— Sin línea</option>
-              {#each lineas as l (l.id)}<option value={String(l.id)}>{l.nombre}</option>{/each}
-            </select>
+            <!-- Las líneas llegan después de la ficha: se vuelve a pintar al llegar para que muestre la que ya tiene
+                 (si no, el navegador deja «— Sin línea» a la vista aunque el equipo sí tenga línea). -->
+            {#key lineasPorEstacion[ficha.estacionId]}
+              <select class="sub-select" bind:value={ficha.subsistemaId} disabled={!ficha.estacionId || !lineasPorEstacion[ficha.estacionId]}
+                aria-label="Línea de bombeo">
+                <option value="">— Sin línea</option>
+                {#each lineas as l (l.id)}<option value={String(l.id)}>{l.nombre}</option>{/each}
+              </select>
+            {/key}
             <button type="button" class="sub-btn" disabled={!ficha.estacionId || creandoLinea} on:click={nuevaLinea}>+ Línea</button>
           </span>
         </label>
         <label class="sub-field">Lugar en la línea
           <select class="sub-select" bind:value={ficha.rolPar} disabled={!ficha.subsistemaId}>
-            {#each LUGARES as l}<option value={l.value}>{l.label}</option>{/each}
+            {#each lugares as l}<option value={l.value}>{l.label}</option>{/each}
           </select>
-          <span class="sub-field-hint">{!ficha.subsistemaId ? "Primero elige su línea." : ficha.rolPar === "VALVULA" ? "Una línea puede tener varias válvulas; no forman par con el motor y la bomba." : "El motor y la bomba de una línea se revisan juntos; la bomba usa las horas de su motor."}</span>
+          <span class="sub-field-hint">{!ficha.subsistemaId ? "Primero elige su línea." : enPar && ficha.rolPar === "VALVULA" ? "Se revisa en un conjunto por par (motor y bomba): una válvula no va ahí. Elige Motor o Bomba, o cámbiala de conjunto en «Dónde aparece»." : ficha.rolPar === "VALVULA" ? "Una línea puede tener varias válvulas; no forman par con el motor y la bomba." : "El motor y la bomba de una línea se revisan juntos; la bomba usa las horas de su motor."}</span>
         </label>
         <span></span>
         <label class="sub-field">¿Tiene manual?
@@ -379,12 +401,20 @@
         <span class="sec-ayuda">Las piezas y el preventivo son los de su tipo de equipo. Un equipo distinto (por ejemplo, con impulsor en bronce) usa otro tipo: aquí no se editan piezas sueltas.</span>
         <div class="dos">
           <label class="sub-field">¿De qué tipo es?
-            <select class="sub-select" bind:value={tipo}>
+            <select class="sub-select" bind:value={tipo} on:change={() => (quitados = tipo === tipoBase ? [...quitadosBase] : [])}>
               <option value="">— Sin tipo (el F18 sale con esas secciones vacías)</option>
               {#each tiposVisibles as t (t.id)}<option value={String(t.id)}>{t.nombre}{t.activo ? "" : " (inactivo)"}</option>{/each}
             </select>
           </label>
         </div>
+        {#if noCuadra}<div class="sub-field-error" role="alert">{noCuadra}</div>{/if}
+        {#if dejaDePreguntarse.length}
+          <div class="aviso-cambio" role="status">
+            Con este cambio, en las visitas ya no se pregunta por:
+            <ul>{#each dejaDePreguntarse as g (g.codigo)}<li><strong>{g.nombre}:</strong> {g.componentes.join(", ")}</li>{/each}</ul>
+            Lo que ya se registró en visitas anteriores se conserva en su hoja de vida.
+          </div>
+        {/if}
         {#if tipoElegido}
           <div class="aviso-info">
             «{tipoElegido.nombre}» lo usan {tipoElegido.equipos ?? 0} {tipoElegido.equipos === 1 ? "equipo" : "equipos"}: un cambio en el tipo se ve en todos.
@@ -409,6 +439,22 @@
                 </table>
               {:else}<span class="gris">Sin preventivo: la sección sale vacía, como el papel.</span>{/if}
             </div>
+          </div>
+        {/if}
+        {#if tipoElegido && gruposTipo.length}
+          <div class="tiene" role="group" aria-label="Lo que tiene este equipo">
+            <span class="mini-t">¿Qué componentes tiene este equipo?</span>
+            <span class="sub-field-hint">Desmarca lo que este equipo no tiene: el celular no se lo preguntará.</span>
+            {#each gruposTipo as g (g.codigo)}
+              <div class="tiene-grupo">
+                <span class="tiene-disc">{g.nombre}</span>
+                {#each g.componentes as c (c.id)}
+                  <label class="check"><input type="checkbox" checked={!quitados.includes(c.id)}
+                    aria-label="Lo tiene: {c.descripcion} ({g.nombre})"
+                    on:change={(e) => (quitados = conQuitado(quitados, c.id, e.currentTarget.checked))} />Lo tiene · {c.descripcion}</label>
+                {/each}
+              </div>
+            {/each}
           </div>
         {/if}
         {#if errores.tipo}<div class="sub-field-error" role="alert">{errores.tipo}</div>{/if}
@@ -488,6 +534,28 @@
 </EsperaDisciplinas>
 
 <style>
+  .tiene {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tiene-grupo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    align-items: center;
+  }
+  .tiene-disc {
+    min-width: 130px;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .check {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 13px;
+  }
   .chips {
     display: inline-flex;
     gap: 6px;
@@ -591,4 +659,6 @@
       grid-template-columns: 1fr;
     }
   }
+  .aviso-cambio { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 13px; }
+  .aviso-cambio ul { margin: 4px 0 4px 18px; padding: 0; }
 </style>

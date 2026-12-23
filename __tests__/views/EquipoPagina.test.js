@@ -45,7 +45,10 @@ const CONJUNTOS = [
 const LINEAS = [{ id: 5, estacionId: 1, nombre: 'Línea 1', orden: 1, activo: true }];
 const TIPOS = [
   { id: 3, nombre: 'Motor 200 HP', activo: true, equipos: 4,
-    componentes: [{ id: 1, codigo: 'C1', descripcion: 'Rodamiento', cantidad: 2 }],
+    componentes: [
+      { id: 1, codigo: 'C1', descripcion: 'Rodamiento', cantidad: 2, disciplinas: ['ELECTRICO', 'ELECTROMECANICO'] },
+      { id: 2, codigo: 'C2', descripcion: 'Ventilador', cantidad: 1, disciplinas: ['ELECTRICO'] },
+      { id: 3, codigo: 'C3', descripcion: 'Placa', cantidad: 1, disciplinas: [] }],
     preventivo: [{ id: 1, actividad: 'Engrasar', periodicidad: 'Mensual', materiales: 'Grasa' }] },
   { id: 4, nombre: 'Bomba vertical', activo: true, equipos: 1, componentes: [], preventivo: [] },
 ];
@@ -83,6 +86,15 @@ describe('Página de un equipo', () => {
     expect(screen.getByText('← Surba')).toBeTruthy();
   });
 
+  it('Ficha: la línea que ya tiene se ve en el selector aunque las líneas lleguen después', async () => {
+    let soltar;
+    substationAdmin.listarSubsistemas.mockReturnValue(new Promise((r) => { soltar = r; }));
+    abrir('70');
+    await screen.findByText('Surba · Línea 1 · Motor');
+    soltar(LINEAS);
+    await waitFor(() => expect(screen.getByLabelText('Línea de bombeo').value).toBe('5'));
+  });
+
   it('Ficha: guarda el cuerpo completo con lo guardado de las otras secciones', async () => {
     abrir('70');
     const serie = await screen.findByLabelText('No. de serie');
@@ -103,8 +115,8 @@ describe('Página de un equipo', () => {
 
   it('Ficha: sin línea no se elige el lugar en el par', async () => {
     abrir('70');
-    const linea = await screen.findByLabelText(/Línea de bombeo/);
-    await fireEvent.change(linea, { target: { value: '' } });
+    await waitFor(() => expect(screen.getByLabelText('Línea de bombeo').value).toBe('5'));
+    await fireEvent.change(screen.getByLabelText('Línea de bombeo'), { target: { value: '' } });
     expect(screen.getByLabelText(/Lugar en la línea/).disabled).toBe(true);
     await fireEvent.click(screen.getByText('Guardar ficha'));
     await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
@@ -122,6 +134,43 @@ describe('Página de un equipo', () => {
     await fireEvent.click(screen.getByText('Guardar tipo'));
     await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
     expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ tipoEquipoId: 4, serie: 'M-1' });
+  });
+
+  it('V74: los componentes del tipo salen por disciplina con «Lo tiene»; lo desmarcado va en componentesQuitados', async () => {
+    abrir('70', 'seccion=tipo');
+    const grupo = await screen.findByRole('group', { name: 'Lo que tiene este equipo' });
+    // Un componente en dos disciplinas sale en las dos; el que no está en ninguna no se ofrece.
+    expect(screen.getByLabelText('Lo tiene: Rodamiento (Eléctrico)').checked).toBe(true);
+    expect(screen.getByLabelText('Lo tiene: Rodamiento (Electromecánico)').checked).toBe(true);
+    expect(screen.getByLabelText('Lo tiene: Ventilador (Eléctrico)').checked).toBe(true);
+    expect(grupo.textContent).not.toContain('Placa');
+    expect(screen.getByText('Guardar tipo').disabled).toBe(true);
+
+    await fireEvent.click(screen.getByLabelText('Lo tiene: Ventilador (Eléctrico)'));
+    expect(screen.getByText('Cambio sin guardar en el tipo.')).toBeTruthy();
+    await fireEvent.click(screen.getByText('Guardar tipo'));
+    await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
+    expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ tipoEquipoId: 3, componentesQuitados: [2] });
+  });
+
+  it('V74: lo que ya estaba quitado sale desmarcado, y cambiar el tipo empieza sin quitados', async () => {
+    substationAdmin.listarEquipos.mockResolvedValue([{ ...MOTOR, componentesQuitados: [2] }]);
+    abrir('70', 'seccion=tipo');
+    expect((await screen.findByLabelText('Lo tiene: Ventilador (Eléctrico)')).checked).toBe(false);
+    await fireEvent.change(screen.getByLabelText('¿De qué tipo es?'), { target: { value: '4' } });
+    expect(screen.queryByRole('group', { name: 'Lo que tiene este equipo' })).toBeNull();
+    await fireEvent.click(screen.getByText('Guardar tipo'));
+    await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
+    expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ tipoEquipoId: 4, componentesQuitados: [] });
+  });
+
+  it('V74: guardar la ficha manda lo guardado de los componentes quitados sin cambiarlo', async () => {
+    substationAdmin.listarEquipos.mockResolvedValue([{ ...MOTOR, componentesQuitados: [2] }]);
+    abrir('70');
+    await fireEvent.input(await screen.findByLabelText('No. de serie'), { target: { value: 'X' } });
+    await fireEvent.click(screen.getByText('Guardar ficha'));
+    await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
+    expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ componentesQuitados: [2] });
   });
 
   it('«Editar el tipo» lleva a la página del tipo', async () => {

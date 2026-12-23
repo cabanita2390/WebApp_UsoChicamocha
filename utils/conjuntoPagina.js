@@ -23,12 +23,17 @@ export function datosDe(conjunto, disciplinaInicial = "") {
         llevaHoras: !!conjunto?.llevaHoras,
         // Conjunto por par motor-bomba (V61): el operario elige la línea y cada elemento dice si es del motor o de la bomba.
         esPar: !!conjunto?.esPar,
+        // V74: el tipo de los equipos que nacen con la primera visita ("" = ninguno); en un par, el del motor de la línea
+        // nueva, y tipoEquipoBombaId el de su bomba.
+        tipoEquipoId: conjunto?.tipoEquipoId != null ? String(conjunto.tipoEquipoId) : "",
+        tipoEquipoBombaId: conjunto?.tipoEquipoBombaId != null ? String(conjunto.tipoEquipoBombaId) : "",
     };
 }
 
 /** Lo que se edita en «Elementos y repuestos»: los elementos del conjunto con su vida útil («Cambio total») y sus repuestos. */
 export function partesDe(conjunto) {
-    return (conjunto?.elementos ?? []).map((e) => ({
+    // Los que vienen de un tipo de equipo (V74) no se editan aquí ni se mandan al guardar.
+    return (conjunto?.elementos ?? []).filter((e) => e.tipoEquipoId == null).map((e) => ({
         elementoId: e.id,
         nombre: e.nombre,
         pideDetalle: !!e.pideDetalle,
@@ -112,7 +117,8 @@ export function cuerpoPartes(partes, conRepuestos, { esPar = false } = {}) {
     return partes.map((e) => ({
         elementoId: e.elementoId,
         nombre: e.nombre,
-        pideDetalle: e.pideDetalle,
+        // Con paso propio el celular no pide cómo está (2026-12-23): no se guarda un «pide detalle» que no se usa.
+        pideDetalle: e.pasoPropio ? false : e.pideDetalle,
         pasoPropio: !!e.pasoPropio,
         ...(esPar ? { destino: e.destino ?? "", piezaUnica: piezaUnicaDe(e) } : {}),
         ...(conRepuestos
@@ -158,8 +164,9 @@ export function resumenElemento(e, { esPar = false, conRepuestos = false, listas
         .map((m) => (m.tipo === "NUMERO" && String(m.unidad ?? "").trim() ? `${m.nombre.trim()} (${m.unidad.trim()})` : m.nombre.trim()));
     const partes = [];
     if (medidas.length) partes.push(`anota ${conY(medidas)}`);
-    if (e.pideDetalle) partes.push("escribe cómo está");
-    if (conRepuestos) {
+    // En su propio paso el celular solo pide las medidas.
+    if (e.pideDetalle && !e.pasoPropio) partes.push("escribe cómo está");
+    if (conRepuestos && !e.pasoPropio) {
         const lista = e.usaLista ? listas.find((l) => String(l.id) === String(e.listaRepuestosId)) : null;
         const propias = (e.repuestos ?? []).filter((r) => String(r.nombre ?? "").trim()).length;
         if (lista) partes.push(`si cambió piezas elige de ${lista.nombre}`);

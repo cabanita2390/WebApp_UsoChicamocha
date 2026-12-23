@@ -275,7 +275,7 @@
                 {#if !x.elementoId}<span class="sub-badge neu" title="Se crea al pulsar «Guardar»">Nuevo</span>{/if}
                 {#if x.pasoPropio}<span class="sub-badge neu" title="El celular lo pregunta en su propio paso">Paso propio</span>{/if}
               </span>
-              {#if conRepuestos && textoVidaUtilDeValor(x.vida)}<span class="vida-completo">Cambio total: {textoVidaUtilDeValor(x.vida)}</span>{/if}
+              {#if conRepuestos && !x.pasoPropio && textoVidaUtilDeValor(x.vida)}<span class="vida-completo">Cambio total: {textoVidaUtilDeValor(x.vida)}</span>{/if}
             </td>
             {#if esPar}
               <td class="c-de" class:falta={!x.destino}>{destinoTexto(x.destino)}</td>
@@ -289,6 +289,9 @@
             </td>
             {#if conRepuestos}
               <td class="c-rep">
+                {#if x.pasoPropio}
+                  <span class="gris" title="En su propio paso el celular no ofrece repuestos">—</span>
+                {:else}
                 <button type="button" class="rep-btn" class:vacio={!x.usaLista && !nRep(x)} on:click={() => abrir(i, "rep")}
                   aria-label={x.usaLista ? `Piezas de ${x.nombre}: ${textoPiezas(x)}`
                     : nRep(x)
@@ -297,10 +300,15 @@
                   {textoPiezas(x)}
                   {#if !x.usaLista && porRevisarDe(x)}<span class="sub-badge warn">{porRevisarDe(x)} por revisar</span>{/if}
                 </button>
+                {/if}
               </td>
             {/if}
             <td class="c-det">
-              <input type="checkbox" bind:checked={x.pideDetalle} aria-label="Pedir cómo está {x.nombre}" />
+              {#if x.pasoPropio}
+                <span class="gris" title="En su propio paso el celular no pide cómo está">—</span>
+              {:else}
+                <input type="checkbox" bind:checked={x.pideDetalle} aria-label="Pedir cómo está {x.nombre}" />
+              {/if}
             </td>
             <td class="c-quitar">
               <button type="button" class="quitar" aria-label="Quitar {x.nombre}" title="Quitar de este conjunto. Las visitas que ya lo marcaron lo conservan."
@@ -325,13 +333,18 @@
                       <span class="sub-field-hint">Ejemplo: el acoplamiento. Al elegir sus repuestos el celular no pregunta «¿En cuál?».</span>
                     {/if}
                     <label class="check"><input type="checkbox" bind:checked={x.pasoPropio} />¿Tiene su propio paso en el celular?</label>
-                    <span class="sub-field-hint">Ejemplo: la alineación pregunta «¿Se hizo alineación láser?» y luego pide sus medidas.</span>
+                    <span class="sub-field-hint">Ejemplo: la alineación pregunta «¿Se hizo alineación láser?» y luego pide sus medidas.
+                      {#if x.pasoPropio}En su propio paso el celular solo pide sus medidas: no pregunta cómo está ni ofrece repuestos.{/if}</span>
                   </div>
                   <div class="pregunta">
                     <span class="preg-t">2 · ¿Qué se mide?</span>
                     <PanelMedidas bind:elemento={x} {grupos} />
                   </div>
-                  {#if conRepuestos}
+                  {#if conRepuestos && x.pasoPropio}
+                    {#if x.usaLista || nRep(x) || textoVidaUtilDeValor(x.vida)}
+                      <p class="sub-field-hint">Tiene piezas o cambio total guardados; el celular no los ofrece mientras tenga su propio paso.</p>
+                    {/if}
+                  {:else if conRepuestos}
                     <div class="pregunta">
                       <span class="preg-t">3 · ¿Qué piezas se cambian?</span>
                       <span class="modos" role="radiogroup" aria-label="Piezas de {x.nombre}">
@@ -356,10 +369,12 @@
                       {/if}
                     </div>
                   {/if}
-                  <div class="pregunta">
-                    <span class="preg-t">{conRepuestos ? 4 : 3} · ¿Se pregunta cómo está?</span>
-                    <label class="check"><input type="checkbox" bind:checked={x.pideDetalle} />Sí: al marcarlo, el operario escribe cómo lo encontró (ej. «Con óxido en la tapa»)</label>
-                  </div>
+                  {#if !x.pasoPropio}
+                    <div class="pregunta">
+                      <span class="preg-t">{conRepuestos ? 4 : 3} · ¿Se pregunta cómo está?</span>
+                      <label class="check"><input type="checkbox" bind:checked={x.pideDetalle} />Sí: al marcarlo, el operario escribe cómo lo encontró (ej. «Con óxido en la tapa»)</label>
+                    </div>
+                  {/if}
                   <p class="resumen-elem">{resumenElemento(x, { esPar, conRepuestos, listas })}</p>
                   {#if conjuntosConElemento(x.elementoId, todos, conjuntoId).length}
                     <p class="compartido">Este nombre también está en: {conjuntosConElemento(x.elementoId, todos, conjuntoId).join(", ")}. Cambiar el nombre lo cambia allá también.</p>
@@ -613,6 +628,7 @@
     gap: 6px;
     flex-wrap: wrap;
   }
+  .gris { color: var(--sub-muted, #94a3b8); }
   .vida-completo {
     display: block;
     font-size: 12px;

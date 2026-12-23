@@ -18,6 +18,7 @@ vi.mock('../../stores/substationAdmin.js', () => ({
   substationAdmin: {
     listarConjuntos: vi.fn(),
     listarElementos: vi.fn(),
+    listarTiposEquipo: vi.fn(() => Promise.resolve([])),
     listarEstaciones: vi.fn(),
     listarEquipos: vi.fn(),
     crearConjunto: vi.fn(),
@@ -88,6 +89,8 @@ describe('Página de un conjunto', () => {
     substationAdmin.listarElementos.mockResolvedValue(ELEMENTOS);
     substationAdmin.listarEstaciones.mockResolvedValue(ESTACIONES);
     substationAdmin.listarEquipos.mockResolvedValue(EQUIPOS);
+    substationAdmin.listarTiposEquipo.mockResolvedValue([
+      { id: 9, nombre: 'Motor WEG', activo: true }, { id: 10, nombre: 'Motor viejo', activo: false }]);
   });
   afterEach(() => disciplinas.set(DISCIPLINAS_FIXTURE));
 
@@ -358,7 +361,6 @@ describe('Página de un conjunto', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Detalle de Borneras de potencia' }));
     await fireEvent.change(screen.getByLabelText('¿De quién es? Borneras de potencia'), { target: { value: 'BOMBA' } });
-    await fireEvent.click(screen.getByLabelText('¿Tiene su propio paso en el celular?'));
     await fireEvent.click(screen.getByLabelText('Usar una lista compartida'));
     expect(screen.getByLabelText('Lista de repuestos de Borneras de potencia').value).toBe('4');
     expect(screen.getByText(/Rodamientos · la usan 2 elementos/)).toBeTruthy();
@@ -366,8 +368,15 @@ describe('Página de un conjunto', () => {
     await fireEvent.input(screen.getByLabelText('Nombre de la medida'), { target: { value: 'Longitud' } });
     await fireEvent.input(screen.getByRole('textbox', { name: 'Unidad' }), { target: { value: 'cm' } });
     await fireEvent.input(screen.getByLabelText('¿Antes o después? Longitud'), { target: { value: 'Antes de alinear' } });
-    expect(screen.getByText('Es de la bomba. El operario lo marca en su propio paso, anota Longitud (cm) y si cambió piezas elige de Rodamientos.'))
+    expect(screen.getByText('Es de la bomba. El operario lo marca, anota Longitud (cm) y si cambió piezas elige de Rodamientos.'))
       .toBeTruthy();
+    // Con paso propio el celular solo pide las medidas (2026-12-23): las piezas y «¿cómo está?» dejan de ofrecerse,
+    // pero lo guardado se conserva.
+    await fireEvent.click(screen.getByLabelText('¿Tiene su propio paso en el celular?'));
+    expect(screen.queryByLabelText('Usar una lista compartida')).toBeNull();
+    expect(screen.queryByText(/el operario escribe cómo lo encontró/)).toBeNull();
+    expect(screen.getByText(/el celular no los ofrece mientras tenga su propio paso/)).toBeTruthy();
+    expect(screen.getByText('Es de la bomba. El operario lo marca en su propio paso y anota Longitud (cm).')).toBeTruthy();
     await fireEvent.click(screen.getByText('Guardar elementos'));
 
     await waitFor(() => expect(substationAdmin.guardarElementosConjunto).toHaveBeenCalled());
@@ -406,6 +415,61 @@ describe('Página de un conjunto', () => {
     await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(41, expect.objectContaining({
       esPar: true, variosEquipos: true,
     })));
+  });
+
+  it('el tipo de los equipos que nacen con la primera visita se elige en Datos y 0 lo quita', async () => {
+    substationAdmin.actualizarConjunto.mockResolvedValue({ ...MOTORES, tipoEquipoId: 9, tipoEquipoNombre: 'Motor WEG', version: 4 });
+    abrir('40', 'seccion=datos');
+    await screen.findByText('Datos del conjunto');
+    const select = screen.getByLabelText(/Tipo de los equipos que nacen con la primera visita/);
+    expect([...select.options].map((o) => o.textContent)).toEqual(['— Ninguno', 'Motor WEG']);
+    await fireEvent.change(select, { target: { value: '9' } });
+    await fireEvent.click(screen.getByText('Guardar datos'));
+    await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(40, expect.objectContaining({ tipoEquipoId: 9, version: 3 })));
+    // Ahora lo quita: 0 = ninguno.
+    await fireEvent.change(select, { target: { value: '' } });
+    await fireEvent.click(screen.getByText('Guardar datos'));
+    await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenLastCalledWith(40, expect.objectContaining({ tipoEquipoId: 0 })));
+  });
+
+  it('un conjunto por par ofrece el tipo del motor y el de la bomba de una línea nueva, cada uno con su rol', async () => {
+    substationAdmin.listarTiposEquipo.mockResolvedValue([
+      { id: 9, nombre: 'Motor WEG', activo: true, rol: 'MOTOR' }, { id: 11, nombre: 'Bomba Ruhrpumpen', activo: true, rol: 'BOMBA' },
+      { id: 12, nombre: 'Válvula', activo: true, rol: 'VALVULA' }]);
+    substationAdmin.listarConjuntos.mockResolvedValue([{ ...MOTORES, id: 42, esPar: true }]);
+    substationAdmin.actualizarConjunto.mockResolvedValue({ ...MOTORES, id: 42, esPar: true, tipoEquipoId: 9, tipoEquipoBombaId: 11, version: 4 });
+    abrir('42', 'seccion=datos');
+    await screen.findByText('Datos del conjunto');
+    expect(screen.queryByLabelText(/Tipo de los equipos que nacen con la primera visita/)).toBeNull();
+    const motor = screen.getByLabelText('Tipo del motor de una línea nueva');
+    const bomba = screen.getByLabelText('Tipo de la bomba de una línea nueva');
+    expect([...motor.options].map((o) => o.textContent)).toEqual(['— Ninguno', 'Motor WEG']);
+    expect([...bomba.options].map((o) => o.textContent)).toEqual(['— Ninguno', 'Bomba Ruhrpumpen']);
+    await fireEvent.change(motor, { target: { value: '9' } });
+    await fireEvent.change(bomba, { target: { value: '11' } });
+    await fireEvent.click(screen.getByText('Guardar datos'));
+    await waitFor(() => expect(substationAdmin.actualizarConjunto).toHaveBeenCalledWith(42, expect.objectContaining({
+      tipoEquipoId: 9, tipoEquipoBombaId: 11 })));
+  });
+
+  it('los elementos que vienen de tipos salen aparte, de solo lectura, y no se mandan al guardar', async () => {
+    const CON_TIPO = { ...MOTORES, elementos: [
+      ...MOTORES.elementos,
+      { id: 80, nombre: 'Rodamientos', tipoEquipoId: 9, tipoComponenteId: 5, repuestos: [], medidas: [] },
+      { id: 81, nombre: 'Bobinado', tipoEquipoId: 9, tipoComponenteId: 6, repuestos: [], medidas: [] }] };
+    substationAdmin.listarConjuntos.mockResolvedValue([CON_TIPO, TRANSFORMADOR]);
+    substationAdmin.guardarElementosConjunto.mockResolvedValue({ ...MOTORES, version: 4 });
+    abrir('40', 'seccion=partes');
+    await screen.findByText('Elementos y repuestos', { selector: '.sec-titulo' });
+    expect(substationAdmin.listarConjuntos).toHaveBeenCalledWith({ conTipos: true });
+    const grupo = screen.getByRole('group', { name: 'Vienen de tipos de equipo' });
+    expect(grupo.textContent).toContain('Motor WEG');
+    expect(grupo.textContent).toContain('Rodamientos · Bobinado');
+    await fireEvent.click(screen.getByRole('button', { name: /Motor WEG →/ }));
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/9');
+    // Los de tipo no son filas editables.
+    expect(screen.queryByDisplayValue('Rodamientos')).toBeNull();
+    expect(screen.getByRole('tab', { name: /Elementos y repuestos/ }).textContent).toContain('· 2');
   });
 
   it('un rol distinto de ADMIN no ve la página', async () => {
