@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   /**
    * Panel único de filtros del Cronograma (estilo Airbnb): se elige todo en un borrador y se
    * aplica con "Mostrar N citas". Cerrar sin aplicar no cambia nada.
@@ -86,7 +87,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="sub-overlay" on:click|self={() => dispatch("close")}>
-  <div class="panel" role="dialog" aria-modal="true" aria-label="Filtros" tabindex="-1" bind:this={panel}>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Filtros" tabindex="-1" bind:this={panel} use:atraparFoco>
     <div class="cab">
       <span></span>
       <span class="t">Filtros</span>
@@ -211,6 +212,14 @@
     outline: none;
     color: #0b0b0b;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  /* El panel recibe el foco por código (sin anillo); lo que hay dentro sí muestra dónde está el teclado. */
+  .panel button:focus-visible,
+  .panel input:focus-visible,
+  .panel select:focus-visible,
+  .panel [tabindex]:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
   }
   .cab {
     display: grid;

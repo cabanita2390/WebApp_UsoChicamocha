@@ -123,6 +123,23 @@ describe('fetchWithAuth', () => {
     await expect(fetchWithAuth('test/endpoint')).rejects.toThrow('Server error');
   });
 
+  it('una página HTML (502 del proxy) no se muestra: mensaje en español (H-28)', async () => {
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      text: () => Promise.resolve('<html><head><title>502 Bad Gateway</title></head><body>nginx</body></html>'),
+    });
+
+    await expect(fetchWithAuth('test/endpoint')).rejects.toThrow('El servidor no está disponible en este momento');
+  });
+
+  it('un error sin cuerpo da un mensaje en español con el código (H-28)', async () => {
+    global.fetch.mockResolvedValue({ ok: false, status: 500, statusText: 'Internal Server Error', text: () => Promise.resolve('') });
+
+    await expect(fetchWithAuth('test/endpoint')).rejects.toThrow('Ocurrió un error en el servidor (código 500)');
+  });
+
   /**
    * @test Manejo de errores con cuerpo JSON.
    * @description Verifica que si el servidor devuelve un error con un cuerpo JSON

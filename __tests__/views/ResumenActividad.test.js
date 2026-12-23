@@ -135,7 +135,7 @@ describe('ResumenActividad', () => {
     await screen.findByText('Pintura muros');
     await fireEvent.click(screen.getByText('Mes en curso'));
     expect(screen.getByRole('heading', { name: 'Avance por actividad · Septiembre 2026' })).toBeTruthy();
-    expect(screen.getByText('▼ 0% · Atrasado')).toBeTruthy();       // Pintura muros: 0 de 2 a mitad de mes
+    expect(screen.getByText('▼ 0% · Va por debajo del ritmo')).toBeTruthy();       // Pintura muros: 0 de 2 a mitad de mes
     expect(screen.getByText('▲ 100% · Mes completo')).toBeTruthy(); // Aseo de canales: 1 de 1
     expect(container.querySelector('[data-kpi="actividades"] .t-v').textContent.trim()).toBe('1 de 2');
     expect(container.querySelector('[data-kpi="pendientes"] .t-v').textContent).toBe('2');
@@ -210,14 +210,14 @@ describe('ResumenActividad', () => {
     expect(screen.getByText('Avance 2026')).toBeTruthy();
     expect(screen.getByText('4 de 8 citas')).toBeTruthy();
     expect(screen.getByText('3 atrasadas de meses cerrados')).toBeTruthy();
-    expect(screen.getByText('▼ 0% · Atrasado')).toBeTruthy();
+    expect(screen.getByText('▼ 0% · Va por debajo del ritmo')).toBeTruthy();
     expect(screen.getByText('17% de 6 registros · 1 este mes')).toBeTruthy();
 
     const estaciones = [...container.querySelectorAll('.est:not(.est-h) .est-n')].map((n) => n.textContent);
     expect(estaciones).toEqual(['Ayalas', 'CLAN']);
     expect(screen.getByTitle('Febrero · Ejecutada 10/02/2026 · ver el registro')).toBeTruthy();
     expect(screen.getByTitle('Mayo · No ejecutada')).toBeTruthy();
-    expect(screen.getByTitle('Septiembre · En curso')).toBeTruthy();
+    expect(screen.getByTitle('Septiembre · Pendiente (mes actual)')).toBeTruthy();
     expect(screen.queryByTitle(/Noviembre/)).toBeNull(); // la cita en borrador no se muestra
     // Avance por estación: ejecutadas de todas sus citas del año (la de diciembre, hecha por adelantado, suma).
     expect(screen.getByTitle('Diciembre · Ejecutada 02/09/2026 · ver el registro')).toBeTruthy();

@@ -2,13 +2,15 @@
   import { createEventDispatcher } from "svelte";
   import { MESES, MESES_LARGOS } from "../../../../config/subestaciones.js";
   import {
-    NOMBRE_W, TOTAL_W, LIMITES, capacidadCelda, altoParaChips, recortarChips,
+    NOMBRE_W, TOTAL_W, LIMITES, capacidadCelda, altoParaChips, recortarChips, nombreMes, AYUDA_SIN_MES,
   } from "../../../../utils/cronograma.js";
   import ThOrden from "../ThOrden.svelte";
 
   export let filas = [];
   /** Meses que se ven (1..12); el filtro de meses oculta los demás. */
   export let meses = MESES.map((_, i) => i + 1);
+  /** Muestra la columna «Sin mes» al final (citas sin mes fijo; no entran en el avance ni en el pie). */
+  export let sinMes = false;
   /** Totales del pie por mes (índice 0 = enero). */
   export let totalesMes = [];
   export let total = 0;
@@ -49,20 +51,22 @@
   $: hayAjustes = anchoNombre != null || Object.keys(anchoMes).length > 0 || Object.keys(altoFila).length > 0;
   $: columnas = dosColumnas ? 2 : 1;
   $: nombreW = anchoNombre ?? NOMBRE_W;
-  $: cols = `${nombreW}px ${meses.map((m) => (anchoMes[m] != null ? `${anchoMes[m]}px` : `minmax(${normal.w}px, 1fr)`)).join(" ")} ${TOTAL_W}px`;
-  $: minAncho = `${nombreW + meses.reduce((a, m) => a + (anchoMes[m] ?? normal.w), 0) + TOTAL_W}px`;
+  $: colSinMes = sinMes ? ` minmax(${normal.w}px, 1fr)` : "";
+  $: cols = `${nombreW}px ${meses.map((m) => (anchoMes[m] != null ? `${anchoMes[m]}px` : `minmax(${normal.w}px, 1fr)`)).join(" ")}${colSinMes} ${TOTAL_W}px`;
+  $: minAncho = `${nombreW + meses.reduce((a, m) => a + (anchoMes[m] ?? normal.w), 0) + (sinMes ? normal.w : 0) + TOTAL_W}px`;
   $: trimestres = TRIMESTRES.map((t, q) => ({ t, n: meses.filter((m) => Math.ceil(m / 3) === q + 1).length })).filter((x) => x.n);
   $: mesActualVisible = anio === hoy.anioActual ? hoy.mesActual : null;
-  $: vistas = filas.map((f) => vistaFila(f, altoFila[f.key], meses, conChips, columnas));
+  $: vistas = filas.map((f) => vistaFila(f, altoFila[f.key], meses, conChips, columnas, sinMes));
 
   const clamp = (v, [a, b]) => Math.max(a, Math.min(b, Math.round(v)));
 
   /** Celdas de la fila con los chips que caben en su alto; el resto va en "+N más". */
-  function vistaFila(fila, ajustado, meses, conChips, columnas) {
+  function vistaFila(fila, ajustado, meses, conChips, columnas, sinMes) {
     const h = ajustado ?? normal.h;
     const cap = capacidadCelda(h, columnas);
-    const celdas = meses.map((m) => {
-      const c = fila.celdas[m - 1];
+    const delaFila = meses.map((m) => fila.celdas[m - 1]);
+    if (sinMes && fila.sinMes) delaFila.push(fila.sinMes);
+    const celdas = delaFila.map((c) => {
       const { chips, mas } = recortarChips(c.chips, cap);
       // Si el usuario agrandó la fila y sobra alto, el nombre se lee completo en 2 o 3 líneas.
       let lineas = 1;
@@ -89,7 +93,7 @@
 
   // "+N más": la fila crece hasta que se ven todas sus citas.
   function expandir(fila) {
-    const n = Math.max(1, ...fila.celdas.filter((c) => meses.includes(c.mes)).map((c) => c.n));
+    const n = Math.max(1, ...fila.celdas.filter((c) => meses.includes(c.mes)).map((c) => c.n), sinMes ? (fila.sinMes?.n ?? 0) : 0);
     altoFila = { ...altoFila, [fila.key]: clamp(Math.max(normal.h, altoParaChips(n, columnas)), LIMITES.fila) };
   }
 
@@ -169,6 +173,7 @@
       <div class="grid trimestres">
         <div class="fija blanco"></div>
         {#each trimestres as { t, n }}<div class="trim" style="grid-column:span {n}">{n < 3 ? t.replace(" trimestre", " trim.") : t}</div>{/each}
+        {#if sinMes}<div class="trim"></div>{/if}
         <div></div>
       </div>
       <div class="grid">
@@ -190,7 +195,10 @@
               on:pointerdown={(e) => empezar(e, "mes", m)} on:dblclick={() => ajustarMes(m)}></span>
           </div>
         {/each}
-        <div class="total-h">Total</div>
+        {#if sinMes}
+          <div class="mes-h sin-mes-h trim-borde" title={AYUDA_SIN_MES}>Sin mes</div>
+        {/if}
+        <div class="total-h" title="Citas de los 12 meses">Total</div>
       </div>
     </div>
 
@@ -213,8 +221,8 @@
         </div>
         {#each celdas as c (c.mes)}
           <div class="celda" role="button" tabindex="0"
-            aria-label="{fila.nombre} · {MESES_LARGOS[c.mes - 1]} · {c.n} {c.n === 1 ? 'cita' : 'citas'}"
-            class:trim-borde={c.trimestre} class:actual={c.actual} class:cambios={c.hayCambios}
+            aria-label="{fila.nombre} · {nombreMes(c.mes)} · {c.n} {c.n === 1 ? 'cita' : 'citas'}"
+            class:trim-borde={c.trimestre || c.sinMes} class:sin-mes={c.sinMes} class:actual={c.actual} class:cambios={c.hayCambios}
             class:sel={c.seleccionada} class:dos={dosColumnas} style="height:{h}px"
             on:click={(e) => abrir(e, fila, c)} on:keydown={(e) => teclado(e, fila, c)}>
             {#if conChips && c.n > 0}
@@ -253,6 +261,7 @@
     <div class="grid pie">
       <div class="fija pie-fija">Citas por mes</div>
       {#each meses as m (m)}<div class="pie-mes" class:trim-borde={(m - 1) % 3 === 0}>{totalesMes[m - 1] ?? 0}</div>{/each}
+      {#if sinMes}<div class="pie-mes trim-borde" title="Las citas sin mes no cuentan aquí"></div>{/if}
       <div class="pie-total">{total}</div>
     </div>
   </div>
@@ -399,6 +408,13 @@
   }
   .trim-borde {
     border-left: 1px solid rgba(11, 11, 11, 0.1) !important;
+  }
+  .sin-mes-h {
+    color: #6b5a2e;
+    background: #fbf8f0;
+  }
+  .celda.sin-mes {
+    background: #fdfbf6;
   }
   .total-h {
     padding: 4px 12px 8px;

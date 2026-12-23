@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
   import { push } from "svelte-spa-router";
@@ -196,11 +197,11 @@
       </label>
       <label class="field" for="tdFechaInicio">
         <span class="field-lab">Fecha inicio</span>
-        <input id="tdFechaInicio" type="date" bind:value={$fuelDateRange.fechaInicio} />
+        <FechaInput id="tdFechaInicio" bind:value={$fuelDateRange.fechaInicio} />
       </label>
       <label class="field" for="tdFechaFin">
         <span class="field-lab">Fecha fin</span>
-        <input id="tdFechaFin" type="date" bind:value={$fuelDateRange.fechaFin} />
+        <FechaInput id="tdFechaFin" bind:value={$fuelDateRange.fechaFin} />
       </label>
       <button type="button" class="btn-filter" on:click={handleFiltrar}>Filtrar</button>
       <button type="button" class="btn-clear-filter" on:click={handleLimpiarFiltro}>Limpiar filtro</button>
@@ -239,7 +240,7 @@
         <span class="dist-count">{resumenPorActivo.length} activos con tanqueo en el rango</span>
       </div>
       {#if resumenPorActivo.length}
-        <DataGrid
+        <DataGrid mensajeVacio="No hay registros para mostrar."
           columns={resumenColumns}
           data={resumenPageRows}
           totalElements={resumenPorActivo.length}

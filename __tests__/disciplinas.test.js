@@ -5,7 +5,7 @@ vi.mock('../stores/api.js', () => ({ default: vi.fn() }));
 
 import fetchWithAuth from '../stores/api.js';
 import {
-    disciplinas, disciplinasListas, opcionesDisciplina, cargarDisciplinas,
+    disciplinas, disciplinasListas, opcionesDisciplina, cargarDisciplinas, recargarDisciplinas,
     disciplinaLabel, disciplinaSigla, usaConjuntos, usaElementos, ordenDisciplina,
 } from '../stores/disciplinas.js';
 import { DISCIPLINAS_FIXTURE } from './__mocks__/disciplinas.js';
@@ -58,5 +58,15 @@ describe('stores/disciplinas', () => {
         expect(get(disciplinasListas)).toBe(false);
         await cargarDisciplinas();
         expect(get(disciplinasListas)).toBe(true);
+    });
+
+    it('recargarDisciplinas vuelve a pedirlas aunque ya estén y deja las nuevas banderas', async () => {
+        fetchWithAuth.mockResolvedValue([{ codigo: 'CIVIL', nombre: 'Civil', orden: 1, usaEquipos: true }]);
+        await cargarDisciplinas();
+        expect(fetchWithAuth).not.toHaveBeenCalled();
+        await recargarDisciplinas();
+        expect(fetchWithAuth).toHaveBeenCalledTimes(1);
+        expect(get(disciplinas)).toHaveLength(1);
+        expect(get(disciplinas)[0].usaEquipos).toBe(true);
     });
 });

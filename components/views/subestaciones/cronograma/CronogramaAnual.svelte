@@ -4,6 +4,7 @@
   import { auth } from "../../../../stores/auth.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
+  import { crearCargaCronograma } from "../../../../stores/cronograma.js";
   import {
     cronogramaAnioInicial,
     cronogramaSoloAtrasadas,
@@ -36,7 +37,7 @@
   import AsignacionMasiva from "./AsignacionMasiva.svelte";
   import PublicarModal from "./PublicarModal.svelte";
   import FiltrosCronograma from "./FiltrosCronograma.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   $: esAdmin = $auth?.currentUser?.role === "ADMIN";
   // Un año pasado se consulta, no se edita (el backend tampoco deja programarlo).
@@ -44,26 +45,18 @@
   $: editable = esAdmin && !soloLectura;
   $: if (soloLectura && modoEdicion) modoEdicion = false;
 
+  // La carga (estaciones, actividades, cronograma del año y años del selector) vive en un store.
+  const carga = crearCargaCronograma({ anioPedido: get(cronogramaAnioInicial) });
+  cronogramaAnioInicial.set(null);
+  const { inicio, recargar } = carga;
+  $: ({ anio, cron, estaciones, actividades, infoAnios, hoy, cargando, recargando, errorCarga, citasOrigenCopia } = $carga);
+
   // Años del selector: los que tienen datos + el actual y el siguiente (en 2027 ofrece 2028).
-  let infoAnios = null;
   $: opcionesAnio = aniosParaSelector(infoAnios, hoy.anioActual, "cronograma", anio);
 
-  // "Hoy" lo manda el servidor en cada GET /cronograma; hasta entonces, el del navegador.
-  const ahora = new Date();
-  let hoy = { anioActual: ahora.getFullYear(), mesActual: ahora.getMonth() + 1 };
-  let anio = get(cronogramaAnioInicial) ?? hoy.anioActual;
-  const anioPedido = get(cronogramaAnioInicial);
-  cronogramaAnioInicial.set(null);
-
-  let cron = null;
-  let estaciones = [];
-  let actividades = [];
-  let cargando = true;
-  let recargando = false;
-  let errorCarga = "";
   let ocupado = false;
   let confirmarDescarte = false;
-  let citasOrigenCopia = 0;
+  let confirmarDeshacer = false;
 
   // Filtros y vista. Todos los filtros viven en un solo panel ("Filtros"); nada se guarda:
   // al volver a entrar, el Cronograma abre sin filtros y en tamaño Normal.
@@ -110,69 +103,14 @@
   let masiva = null;
   let publicarAbierto = false;
 
-  // Cada carga lleva un número: si el usuario cambia de año dos veces seguidas, solo se aplica
-  // la respuesta de la última petición (una respuesta lenta del año anterior no pisa la nueva).
-  let secuencia = 0;
-
-  async function cargarCronograma() {
-    const mia = ++secuencia;
-    const pedido = anio;
-    const r = await substationAdmin.obtenerCronograma(pedido);
-    let origenCopia = citasOrigenCopia;
-    if (!r.citas.length) {
-      const origen = await substationAdmin.obtenerCronograma(pedido - 1);
-      origenCopia = origen.citas.filter((c) => c.estado === "PUBLICADA").length;
-    }
-    if (mia !== secuencia) return;
-    cron = r;
-    citasOrigenCopia = origenCopia;
-    hoy = { anioActual: r.anioActual, mesActual: r.mesActual };
-  }
-
-  async function inicio() {
-    cargando = true;
-    errorCarga = "";
-    try {
-      [estaciones, actividades] = await Promise.all([
-        substationAdmin.listarEstaciones(),
-        substationAdmin.listarActividades(),
-      ]);
-      // Si no llega, el selector ofrece lo de siempre (actual y siguiente): no bloquea la grilla.
-      Promise.resolve()
-        .then(() => substationAdmin.aniosCronograma())
-        .then((r) => (infoAnios = r))
-        .catch(() => {});
-      await cargarCronograma();
-      if (anioPedido == null && anio !== hoy.anioActual) {
-        anio = hoy.anioActual;
-        await cargarCronograma();
-      }
-    } catch (e) {
-      errorCarga = e.message;
-    } finally {
-      cargando = false;
-    }
-  }
   inicio();
 
-  async function recargar() {
-    recargando = true;
-    const mia = secuencia + 1;
-    try {
-      await cargarCronograma();
-    } catch (e) {
-      if (mia === secuencia) flash(e.message, { error: true });
-    } finally {
-      if (mia === secuencia) recargando = false;
-    }
-  }
-
   async function cambiarAnio(e) {
-    anio = Number(e.target.value);
     celda = null;
     confirmarDescarte = false;
+    confirmarDeshacer = false;
     soloCambios = false;
-    await recargar();
+    await carga.cambiarAnio(Number(e.target.value));
   }
 
   onDestroy(() => pantallaAmpliada.set(false));
@@ -203,6 +141,10 @@
   $: unaDisciplina = filtros.disciplinas.length === 1 ? filtros.disciplinas[0] : "";
   // Los meses que no se eligieron se ocultan: los que quedan ganan espacio.
   $: mesesVisibles = filtros.meses.length && !verSoloCambios ? [...filtros.meses].sort((a, b) => a - b) : MESES.map((_, i) => i + 1);
+  // Columna «Sin mes»: si hay citas sin mes a la vista, o para asignarlas (modo asignación). El
+  // filtro de meses la oculta (esas citas no tienen mes).
+  $: nSinMes = visibles.filter((c) => c.mes == null && idsVisibles.has(c.estacionId)).length;
+  $: verSinMes = (!filtros.meses.length || verSoloCambios) && (nSinMes > 0 || modoEdicion);
   $: filas =
     por === "est"
       ? filasPorEstacion({
@@ -250,6 +192,7 @@
   );
   $: resumen =
     `${estacionesVisibles.length} estaciones · ${totalVisible} citas en ${anio}` +
+    (nSinMes ? ` + ${nSinMes} sin mes` : "") +
     (filtros.disciplinas.length ? ` · ${filtros.disciplinas.map(disciplinaLabel).join(", ")}` : " · todas las disciplinas");
   $: nFiltros = filtrosActivos(filtros) + (vista === "count" ? 1 : 0);
   // Chips de los filtros puestos, cada uno con su ×.
@@ -314,19 +257,23 @@
   }
 
   async function asignarEnCelda(e) {
-    const { actividadId: act, meses } = e.detail;
+    const { actividadId: act, meses, sinMes = false } = e.detail;
     const estacionId = celda.estacionId;
     const existentes = new Set(citas.filter((c) => c.actividadId === act && c.estacionId === estacionId).map((c) => c.mes));
-    const nuevos = meses.filter((m) => !existentes.has(m));
-    const r = await ejecutar(() => substationAdmin.asignar({ anio, actividadId: act, estacionIds: [estacionId], meses }));
+    const nuevos = (sinMes ? [null] : meses).filter((m) => !existentes.has(m));
+    const r = await ejecutar(() =>
+      substationAdmin.asignar({ anio, actividadId: act, estacionIds: [estacionId], meses: sinMes ? [] : meses, ...(sinMes ? { sinMes } : {}) }),
+    );
     if (!r) return;
     celda = null;
     flash(
       r.creadas
         ? `${actividadesPorId.get(act)?.nombre} → ${estacionesPorId.get(estacionId)?.nombre} · ${nuevos
-            .map((m) => MESES[m - 1])
+            .map((m) => (m == null ? "sin mes" : MESES[m - 1]))
             .join(", ")} (borrador)`
-        : "Ya estaba asignada en esos meses",
+        : sinMes
+          ? "Ya estaba asignada sin mes"
+          : "Ya estaba asignada en esos meses",
     );
   }
 
@@ -346,7 +293,8 @@
       disciplina: act?.disciplina,
       actividadId: act?.id,
       estacionIds: citasCelda.map((c) => c.estacionId),
-      meses: [celda.mes],
+      meses: celda.mes == null ? [] : [celda.mes],
+      sinMes: celda.mes == null,
     };
     celda = null;
   }
@@ -357,7 +305,8 @@
       modo: "estacion",
       disciplina: unaDisciplina || null,
       estacionIds: [celda.estacionId],
-      meses: mesCerrado(anio, celda.mes, hoy) ? [] : [celda.mes],
+      meses: celda.mes == null || mesCerrado(anio, celda.mes, hoy) ? [] : [celda.mes],
+      sinMes: celda.mes == null && !mesCerrado(anio, null, hoy),
     };
     celda = null;
   }
@@ -413,6 +362,7 @@
       () => substationAdmin.deshacerPublicacion(anio),
       "Publicación revertida · móvil vuelve a la versión anterior · los cambios quedan en borrador",
     );
+    confirmarDeshacer = false;
     if (r) soloCambios = true;
   }
 
@@ -507,7 +457,7 @@
       {#if etiquetasFiltro.length}
         <div class="activos">
           {#each etiquetasFiltro as f}
-            <button class="chip-filtro" title="Quitar filtro" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
+            <button class="chip-filtro" title="Quitar filtro" aria-label="Quitar filtro {f.l}" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
           {/each}
           {#if etiquetasFiltro.length > 1}<button class="lnk" on:click={limpiarFiltros}>Limpiar todo</button>{/if}
         </div>
@@ -551,7 +501,13 @@
         <span class="punto"></span>
         <span>Publicado a móvil · {fechaHora(ultima.publicadoEn)} · sin cambios pendientes</span>
         {#if cron.puedeDeshacer && editable}
-          <button class="deshacer" disabled={ocupado} on:click={deshacer}>↶ Deshacer última publicación</button>
+          {#if confirmarDeshacer}
+            <span class="confirmar-txt">¿Deshacer la última publicación? Los técnicos dejarán de ver esos cambios en el móvil.</span>
+            <button class="sub-btn chico-btn" disabled={ocupado} on:click={() => (confirmarDeshacer = false)}>Cancelar</button>
+            <button class="peligro" disabled={ocupado} on:click={deshacer}>Sí, deshacer</button>
+          {:else}
+            <button class="deshacer" disabled={ocupado} on:click={() => (confirmarDeshacer = true)}>↶ Deshacer última publicación</button>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -576,9 +532,13 @@
         </div>
         {#if editable}
           <div class="va-btns">
-            <button class="sub-btn-primary" disabled={ocupado || citasOrigenCopia === 0} on:click={copiarAnio}>
-              Copiar {anio - 1} como borrador · {citasOrigenCopia} citas
-            </button>
+            {#if citasOrigenCopia > 0}
+              <button class="sub-btn-primary" disabled={ocupado} on:click={copiarAnio}>
+                Copiar {anio - 1} como borrador · {citasOrigenCopia} {citasOrigenCopia === 1 ? "cita" : "citas"}
+              </button>
+            {:else}
+              <span class="va-p">{anio - 1} no tiene citas para copiar.</span>
+            {/if}
             <button class="sub-btn" on:click={abrirMasiva}>Empezar desde cero</button>
           </div>
         {/if}
@@ -594,6 +554,7 @@
         orden={ordenFilas}
         on:orden={(e) => (ordenFilas = e.detail)}
         meses={mesesVisibles}
+        sinMes={verSinMes}
         totalesMes={totales}
         total={totalVisible}
         {hoy}
@@ -667,7 +628,7 @@
       <PublicarModal {anio} anioActual={hoy.anioActual} on:close={() => (publicarAbierto = false)} on:publicado={publicado} />
     {/if}
     {#if mostrarRegistro}
-      <SubestacionEjecucionDetalleModal ejecucion={registro} isLoading={registroCargando} on:close={() => (mostrarRegistro = false)} />
+      <EjecucionPagina volverTexto="Volver al cronograma" ejecucion={registro} isLoading={registroCargando} on:close={() => (mostrarRegistro = false)} />
     {/if}
   {/if}
   <SubToast />
@@ -921,6 +882,7 @@
     white-space: nowrap;
   }
   .publicado {
+    flex-wrap: wrap;
     font-size: 12px;
     color: #52514e;
     display: flex;

@@ -32,4 +32,13 @@ describe('PublicarModal', () => {
 
     expect(substationAdmin.publicar).toHaveBeenCalledTimes(1);
   });
+
+  it('una cita sin mes se nombra «Sin mes» en el resumen', async () => {
+    substationAdmin.resumenBorrador.mockResolvedValue({
+      altas: 1, bajas: 0, estacionesAfectadas: 1,
+      porEstacion: [{ estacionId: 1, estacionNombre: 'Cuche', cambios: [{ citaId: 9, mes: null, actividadNombre: 'Muros', tipo: 'ALTA' }] }],
+    });
+    render(PublicarModal, { props: { anio: 2026, anioActual: 2026 } });
+    expect(await screen.findByText(/\+1 · Sin mes · Muros/)).toBeTruthy();
+  });
 });

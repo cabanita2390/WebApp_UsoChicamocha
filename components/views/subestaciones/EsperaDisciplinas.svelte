@@ -4,14 +4,21 @@
    * leen nombres y reglas de disciplina de ahí, así que no se muestran con una lista supuesta.
    */
   import { onMount } from "svelte";
-  import { cargarDisciplinas, disciplinasListas } from "../../../stores/disciplinas.js";
+  import { cargarDisciplinas, recargarDisciplinas, disciplinasListas } from "../../../stores/disciplinas.js";
+
+  /** Configuración las cambia: al abrirse vuelve a leerlas (el contenido se ve con las de antes mientras llegan). */
+  export let recargar = false;
 
   let error = "";
 
   async function cargar() {
     error = "";
     try {
-      await cargarDisciplinas();
+      if (recargar && $disciplinasListas) {
+        await recargarDisciplinas().catch(() => {});
+      } else {
+        await cargarDisciplinas();
+      }
     } catch (e) {
       error = e?.message || "No se pudieron cargar las disciplinas.";
     }

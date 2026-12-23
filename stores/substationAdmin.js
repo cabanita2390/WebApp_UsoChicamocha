@@ -49,14 +49,72 @@ export const substationAdmin = {
     // Equipos de cada instalación (hoja de vida, V55)
     /** Configuración: todos (también los dados de baja), opcionalmente de una estación. */
     listarEquipos: (estacionId) => fetchWithAuth(`substation/equipos/configuracion${query({ estacionId })}`),
-    /** body: { estacionId, conjuntoId, nombre, disciplinas: [], codigo, marca, modelo, potencia, serie, anioAdquisicion, tieneManual, cargoResponsable, observaciones } */
+    /**
+     * body: { estacionId, conjuntoId (el de origen), nombre, disciplinas: [], codigo, marca, modelo, potencia, serie,
+     * anioAdquisicion, tieneManual, cargoResponsable, observaciones, otrosConjuntoIds: [] (D10), subsistemaId (D12),
+     * rolPar (V61: MOTOR | BOMBA | VALVULA | "" = ninguno), tipoEquipoId (V61: 0 = sin tipo), ubicacionManual (V61) }
+     */
     crearEquipo: (body) => fetchWithAuth('substation/equipos', { method: 'POST', body: json(body) }),
     actualizarEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoEquipo: (id, activa) =>
         fetchWithAuth(`substation/equipos/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+    // Subsistemas: líneas de bombeo de una estación (V59, D12)
+    /** [{ id, estacionId, estacionNombre, nombre, orden, activo, equipos }], también los quitados. */
+    listarSubsistemas: (estacionId) => fetchWithAuth(`substation/subsistemas${query({ estacionId })}`),
+    /** body: { estacionId, nombre, orden } */
+    crearSubsistema: (body) => fetchWithAuth('substation/subsistemas', { method: 'POST', body: json(body) }),
+    actualizarSubsistema: (id, body) => fetchWithAuth(`substation/subsistemas/${id}`, { method: 'PUT', body: json(body) }),
+    cambiarEstadoSubsistema: (id, activa) =>
+        fetchWithAuth(`substation/subsistemas/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+
+    // Tipos de equipo (V61): la clase de máquina, con sus componentes y su preventivo del F18
+    /** [{ id, nombre, activo, componentes: [{ id, codigo, descripcion, cantidad }], preventivo: [{ id, actividad, periodicidad, materiales, repuestoId, repuestoNombre }], equipos }] */
+    listarTiposEquipo: () => fetchWithAuth('substation/tipos-equipo?incluirInactivos=true'),
+    /** body: { nombre, componentes?: [{ id?, codigo, descripcion, cantidad }], preventivo?: [{ id?, actividad, periodicidad, materiales, repuestoId }] } */
+    crearTipoEquipo: (body) => fetchWithAuth('substation/tipos-equipo', { method: 'POST', body: json(body) }),
+    actualizarTipoEquipo: (id, body) => fetchWithAuth(`substation/tipos-equipo/${id}`, { method: 'PUT', body: json(body) }),
+    cambiarEstadoTipoEquipo: (id, activa) =>
+        fetchWithAuth(`substation/tipos-equipo/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+    /**
+     * Un componente de la ficha como repuesto del elemento (el celular lo ofrece en «Repuestos»). Si el elemento usa una
+     * lista compartida, va a la lista. body: { conjuntoId, elementoId, nombre, unidad, vidaUtilMeses, vidaUtilHoras }.
+     * 409 si ya es repuesto de ese elemento; un «Por revisar» con el mismo nombre queda confirmado.
+     */
+    crearRepuestoDesdeTipo: (id, body) =>
+        fetchWithAuth(`substation/tipos-equipo/${id}/repuestos`, { method: 'POST', body: json(body) }),
+
+    // Listas de repuestos compartidas (V61): «Rodamientos de bombas» la usan varios elementos
+    /** [{ id, nombre, disciplina, activa, repuestos: RepuestoResponse[], usadaEn: ["Conjunto › Elemento"] }] */
+    listarListasRepuestos: (disciplina) =>
+        fetchWithAuth(`substation/listas-repuestos${query({ disciplina, incluirInactivas: true })}`),
+    /** body: { disciplina, nombre, repuestos?: [{ id?, nombre, unidad, vidaUtilMeses, vidaUtilHoras }] } (repuestos reemplaza la lista) */
+    crearListaRepuestos: (body) => fetchWithAuth('substation/listas-repuestos', { method: 'POST', body: json(body) }),
+    actualizarListaRepuestos: (id, body) => fetchWithAuth(`substation/listas-repuestos/${id}`, { method: 'PUT', body: json(body) }),
+    cambiarEstadoListaRepuestos: (id, activa) =>
+        fetchWithAuth(`substation/listas-repuestos/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+
+    // «Por revisar» (V61): lo que los operarios escribieron a mano en el celular
+    /** { elementos: [], repuestos: [], criticos: [], total }; sin disciplina, todas. */
+    porRevisar: (disciplina) => fetchWithAuth(`substation/por-revisar${query({ disciplina })}`),
+    marcarCriticoVisto: (ejecucionId) =>
+        fetchWithAuth(`substation/ejecuciones/${ejecucionId}/critico-otro/visto`, { method: 'PATCH' }),
+
+    // Motivos de retraso: la lista que el operario elige al registrar una cita vencida
+    listarMotivosRetraso: () => fetchWithAuth('substation/motivos-retraso?incluirInactivos=true'),
+    crearMotivoRetraso: (body) => fetchWithAuth('substation/motivos-retraso', { method: 'POST', body: json(body) }),
+    actualizarMotivoRetraso: (id, body) => fetchWithAuth(`substation/motivos-retraso/${id}`, { method: 'PUT', body: json(body) }),
+    cambiarEstadoMotivoRetraso: (id, activa) =>
+        fetchWithAuth(`substation/motivos-retraso/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
     /** «Es "Terminal de ojo 4/0"»: une un repuesto (por revisar) con otro del mismo elemento. */
     unirRepuesto: (origenId, destinoId) =>
         fetchWithAuth(`substation/repuestos/${origenId}/unir`, { method: 'PUT', body: json({ destinoId }) }),
+
+    /** «Confirmar» una referencia por revisar: cuerpo { nombre, vidaUtilMeses, vidaUtilHoras, cambiarVidaUtil }. Devuelve el RepuestoResponse. */
+    confirmarRepuesto: (id, cuerpo = {}) =>
+        fetchWithAuth(`substation/repuestos/${id}/confirmar`, { method: 'PATCH', body: json(cuerpo) }),
+    /** «Confirmar» un elemento escrito por un operario (queda como parte del conjunto). 204 sin cuerpo. */
+    confirmarElemento: (conjuntoElementoId) =>
+        fetchWithAuth(`substation/conjunto-elementos/${conjuntoElementoId}/confirmar`, { method: 'PATCH' }),
 
     // Hoja de vida (solo ADMIN y SUPERVISOR_OPERATIVO)
     /** [{ estacionId, estacionNombre, cifras, necesitanAtencion, sinVisitas }]: solo estaciones con equipos de la disciplina. */
@@ -132,7 +190,7 @@ export const substationAdmin = {
     resolverHallazgo: (ejecucionId, body) =>
         fetchWithAuth(`substation/hallazgos/${ejecucionId}/resolver`, { method: 'PUT', body: json(body) }),
     operarios: () => fetchWithAuth('substation/ordenes/operarios'),
-    /** { ejecucionOrigenId, prioridad, fechaLimite, asignadoAId, actividadId, instrucciones } */
+    /** { ejecucionOrigenId, prioridad, fechaLimite, asignadoAId, paraCualquiera, actividadId | actividadTexto (de un solo uso), instrucciones } */
     crearOrden: (body) => fetchWithAuth('substation/ordenes', { method: 'POST', body: json(body) }),
     /** filtros: { estado: [], estacionId, prioridad, vencidas, disciplina }; página de Spring. */
     /** sort: "campo,asc|desc" (el servidor solo acepta los campos de la tabla; sin sort, las más recientes). */
@@ -151,7 +209,7 @@ export const substationAdmin = {
         fetchWithAuth(`substation/cronograma?anio=${anio}${disciplina ? `&disciplina=${disciplina}` : ''}`),
     copiarAnio: (anioOrigen, anioDestino) =>
         fetchWithAuth('substation/cronograma/copiar', { method: 'POST', body: json({ anioOrigen, anioDestino }) }),
-    /** { anio, actividadId, estacionIds: [], meses: [1..12] } → { creadas, omitidasDuplicadas, omitidasMesCerrado, omitidasEstacionInactiva } */
+    /** { anio, actividadId, estacionIds: [], meses: [1..12], sinMes? } (sinMes: true con meses vacíos) → { creadas, omitidasDuplicadas, omitidasMesCerrado, omitidasEstacionInactiva } */
     asignar: (body) => fetchWithAuth('substation/cronograma/citas', { method: 'POST', body: json(body) }),
     quitar: (citaId) => fetchWithAuth(`substation/cronograma/citas/${citaId}`, { method: 'DELETE' }),
     restaurar: (citaId) => fetchWithAuth(`substation/cronograma/citas/${citaId}/restaurar`, { method: 'POST' }),

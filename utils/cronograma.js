@@ -4,7 +4,9 @@
  *  - los meses van de 1 a 12 (el mockup usaba 0..11);
  *  - "hoy" (anioActual, mesActual) lo manda el servidor en GET /cronograma;
  *  - el borrador vive en el servidor: una cita es "nueva" si estado = BORRADOR y
- *    "se quitará" si pendienteRetiro = true.
+ *    "se quitará" si pendienteRetiro = true;
+ *  - una cita puede no tener mes (mes = null, V62): se hace cuando se pueda hasta el 31/12, va
+ *    en la columna «Sin mes» y no cuenta en el avance, en el semáforo ni en «Citas por mes».
  */
 import { MESES_LARGOS } from '../config/subestaciones.js';
 import { disciplinaSigla } from '../stores/disciplinas.js';
@@ -51,7 +53,9 @@ export function semaforoMes(cumple, programado, transcurrido) {
     const diferencia = avance - Number(transcurrido ?? 0);
     if (diferencia >= -10) return { ...BADGE.ok, color: COLOR.ok, g: '▲', l: 'Al día', pct };
     if (diferencia >= -30) return { ...BADGE.warn, color: COLOR.warn, g: '■', l: 'Algo atrasado', pct };
-    return { ...BADGE.bad, color: COLOR.bad, g: '▼', l: 'Atrasado', pct };
+    // «Atrasado» solo cuando el mes ya se acabó; a mitad de mes todavía hay tiempo de alcanzar.
+    const cerrado = Number(transcurrido ?? 0) >= 100;
+    return { ...BADGE.bad, color: COLOR.bad, g: '▼', l: cerrado ? 'Atrasado' : 'Va por debajo del ritmo', pct };
 }
 
 /**
@@ -86,10 +90,22 @@ export function recortarChips(chips, capacidad) {
     return { chips: chips.slice(0, capacidad - 1), mas: chips.length - capacidad + 1 };
 }
 
-/** Mes cerrado = anterior al actual del año en curso; años pasados cerrados completos, futuros abiertos. */
+/**
+ * Mes cerrado = anterior al actual del año en curso; años pasados cerrados completos, futuros
+ * abiertos. Una cita sin mes (mes null) tiene plazo hasta el 31/12: se cierra con su año.
+ */
 export function mesCerrado(anio, mes, { anioActual, mesActual }) {
+    if (mes == null) return anio < anioActual;
     return anio < anioActual || (anio === anioActual && mes < mesActual);
 }
+
+export const esSinMes = (cita) => cita.mes == null;
+
+/** "Septiembre", o "Sin mes" para una cita sin mes fijo. */
+export const nombreMes = (mes) => (mes == null ? 'Sin mes' : MESES_LARGOS[mes - 1]);
+
+/** Ayuda de la columna «Sin mes» y de la opción de la asignación. */
+export const AYUDA_SIN_MES = 'Se hace cuando se pueda, hasta el 31 de diciembre. No cuenta en el avance del año.';
 
 /** 'ok' ejecutada · 'bad' no ejecutada (mes cerrado) · 'pen' programada. */
 export function estadoCita(cita, anio, hoy) {
@@ -120,7 +136,7 @@ export const nombreChip = (actividad) => actividad?.nombreCorto || actividad?.no
 
 /**
  * Estado que ve el usuario (leyenda y filtro de Estado): 'new' borrador nuevo, 'ok' ejecutada,
- * 'bad' no ejecutada, 'cur' en curso (pendiente del mes actual), 'pen' programada.
+ * 'bad' no ejecutada, 'cur' pendiente del mes actual (sin visita del mes actual), 'pen' programada.
  */
 export function estadoVisible(cita, anio, hoy) {
     if (esNueva(cita)) return 'new';
@@ -132,7 +148,7 @@ export function estadoVisible(cita, anio, hoy) {
 /** Estados de la leyenda y del filtro, en el orden del panel de Filtros. */
 export const ESTADOS_CITA = [
     { value: 'bad', l: 'No ejecutada', g: '✕', c: BADGE.bad.c, bg: BADGE.bad.bg, bd: '0', ayuda: 'Mes cerrado sin registro' },
-    { value: 'cur', l: 'En curso', g: '⧗', c: BADGE.warn.c, bg: BADGE.warn.bg, bd: '0', ayuda: 'Del mes actual, sin registro' },
+    { value: 'cur', l: 'Pendiente (mes actual)', g: '⧗', c: BADGE.warn.c, bg: BADGE.warn.bg, bd: '0', ayuda: 'Del mes actual, sin registro' },
     { value: 'ok', l: 'Ejecutada', g: '✓', c: BADGE.ok.c, bg: BADGE.ok.bg, bd: '0', ayuda: 'Con registro desde el móvil' },
     { value: 'pen', l: 'Programada', g: '', c: '#52514e', bg: '#fff', bd: '1px solid rgba(11,11,11,0.14)', ayuda: 'Meses que vienen' },
     { value: 'new', l: 'Nueva (borrador)', g: '+', c: '#1f5fae', bg: '#dbe9fb', bd: '1.5px solid #2a78d6', ayuda: 'Sin publicar a móvil' },
@@ -144,9 +160,9 @@ export function chip(cita, { anio, hoy, actividad, disciplinaFiltrada }) {
     let st;
     if (e === 'ok') st = { bg: BADGE.ok.bg, c: BADGE.ok.c, g: '✓', bd: '0', t: `Ejecutada ${fechaCorta(cita.fechaEjecucion)}` };
     else if (e === 'bad') st = { bg: BADGE.bad.bg, c: BADGE.bad.c, g: '✕', bd: '0', t: 'No ejecutada' };
-    // La pendiente del mes en curso se ve "En curso" igual que en los detalles (no como una futura).
-    else if (anio === hoy.anioActual && cita.mes === hoy.mesActual) st = { bg: BADGE.warn.bg, c: BADGE.warn.c, g: '⧗', bd: '0', t: 'En curso' };
-    else st = { bg: '#fff', c: '#52514e', g: '', bd: '1px solid rgba(11,11,11,0.14)', t: 'Programada' };
+    // La pendiente del mes en curso se ve "Pendiente (mes actual)" igual que en los detalles (no como una futura).
+    else if (anio === hoy.anioActual && cita.mes === hoy.mesActual) st = { bg: BADGE.warn.bg, c: BADGE.warn.c, g: '⧗', bd: '0', t: 'Pendiente (mes actual)' };
+    else st = { bg: '#fff', c: '#52514e', g: '', bd: '1px solid rgba(11,11,11,0.14)', t: esSinMes(cita) ? 'Hasta el 31/12' : 'Programada' };
     if (esNueva(cita)) st = { ...st, bd: '1.5px solid #2a78d6', bg: '#dbe9fb', c: '#1f5fae', g: '+', t: 'Borrador · nueva' };
     return {
         id: cita.id,
@@ -158,7 +174,7 @@ export function chip(cita, { anio, hoy, actividad, disciplinaFiltrada }) {
         tachada: seQuita(cita),
         dTag: disciplinaFiltrada ? '' : disciplinaSigla(cita.disciplina),
         short: nombreChip(actividad),
-        title: `${actividad?.nombre ?? ''} · ${MESES_LARGOS[cita.mes - 1]} · ${st.t}`,
+        title: `${actividad?.nombre ?? ''} · ${nombreMes(cita.mes)} · ${st.t}`,
     };
 }
 
@@ -220,7 +236,8 @@ function celda(lista, m, { anio, hoy, seleccion, modoEdicion, chipDe }) {
         seleccionada: seleccion,
         hayCambios,
         actual,
-        trimestre: (m - 1) % 3 === 0,
+        sinMes: m == null,
+        trimestre: m != null && (m - 1) % 3 === 0,
         wOk: n ? (ok / n) * 100 : 0,
         wBad: n ? (bad / n) * 100 : 0,
         wPen: n ? ((n - ok - bad) / n) * 100 : 0,
@@ -229,7 +246,8 @@ function celda(lista, m, { anio, hoy, seleccion, modoEdicion, chipDe }) {
 
 /**
  * Avance del año de la fila, el mismo del Dashboard y del Resumen: citas ejecutadas de las
- * publicadas, neutro (sin semáforo). "—" si la fila no tiene citas publicadas.
+ * publicadas, neutro (sin semáforo). "—" si la fila no tiene citas publicadas. Recibe solo las
+ * celdas de los 12 meses: las citas sin mes no cuentan.
  */
 function pctFila(celdas) {
     const publicadas = celdas.reduce((x, c) => x + c.publicadasN, 0);
@@ -244,6 +262,8 @@ function pctFila(celdas) {
 }
 
 const MESES_1_12 = Array.from({ length: 12 }, (_, i) => i + 1);
+/** Las 12 celdas de los meses y, de última, la de «Sin mes» (se separa en fila.sinMes). */
+const MESES_Y_SIN_MES = [...MESES_1_12, null];
 
 /**
  * Filas de la grilla por estación (mockup: cronRows). `estaciones` ya viene filtrada
@@ -253,11 +273,12 @@ export function filasPorEstacion({ estaciones, citas, actividadesPorId, anio, ho
     celdaSeleccionada, modoEdicion, soloConCitas }) {
     const idx = agrupar(citas, (c) => `${c.estacionId}-${c.mes}`);
     const filas = estaciones.map((s, ri) => {
-        const celdas = MESES_1_12.map((m) => celda(idx.get(`${s.id}-${m}`) ?? [], m, {
+        const celdas = MESES_Y_SIN_MES.map((m) => celda(idx.get(`${s.id}-${m}`) ?? [], m, {
             anio, hoy, modoEdicion,
             seleccion: celdaSeleccionada?.estacionId === s.id && celdaSeleccionada?.mes === m,
             chipDe: (c) => chip(c, { anio, hoy, actividad: actividadesPorId.get(c.actividadId), disciplinaFiltrada }),
         }));
+        const [sinMes] = celdas.splice(12, 1);
         return {
             key: `est-${s.id}`,
             id: s.id,
@@ -265,11 +286,12 @@ export function filasPorEstacion({ estaciones, citas, actividadesPorId, anio, ho
             sub: s.tipo === 'BOMBEO' ? 'Bombeo' : 'Compl.',
             alterna: ri % 2 === 1,
             celdas,
+            sinMes,
             total: celdas.reduce((x, c) => x + c.n, 0),
             ...pctFila(celdas),
         };
     });
-    return soloConCitas ? filas.filter((f) => f.total > 0) : filas;
+    return soloConCitas ? filas.filter((f) => f.total + f.sinMes.n > 0) : filas;
 }
 
 /** Filas por actividad (mockup: cronBy === 'act'): chips con el nombre de la estación. */
@@ -278,7 +300,7 @@ export function filasPorActividad({ actividades, estacionesVisibles, citas, esta
     const visibles = new Set(estacionesVisibles.map((s) => s.id));
     const idx = agrupar(citas.filter((c) => visibles.has(c.estacionId)), (c) => `${c.actividadId}-${c.mes}`);
     const filas = actividades.map((a, ri) => {
-        const celdas = MESES_1_12.map((m) => celda(idx.get(`${a.id}-${m}`) ?? [], m, {
+        const celdas = MESES_Y_SIN_MES.map((m) => celda(idx.get(`${a.id}-${m}`) ?? [], m, {
             anio, hoy, modoEdicion,
             seleccion: celdaSeleccionada?.actividadId === a.id && celdaSeleccionada?.mes === m,
             chipDe: (c) => {
@@ -287,6 +309,7 @@ export function filasPorActividad({ actividades, estacionesVisibles, citas, esta
                 return { ...ch, short: est, title: `${est} · ${ch.title}` };
             },
         }));
+        const [sinMes] = celdas.splice(12, 1);
         const nEst = new Set(citas.filter((c) => c.actividadId === a.id && visibles.has(c.estacionId)).map((c) => c.estacionId)).size;
         return {
             key: `act-${a.id}`,
@@ -295,14 +318,15 @@ export function filasPorActividad({ actividades, estacionesVisibles, citas, esta
             sub: `${disciplinaLabel(a.disciplina)} · ${nEst} ${nEst === 1 ? 'estación' : 'estaciones'}`,
             alterna: ri % 2 === 1,
             celdas,
+            sinMes,
             total: celdas.reduce((x, c) => x + c.n, 0),
             ...pctFila(celdas),
         };
     });
-    return soloConCitas ? filas.filter((f) => f.total > 0) : filas;
+    return soloConCitas ? filas.filter((f) => f.total + f.sinMes.n > 0) : filas;
 }
 
-/** Totales del pie "Citas por mes" (sobre las estaciones visibles). */
+/** Totales del pie "Citas por mes" (sobre las estaciones visibles). Las citas sin mes no entran. */
 export function totalesPorMes(citas, estacionesVisibles) {
     const visibles = new Set(estacionesVisibles.map((s) => s.id));
     return MESES_1_12.map((m) => citas.filter((c) => c.mes === m && visibles.has(c.estacionId)).length);
@@ -326,7 +350,10 @@ export function mesesDePreset(paso, desde, anio, hoy) {
     return meses;
 }
 
-/** Pares estación × mes nuevos y duplicados contra las citas vigentes del año (mockup: bulkVals). */
+/**
+ * Pares estación × mes nuevos y duplicados contra las citas vigentes del año (mockup: bulkVals).
+ * Para citas sin mes, meses = [null]: cuenta como un mes más.
+ */
 export function paresAsignacion(citasVigentes, actividadId, estacionIds, meses) {
     const existentes = new Set(citasVigentes.filter((c) => c.actividadId === actividadId)
         .map((c) => `${c.estacionId}-${c.mes}`));
@@ -369,3 +396,23 @@ export function nivelCriticidad(participacion) {
     if (participacion >= CRITICIDAD_MEDIA) return { ...BADGE.warn, l: 'Medio', orden: 2 };
     return { ...BADGE.ok, l: 'Bajo', orden: 1 };
 }
+
+/**
+ * Peso de una estación entre las intervenciones del año (columna «Intervenciones» del Panel).
+ * Mide qué parte de todos los registros del año le tocó; no es una alarma. Mismos cortes que el Excel.
+ * participacion: 0-100, o null si todavía no hay intervenciones.
+ */
+export const MIN_REGISTROS_INTERVENCIONES = 10;
+
+/** `totalRegistros`: registros del año en todas las estaciones; con muy pocos la escala no dice nada («Pocos datos»). */
+export function nivelIntervenciones(participacion, totalRegistros = Infinity) {
+    if (participacion == null) return { ...BADGE.neu, l: '—', pct: null, orden: 0 };
+    if (totalRegistros < MIN_REGISTROS_INTERVENCIONES) return { ...BADGE.neu, l: 'Pocos datos', pct: null, orden: 0 };
+    const pct = Math.round(participacion);
+    if (participacion >= CRITICIDAD_ALTA) return { ...BADGE.warn, l: 'Muchas', pct, orden: 3 };
+    if (participacion >= CRITICIDAD_MEDIA) return { ...BADGE.neu, l: 'Algunas', pct, orden: 2 };
+    return { ...BADGE.neu, l: 'Pocas', pct, orden: 1 };
+}
+
+export const AYUDA_INTERVENCIONES = `Qué parte de todos los registros del año le tocó a la estación: Muchas desde ${CRITICIDAD_ALTA} %, Algunas desde ${CRITICIDAD_MEDIA} %, Pocas por debajo. Solo compara estaciones entre sí.`;
+export const AYUDA_EJECUTADO = 'Registros del año de la estación: mantenimiento · inspección · total.';

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     mesCerrado, estadoCita, estadoVisible, chip, filtrarCitas, filtrosVacios, filtrosActivos, recortarChips, capacidadCelda,
     altoParaChips, filasPorEstacion, filasPorActividad, totalesPorMes,
-    mesesDePreset, paresAsignacion, fechaHora, aniosParaSelector, semaforoMes, porcentaje,
+    mesesDePreset, paresAsignacion, fechaHora, aniosParaSelector, semaforoMes, porcentaje, nombreMes,
 } from '../../utils/cronograma.js';
 
 const hoy = { anioActual: 2026, mesActual: 9 };
@@ -100,10 +100,10 @@ describe('utils/cronograma', () => {
         expect(fila.badge.g).toBe(''); // sin semáforo en el año
     });
 
-    it('chip: la pendiente del mes en curso se ve "En curso", no como una futura', () => {
+    it('chip: la pendiente del mes en curso se ve "Pendiente (mes actual)", no como una futura', () => {
         const ch = chip(cita(1, 1, 10, hoy.mesActual), { anio: hoy.anioActual, hoy, actividad: actividades.get(10) });
         expect(ch.g).toBe('⧗');
-        expect(ch.title).toMatch(/En curso$/);
+        expect(ch.title).toMatch(/Pendiente \(mes actual\)$/);
         expect(ch.estado).toBe('pen');
     });
 
@@ -168,10 +168,68 @@ describe('utils/cronograma', () => {
         expect(semaforoMes(0, 10, 5).l).toBe('Al día');        // empieza el mes: nadie sale en rojo
         expect(semaforoMes(4, 10, 50).l).toBe('Al día');       // 40% con 50% del mes: dentro de 10 puntos
         expect(semaforoMes(3, 10, 50).l).toBe('Algo atrasado');
-        expect(semaforoMes(1, 10, 90).l).toBe('Atrasado');     // final de mes en 10%
+        expect(semaforoMes(1, 10, 90).l).toBe('Va por debajo del ritmo');     // mes sin cerrar
+        expect(semaforoMes(1, 10, 100).l).toBe('Atrasado');    // mes cerrado
         expect(semaforoMes(15, 15, 20)).toMatchObject({ l: 'Mes completo', pct: 100 });
         expect(semaforoMes(0, 0, 50)).toBeNull();
         expect(porcentaje(1, 4)).toBe(25);
         expect(porcentaje(1, 0)).toBeNull();
+    });
+
+    describe('citas sin mes (V62)', () => {
+        const sinMes = (id, estacionId, actividadId, extra) => cita(id, estacionId, actividadId, null, extra);
+
+        it('se cierran con su año: en el año en curso siguen pendientes hasta el 31/12', () => {
+            expect(mesCerrado(2026, null, hoy)).toBe(false);
+            expect(mesCerrado(2025, null, hoy)).toBe(true);
+            expect(estadoCita(sinMes(1, 1, 10), 2026, hoy)).toBe('pen');
+            expect(estadoVisible(sinMes(1, 1, 10), 2026, hoy)).toBe('pen');
+            expect(estadoCita(sinMes(1, 1, 10), 2025, hoy)).toBe('bad');
+            expect(nombreMes(null)).toBe('Sin mes');
+            expect(nombreMes(9)).toBe('Septiembre');
+        });
+
+        it('el chip dice "Hasta el 31/12" y no "Programada"', () => {
+            const c = chip(sinMes(1, 1, 10), { anio: 2026, hoy, actividad: actividades.get(10), disciplinaFiltrada: true });
+            expect(c.title).toContain('Sin mes · Hasta el 31/12');
+        });
+
+        it('van en su propia celda, fuera del avance, del total y de «Citas por mes»', () => {
+            const citas = [
+                cita(1, 1, 10, 3, { tieneEjecucion: true }),
+                cita(2, 1, 11, 10),
+                sinMes(3, 1, 10, { tieneEjecucion: true }),
+                sinMes(4, 1, 11),
+            ];
+            const [fila] = filasPorEstacion({ estaciones: [estaciones[0]], citas, actividadesPorId: actividades, anio: 2026, hoy,
+                disciplinaFiltrada: true, celdaSeleccionada: { estacionId: 1, mes: null }, modoEdicion: false, soloConCitas: false });
+            expect(fila.celdas).toHaveLength(12);
+            expect(fila.sinMes.n).toBe(2);
+            expect(fila.sinMes.sinMes).toBe(true);
+            expect(fila.sinMes.seleccionada).toBe(true);
+            expect(fila.celdas.some((c) => c.seleccionada)).toBe(false);
+            expect(fila.total).toBe(2);
+            expect(fila.pctL).toBe('1 de 2 · 50%');
+            expect(totalesPorMes(citas, [estaciones[0]]).reduce((a, n) => a + n, 0)).toBe(2);
+        });
+
+        it('una fila con solo citas sin mes no se esconde con «solo filas con citas»', () => {
+            const filas = filasPorActividad({ actividades: [...actividades.values()], estacionesVisibles: estaciones,
+                citas: [sinMes(1, 2, 11)], estacionesPorId: new Map(estaciones.map((e) => [e.id, e])), anio: 2026, hoy,
+                celdaSeleccionada: null, modoEdicion: false, soloConCitas: true, disciplinaLabel: (d) => d });
+            expect(filas.map((f) => f.id)).toEqual([11]);
+            expect(filas[0].sinMes.chips[0].short).toBe('CLAN');
+            expect(filas[0].pctL).toBe('—');
+        });
+
+        it('la asignación cuenta las sin mes como un mes más: repetir no duplica', () => {
+            expect(paresAsignacion([sinMes(1, 1, 10)], 10, [1, 2], [null])).toEqual({ nuevas: 1, duplicadas: 1 });
+            expect(paresAsignacion([sinMes(1, 1, 10)], 10, [1], [3])).toEqual({ nuevas: 1, duplicadas: 0 });
+        });
+
+        it('el filtro de meses las deja fuera', () => {
+            const f = { ...filtrosVacios(), meses: [3] };
+            expect(filtrarCitas([sinMes(1, 1, 10), cita(2, 1, 10, 3)], { anio: 2026, hoy, filtros: f }).map((c) => c.id)).toEqual([2]);
+        });
     });
 });

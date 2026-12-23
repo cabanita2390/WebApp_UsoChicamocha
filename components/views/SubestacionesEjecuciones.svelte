@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   import DescargaExcel from "./subestaciones/DescargaExcel.svelte";
   import { disciplinas, usaElementos } from "../../stores/disciplinas.js";
   import { onMount, onDestroy } from "svelte";
@@ -7,7 +8,7 @@
   import { addNotification } from "../../stores/ui.js";
   import Loader from "../shared/Loader.svelte";
   import DataGrid from "../shared/DataGrid.svelte";
-  import SubestacionEjecucionDetalleModal from "../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "./subestaciones/ejecucion/EjecucionPagina.svelte";
   import { createEjecucionesColumns, ejecucionesSortParams } from "../../config/table-definitions/substation.js";
   import { get } from "svelte/store";
   import { ejecucionesFiltroInicial, disciplinaFiltro } from "../../stores/subestacionesFilters.js";
@@ -262,12 +263,13 @@
         Clic en una fila para ver sus fotos y el hallazgo; desde ahí se crea la orden de trabajo para corregirlo.
       </p>
     </div>
+    <!-- Arriba a la derecha, como en Avance por estación y por actividad. -->
+    <DescargaExcel hoja={soloHallazgosActivo ? "HALLAZGOS" : "EJECUCIONES"} filtros={filtrosExcel} />
   </div>
   <div class="filter-card">
     <div class="chip-row">
       <!-- La disciplina junto a Filtros: todo lo que filtra la lista queda en un solo lugar. -->
       <SelectorDisciplina on:change={cambiarDisciplina} />
-      <DescargaExcel hoja={soloHallazgosActivo ? "HALLAZGOS" : "EJECUCIONES"} filtros={filtrosExcel} />
       <button type="button" class="btn-filtros" class:activos={etiquetasFiltro.length > 0} on:click={abrirFiltros}>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <path d="M2 4h12M4.5 8h7M7 12h2"></path>
@@ -275,7 +277,7 @@
         Filtros{#if etiquetasFiltro.length}<span class="badge">{etiquetasFiltro.length}</span>{/if}
       </button>
       {#each etiquetasFiltro as f (f.l)}
-        <button type="button" class="chip-activo" title="Quitar filtro" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
+        <button type="button" class="chip-activo" title="Quitar filtro" aria-label="Quitar filtro {f.l}" on:click={f.quitar}><strong>{f.l}</strong><span class="x">×</span></button>
       {/each}
       {#if etiquetasFiltro.length > 1}
         <button type="button" class="lnk" on:click={handleLimpiarFiltro}>Limpiar todo</button>
@@ -369,11 +371,11 @@
       </label>
         <label class="filter-chip">
         <span class="chip-lab">Desde</span>
-        <input type="date" bind:value={filtros.fechaInicio} />
+        <FechaInput bind:value={filtros.fechaInicio} />
       </label>
         <label class="filter-chip">
         <span class="chip-lab">Hasta</span>
-        <input type="date" bind:value={filtros.fechaFin} />
+        <FechaInput bind:value={filtros.fechaFin} />
       </label>
       </div>
     </PanelFiltros>
@@ -409,7 +411,7 @@
 </div>
 
 {#if mostrarDetalle}
-  <SubestacionEjecucionDetalleModal
+  <EjecucionPagina volverTexto="Volver a Ejecuciones"
     ejecucion={detalle}
     isLoading={detalleLoading}
     on:close={() => (mostrarDetalle = false)}
@@ -446,7 +448,7 @@
   .cabeza {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: flex-end;
     gap: 16px;
     flex-wrap: wrap;
   }
@@ -594,6 +596,11 @@
   .filter-chip select:focus,
   .filter-chip input:focus {
     outline: none;
+  }
+  /* Sin el contorno propio del campo, el foco se ve en el chip completo. */
+  .filter-chip:focus-within {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
   }
   .btn-filter {
     font-family: inherit;

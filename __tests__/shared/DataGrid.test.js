@@ -699,4 +699,17 @@ describe('DataGrid', () => {
       expect(acciones.length).toBe(1);
     });
   });
+
+  describe('tabla vacía (H-30)', () => {
+    it('con mensajeVacio lo muestra en vez de una tabla en blanco', () => {
+      render(DataGrid, { props: { columns: mockColumns, data: [], totalPages: 0, currentPage: 0, pageSize: 20, totalElements: 0,
+        mensajeVacio: 'No hay inspecciones para mostrar.' } });
+      expect(screen.getByText('No hay inspecciones para mostrar.')).toBeTruthy();
+    });
+
+    it('sin mensajeVacio no agrega nada (la página tiene su propio aviso)', () => {
+      const { container } = render(DataGrid, { props: { columns: mockColumns, data: [], totalPages: 0, currentPage: 0, pageSize: 20, totalElements: 0 } });
+      expect(container.querySelector('.fila-vacia')).toBeNull();
+    });
+  });
 });

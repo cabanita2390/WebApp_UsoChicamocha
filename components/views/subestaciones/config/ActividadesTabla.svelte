@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import { createEventDispatcher } from "svelte";
   import { disciplinaLabel } from "../../../../config/subestaciones.js";
   import { ordenarFilas } from "../../../../utils/ordenTabla.js";
@@ -10,10 +11,12 @@
   export let actividades = [];
   /** Año actual del servidor, para el encabezado "Citas {año}". */
   export let anioActual = null;
+  /** false dentro de la página de una disciplina: todas son de ella. */
+  export let conDisciplina = true;
 
   const dispatch = createEventDispatcher();
   // Sin columna Código (P1/D3); con Nombre corto (P2).
-  const cols = "minmax(0,1.6fr) 150px 120px 170px 110px 110px";
+  $: cols = conDisciplina ? "minmax(0,1.6fr) 150px 120px 170px 110px 110px" : "minmax(0,1.6fr) 150px 170px 110px 110px";
 
   // Sin orden elegido se respeta el del servidor.
   let orden = null;
@@ -45,10 +48,11 @@
       <button class="sub-btn-primary" on:click={() => dispatch("nueva")}>+ Nueva actividad</button>
     </div>
   </div>
+  <p class="nota">Las actividades escritas a mano en una orden son de un solo uso y no salen aquí.</p>
   <div class="sub-th" style="grid-template-columns:{cols}">
     <ThOrden campo="nombre" {orden} on:orden={(e) => (orden = e.detail)}>Nombre</ThOrden>
     <ThOrden campo="corto" {orden} on:orden={(e) => (orden = e.detail)}>Nombre corto</ThOrden>
-    <ThOrden campo="disciplina" {orden} on:orden={(e) => (orden = e.detail)}>Disciplina</ThOrden>
+    {#if conDisciplina}<ThOrden campo="disciplina" {orden} on:orden={(e) => (orden = e.detail)}>Disciplina</ThOrden>{/if}
     <ThOrden campo="captura" {orden} on:orden={(e) => (orden = e.detail)}>Captura móvil</ThOrden>
     <ThOrden campo="citas" dirInicial="desc" {orden} on:orden={(e) => (orden = e.detail)}>Citas {anioActual ?? ""}</ThOrden>
     <ThOrden campo="estado" {orden} on:orden={(e) => (orden = e.detail)}>Estado</ThOrden>
@@ -57,10 +61,10 @@
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
     <div class="sub-tr clickable" class:inactiva={!a.activa} style="grid-template-columns:{cols}"
       role="button" tabindex="0" on:click={() => dispatch("editar", a)}
-      on:keydown={(e) => e.key === "Enter" && dispatch("editar", a)}>
+      on:keydown={(e) => activa(e) && dispatch("editar", a)}>
       <span class="nombre">{a.nombre}</span>
       <span class="gris">{a.nombreCorto ?? "—"}</span>
-      <span class="gris">{disciplinaLabel(a.disciplina)}</span>
+      {#if conDisciplina}<span class="gris">{disciplinaLabel(a.disciplina)}</span>{/if}
       <span class="gris">{a.capturaMovilHabilitada ? "Sí, habilitada" : "No — solo web"}</span>
       <span class="num">{a.citasPublicadasAnio ?? 0}</span>
       <span>
@@ -84,6 +88,12 @@
   .sub-th,
   .sub-tr {
     min-width: 860px;
+  }
+  .nota {
+    margin: 0;
+    padding: 8px 16px;
+    font-size: 12.5px;
+    color: #52514e;
   }
   .nombre {
     padding-right: 12px;

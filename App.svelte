@@ -5,6 +5,7 @@
   import { wrap } from "svelte-spa-router/wrap";
   import { getPageTitle } from "./config/page-titles.js";
   import { puedeVerRuta } from "./config/route-access.js";
+  import { guardarUltimaRuta, rutaParaRestaurar } from "./utils/preferencias.js";
   import MainLayout from "./components/layouts/MainLayout.svelte";
   import WorkOrderModal from "./components/shared/WorkOrderModal.svelte";
   import Login from "./components/views/Login.svelte";
@@ -23,6 +24,11 @@
   import SubestacionesTabbed from "./components/views/SubestacionesTabbed.svelte";
   import SubestacionesConfiguracion from "./components/views/subestaciones/SubestacionesConfiguracion.svelte";
   import ConjuntoPagina from "./components/views/subestaciones/config/ConjuntoPagina.svelte";
+  import DisciplinaPagina from "./components/views/subestaciones/config/DisciplinaPagina.svelte";
+  import EstacionPagina from "./components/views/subestaciones/config/EstacionPagina.svelte";
+  import EquipoPagina from "./components/views/subestaciones/config/EquipoPagina.svelte";
+  import TipoEquipoPagina from "./components/views/subestaciones/config/TipoEquipoPagina.svelte";
+  import PorRevisarPagina from "./components/views/subestaciones/config/PorRevisarPagina.svelte";
   import FuelHistory from "./components/views/FuelHistory.svelte";
   import FuelPerformanceHistory from "./components/views/FuelPerformanceHistory.svelte";
   import DocumentErrorModal from "./components/shared/DocumentErrorModal.svelte";
@@ -82,6 +88,11 @@
     "/subestaciones": SubestacionesTabbed,
     "/subestaciones/configuracion": soloSiPuedeVer(SubestacionesConfiguracion),
     "/subestaciones/configuracion/conjunto/:id": soloSiPuedeVer(ConjuntoPagina),
+    "/subestaciones/configuracion/disciplina/:codigo": soloSiPuedeVer(DisciplinaPagina),
+    "/subestaciones/configuracion/estacion/:id": soloSiPuedeVer(EstacionPagina),
+    "/subestaciones/configuracion/equipo/:id": soloSiPuedeVer(EquipoPagina),
+    "/subestaciones/configuracion/tipo-equipo/:id": soloSiPuedeVer(TipoEquipoPagina),
+    "/subestaciones/configuracion/por-revisar": soloSiPuedeVer(PorRevisarPagina),
   };
 
   function handleActivateSound() {
@@ -113,6 +124,8 @@
 
   let unsubscribeAuth;
   let wsInitialized = false;
+  let rutaRestaurada = false;
+  let gestoPendiente = false;
 
   // --- LIFECYCLE HOOKS ---
   onMount(async () => {
@@ -140,6 +153,26 @@
       if (value.isAuthenticated) {
         console.log("🚀 [APP] Usuario autenticado - Verificando servicios...");
 
+        // Reabre la última sección usada (solo si se entró por la raíz y el rol puede verla).
+        if (!rutaRestaurada) {
+          rutaRestaurada = true;
+          const destino = rutaParaRestaurar(localStorage, get(location), value.currentUser?.role, puedeVerRuta);
+          if (destino) replace(destino);
+        }
+
+        // Sonido ya activado en otra sesión: no se pregunta; el navegador exige un gesto, y el primero vale.
+        if (!get(soundNeedsActivation) && !gestoPendiente) {
+          gestoPendiente = true;
+          const alPrimerGesto = () => {
+            gestoPendiente = false;
+            activateWebSocketSound();
+            window.removeEventListener("pointerdown", alPrimerGesto);
+            window.removeEventListener("keydown", alPrimerGesto);
+          };
+          window.addEventListener("pointerdown", alPrimerGesto);
+          window.addEventListener("keydown", alPrimerGesto);
+        }
+
         // ✅ ALERTAS HABILITADAS
         loadInitialAlerts().catch(err => console.error("Error en loadInitialAlerts:", err));
 
@@ -159,6 +192,7 @@
       } else {
         console.log("🚀 [APP] Usuario desconectado - cerrando streams WebSocket");
         wsInitialized = false;
+        rutaRestaurada = false;
         disconnectFromWebSocket();
         stopAutoRefresh();
 
@@ -232,6 +266,7 @@
   function routeLoaded(event) {
     console.log("Route loaded:", event.detail.location);
     const location = event.detail.location;
+    if (get(auth).isAuthenticated) guardarUltimaRuta(localStorage, location);
 
     // Fetch data based on route and update current view
     if (location === "/" || location === "") {

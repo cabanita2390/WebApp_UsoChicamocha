@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { MESES } from "../../../../config/subestaciones.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -18,7 +19,7 @@
     .then((r) => (resumen = r))
     .catch((e) => (error = e.message));
 
-  const etiqueta = (c) => `${MESES[c.mes - 1]}${anio !== anioActual ? ` ${anio}` : ""} · ${c.actividadNombre}`;
+  const etiqueta = (c) => `${c.mes == null ? "Sin mes" : MESES[c.mes - 1]}${anio !== anioActual ? ` ${anio}` : ""} · ${c.actividadNombre}`;
 
   $: lineas = (resumen?.porEstacion ?? []).map((e) => {
     const altas = e.cambios.filter((c) => c.tipo === "ALTA").map(etiqueta);
@@ -54,7 +55,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="sub-overlay" on:click|self={() => dispatch("close")}>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Publicar cronograma a móvil">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Publicar cronograma a móvil" use:atraparFoco>
     <div class="head">
       <div class="t">Publicar cronograma a móvil</div>
       <div class="s">Revise los cambios antes de enviarlos a los técnicos.</div>

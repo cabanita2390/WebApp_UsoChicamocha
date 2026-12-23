@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import DescargaExcel from "../DescargaExcel.svelte";
   import { onDestroy } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -333,7 +334,7 @@
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div class="sub-tr clickable" style="grid-template-columns:{cols}" role="button" tabindex="0"
           title="Ver cómo va en cada estación" on:click={() => abrir(a)}
-          on:keydown={(e) => e.key === "Enter" && abrir(a)}>
+          on:keydown={(e) => activa(e) && abrir(a)}>
           <span class="actividad">
             <span class="nombre" title={a.actividadNombre}>{a.actividadNombre}</span>
             <span class="sub">

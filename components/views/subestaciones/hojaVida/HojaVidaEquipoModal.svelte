@@ -1,4 +1,5 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   /**
    * Hoja de vida de un equipo en un modal grande (decisión 13). No se cierra al hacer clic afuera, solo
    * con × o Esc, para no perder lo que se estaba mirando. «‹ Anterior / Siguiente ›» recorre los equipos
@@ -9,12 +10,12 @@
   import { fechaCorta } from "../../../../utils/cronograma.js";
   import { RESULTADO } from "../../../../utils/cronograma.js";
   import {
-    estadoEquipo, estadoRepuesto, proximoCambioTexto, proximoCambioClase, horasTexto, tipoVisitaTexto,
+    estadoEquipo, estadoRepuesto, proximoCambioTexto, proximoCambioClase, horasTexto, tipoVisitaTexto, parDe, horasDe, estadoElemento, avisoHallazgosEnOtras,
   } from "../../../../utils/hojaVida.js";
   import { disciplinaLabel } from "../../../../stores/disciplinas.js";
   import Loader from "../../../shared/Loader.svelte";
   import BotonExcel from "../../../shared/BotonExcel.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   export let equipoId;
   /** Los equipos de la tabla, en su orden (para anterior / siguiente). */
@@ -60,10 +61,24 @@
       if (mia !== secuencia) return;
       hv = h;
       visitas = v;
+      cargarPar(h.equipo, mia);
     } catch (e) {
       if (mia === secuencia) error = e.message;
     } finally {
       if (mia === secuencia) cargando = false;
+    }
+  }
+
+  // Par motor-bomba (V61): el otro de la línea, para «Va en par con…» y las horas de la bomba (D25).
+  let par = null;
+  async function cargarPar(equipo, mia) {
+    par = null;
+    if (!equipo?.rolPar || !equipo.subsistemaId) return;
+    try {
+      const deLaEstacion = await substationAdmin.listarEquipos(equipo.estacionId);
+      if (mia === secuencia) par = parDe(equipo, deLaEstacion);
+    } catch {
+      // Sin el par la hoja de vida se ve igual; solo falta el chip.
     }
   }
 
@@ -113,15 +128,21 @@
   $: eq = hv?.equipo;
   $: compartido = (eq?.disciplinas ?? []).length > 1;
   $: otras = (eq?.disciplinas ?? []).filter((d) => d !== disciplina).map(disciplinaLabel).join(" y ");
+  $: horas = horasDe(eq, par);
+  $: avisoOtras = avisoHallazgosEnOtras(hv?.hallazgosEnOtras);
+  // Columna Estado (V61) solo si alguna vez se reportó cómo quedó un elemento de este equipo.
+  $: conEstado = (hv?.elementos ?? []).some((el) => el.estado || (el.historia ?? []).some((x) => x.estado));
   $: cifras = hv
     ? [
         { k: "Última visita", v: hv.ultimaVisita ? fechaCorta(hv.ultimaVisita) : "—" },
         { k: `Visitas ${anio}`, v: hv.visitasAnio },
         { k: "Hallazgos abiertos", v: hv.hallazgosAbiertos, clase: hv.hallazgosAbiertos ? "bad" : "" },
         { k: "Próximo cambio de repuesto", v: proximoCambioTexto(hv.proximoCambio) ?? "—", clase: proximoCambioClase(hv.proximoCambio) },
-        ...(eq?.llevaHoras ? [{ k: "Horas de motor", v: horasTexto(eq.ultimaLecturaHoras),
+        ...(horas ? [{ k: "Horas de motor", v: horasTexto(horas.equipo.ultimaLecturaHoras),
+          // La bomba de un par usa las horas de su motor (D25).
+          ...(!horas.propias ? { nota: `Las de ${horas.equipo.nombre}` } : {}),
           // La última lectura no cuadra (p. ej. menor que la anterior): se muestra, pero se avisa.
-          ...(eq.ultimaLecturaSospechosa ? { clase: "warn", nota: "No cuadra con la lectura anterior: revisar" } : {}) }] : []),
+          ...(horas.equipo.ultimaLecturaSospechosa ? { clase: "warn", nota: "No cuadra con la lectura anterior: revisar" } : {}) }] : []),
       ]
     : [];
   $: PESTANAS = hv
@@ -148,8 +169,10 @@
   $: tieneFicha = ficha.some(([, v]) => v != null && v !== "");
   $: uso = hv
     ? [
-        ...(eq?.llevaHoras ? [["Horas de funcionamiento", eq.ultimaLecturaHoras != null ? `${horasTexto(eq.ultimaLecturaHoras)} · leídas el ${fechaCorta(eq.ultimaLecturaFecha)}` : "Nunca se han leído"]] : []),
-        ...(eq?.llevaHoras && eq.ultimaLecturaSospechosa ? [["Aviso de horas", "La última lectura no cuadra con la anterior: revisar el horómetro."]] : []),
+        ...(par ? [["Par motor-bomba", `Va en par con ${par.nombre}${eq.subsistemaNombre ? ` en ${eq.subsistemaNombre}` : ""}`]] : []),
+        ...(horas ? [["Horas de funcionamiento", (horas.propias ? "" : `Usa las horas de su motor, ${horas.equipo.nombre}: `)
+          + (horas.equipo.ultimaLecturaHoras != null ? `${horasTexto(horas.equipo.ultimaLecturaHoras)} · leídas el ${fechaCorta(horas.equipo.ultimaLecturaFecha)}` : "nunca se han leído")]] : []),
+        ...(horas?.equipo.ultimaLecturaSospechosa ? [["Aviso de horas", "La última lectura no cuadra con la anterior: revisar el horómetro."]] : []),
         [`Visitas de ${disciplinaLabel(disciplina)} en ${anio}`, hv.visitasAnio],
         ["Última visita", hv.ultimaVisita ? fechaCorta(hv.ultimaVisita) : "—"],
         ["Hallazgos abiertos", hv.hallazgosAbiertos || "Ninguno"],
@@ -161,12 +184,12 @@
 
 <svelte:window on:keydown={onKeydown} />
 
-<!-- Sin cierre al hacer clic afuera, a propósito. -->
-<div class="fondo">
-  <div class="caja" role="dialog" aria-modal="true" aria-label={eq ? `Hoja de vida · ${eq.nombre}` : "Hoja de vida"} tabindex="-1" bind:this={caja}>
+<!-- Sin cierre al hacer clic afuera, a propósito. Mientras se ve una visita (página encima), se oculta sin cerrarse. -->
+<div class="fondo" class:oculto-por-visita={verEjecucion}>
+  <div class="caja" role="dialog" aria-modal="true" aria-label={eq ? `Hoja de vida · ${eq.nombre}` : "Hoja de vida"} tabindex="-1" bind:this={caja} use:atraparFoco>
     <div class="cabecera">
       <div class="linea1">
-        <span class="ruta">{eq ? `${eq.estacionNombre} · ${disciplinaLabel(disciplina)} · ${eq.conjuntoNombre}` : ""}</span>
+        <span class="ruta">{eq ? [eq.estacionNombre, disciplinaLabel(disciplina), eq.subsistemaNombre, eq.conjuntoNombre].filter(Boolean).join(" · ") : ""}</span>
         <span class="espacio"></span>
         {#if ids.length > 1}
           <button class="sub-btn chico" on:click={() => mover(-1)}>‹ Anterior</button>
@@ -180,10 +203,14 @@
           <h2>{eq.nombre}</h2>
           <span class="sub-badge {estadoEquipo(hv.estado).clase}">{estadoEquipo(hv.estado).label}</span>
           {#if compartido}<span class="compartido">Mismo equipo en {otras}</span>{/if}
+          {#if par}<span class="compartido par">Va en par con {par.nombre}</span>{/if}
           <span class="espacio"></span>
           <BotonExcel claves={["hoja-vida-estacion", "hoja-vida-estacion-f18"]} etiqueta="Descargar hoja de vida" clase="sub-btn"
             filtros={{ estacionId: eq.estacionId, disciplina, anio }} contexto={{ equipoId }} />
         </div>
+        {#if avisoOtras}
+          <div class="atencion otras" role="note"><strong>{avisoOtras}</strong></div>
+        {/if}
         {#if hv.atencion.length}
           <div class="atencion" role="note">
             <strong>Necesita atención</strong>
@@ -236,6 +263,7 @@
                   <td>
                     <span class="sub-badge" style="color:{rb.c};background:{rb.bg}">{rb.g} {rb.l}</span>
                     {#if v.observaciones}<div class="obs">{v.observaciones}</div>{/if}
+                    {#if v.criticoOtro}<div class="obs">Otro componente crítico: {v.criticoOtro}</div>{/if}
                     {#if v.seguimiento}<div class="seg" class:otro={v.hallazgoEnOtroEquipo}>{v.seguimiento}</div>{/if}
                   </td>
                   <td>{v.repuestos ?? "—"}{#if v.horas != null}<div class="sub">Horas: {horasTexto(v.horas)}{#if v.horasSospechosas}<span class="sospechosa">&nbsp;· no cuadra con la lectura anterior</span>{/if}</div>{/if}</td>
@@ -256,8 +284,8 @@
         {:else if pestana === "elementos"}
           <p class="intro">Los elementos de {eq.nombre} que el operario puede marcar. Clic en uno para ver su historia.</p>
           <table class="tabla">
-            <colgroup><col style="width:26%" /><col style="width:120px" /><col style="width:110px" /><col /><col style="width:22%" /></colgroup>
-            <thead><tr><th>Elemento</th><th>Veces en {anio}</th><th>Última vez</th><th>Lo último que anotaron</th><th>Repuestos</th></tr></thead>
+            <colgroup><col style="width:24%" />{#if conEstado}<col style="width:100px" />{/if}<col style="width:110px" /><col style="width:110px" /><col /><col style="width:20%" /></colgroup>
+            <thead><tr><th>Elemento</th>{#if conEstado}<th>Estado</th>{/if}<th>Veces en {anio}</th><th>Última vez</th><th>Lo último que anotaron</th><th>Repuestos</th></tr></thead>
             <tbody>
               {#each hv.elementos as el (el.elementoId)}
                 <tr class:abierta={elementoAbierto === el.elementoId}>
@@ -272,6 +300,9 @@
                     {/if}
                     {#if el.hallazgoAbierto}<span class="sub-badge bad hallazgo-el">Hallazgo abierto</span>{/if}
                   </td>
+                  {#if conEstado}
+                    <td>{#if estadoElemento(el.estado)}<span class="sub-badge {estadoElemento(el.estado).clase}">{estadoElemento(el.estado).label}</span>{:else}<span class="gris">—</span>{/if}</td>
+                  {/if}
                   <td class="num">{el.vecesAnio}</td>
                   <td>{el.ultimaVez ? fechaCorta(el.ultimaVez) : "Nunca"}</td>
                   <td class="gris">{el.ultimaNota ?? "—"}</td>
@@ -279,14 +310,15 @@
                 </tr>
                 {#if elementoAbierto === el.elementoId}
                   <tr class="historia">
-                    <td colspan="5">
+                    <td colspan={conEstado ? 6 : 5}>
                       <table class="tabla interna">
-                        <thead><tr><th>Fecha</th><th>Visita</th><th>Lo que anotó</th><th>Repuesto</th><th>Quién</th></tr></thead>
+                        <thead><tr><th>Fecha</th><th>Visita</th>{#if conEstado}<th>Estado</th>{/if}<th>Lo que anotó</th><th>Repuesto</th><th>Quién</th></tr></thead>
                         <tbody>
                           {#each el.historia as x}
                             <tr>
                               <td class="fuerte">{fechaCorta(x.fecha)}</td>
                               <td><button class="enlace" on:click={() => abrirVisita(x.ejecucionId)}>{x.origen}</button></td>
+                              {#if conEstado}<td>{#if estadoElemento(x.estado)}<span class="sub-badge {estadoElemento(x.estado).clase}">{estadoElemento(x.estado).label}</span>{:else}<span class="gris">—</span>{/if}{#if x.intervenido === false}<div class="sub">solo revisado</div>{/if}</td>{/if}
                               <td>{x.nota ?? (x.conHallazgo ? "" : "—")}{#if x.conHallazgo}<span class="sospechosa">{x.nota ? " · " : ""}Problema{x.hallazgoDetalle ? `: ${x.hallazgoDetalle}` : ""}</span>{/if}</td>
                               <td>{x.repuesto ?? "—"}</td>
                               <td>{x.responsable}</td>
@@ -347,10 +379,13 @@
 </div>
 
 {#if verEjecucion}
-  <SubestacionEjecucionDetalleModal {ejecucion} isLoading={ejecucionCargando} on:close={() => (verEjecucion = false)} />
+  <EjecucionPagina volverTexto="Volver a la hoja de vida" {ejecucion} isLoading={ejecucionCargando} on:close={() => (verEjecucion = false)} />
 {/if}
 
 <style>
+  .fondo.oculto-por-visita {
+    visibility: hidden;
+  }
   .fondo {
     position: fixed;
     inset: 0;
@@ -416,7 +451,10 @@
   .enlace:focus-visible,
   .fila-btn:focus-visible,
   .chip:focus-visible,
-  .pestanas button:focus-visible {
+  .pestanas button:focus-visible,
+  .caja input:focus-visible,
+  .caja select:focus-visible,
+  .caja button:focus-visible {
     outline: 2px solid #2a78d6;
     outline-offset: 2px;
   }
@@ -425,6 +463,10 @@
     font-size: 22px;
     font-weight: 800;
   }
+  .atencion.otras {
+    background: #fff4dc;
+    color: #7a5000;
+  }
   .compartido {
     font-size: 12.5px;
     font-weight: 700;
@@ -432,6 +474,10 @@
     background: #efe9f6;
     padding: 4px 10px;
     border-radius: 999px;
+  }
+  .compartido.par {
+    color: #1f5fae;
+    background: #e8f1fb;
   }
   .atencion {
     display: flex;

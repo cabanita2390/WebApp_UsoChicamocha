@@ -58,6 +58,22 @@ async function fetchConRed(url, init) {
     }
 }
 
+/** Mensaje en español cuando el servidor no explica el error (o responde una página HTML). */
+export function mensajeGenerico(status) {
+    if (status === 502 || status === 503 || status === 504) {
+        return 'El servidor no está disponible en este momento. Intente de nuevo en unos minutos.';
+    }
+    if (status >= 500) return `Ocurrió un error en el servidor (código ${status}). Intente de nuevo.`;
+    if (status === 404) return 'No se encontró lo que buscaba.';
+    return `No se pudo completar la acción (código ${status}).`;
+}
+
+/** Un texto plano corto se muestra tal cual; HTML o textos largos no. */
+function textoLegible(texto) {
+    const t = texto?.trim();
+    return t && t.length <= 300 && !t.startsWith('<') ? t : null;
+}
+
 async function fetchWithAuth(endpoint, options = {}, retryCount = 0) {
     const MAX_RETRIES = 1;
     const token = getTokenOrThrow();
@@ -87,7 +103,7 @@ async function fetchWithAuth(endpoint, options = {}, retryCount = 0) {
     const responseText = await response.text();
 
     if (!response.ok) {
-        let message = (responseText && responseText.trim()) || `Error ${response.status}: ${response.statusText}`;
+        let message = mensajeGenerico(response.status);
         let body = null;
         if (responseText && responseText.trim()) {
             try {
@@ -101,7 +117,8 @@ async function fetchWithAuth(endpoint, options = {}, retryCount = 0) {
                     }
                 }
             } catch {
-                message = responseText.trim();
+                // Texto plano corto del backend sí; una página HTML (502 del proxy) no se muestra (H-28).
+                message = textoLegible(responseText) ?? mensajeGenerico(response.status);
             }
         }
         const err = new Error(message);
@@ -149,7 +166,7 @@ async function motivoDelError(response) {
             const j = JSON.parse(texto);
             return j?.message || j?.mensaje || j?.detail || null;
         } catch {
-            return texto.length <= 300 && !texto.startsWith('<') ? texto : null;
+            return textoLegible(texto);
         }
     } catch {
         return null;

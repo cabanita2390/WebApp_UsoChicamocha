@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import { createEventDispatcher, onDestroy } from "svelte";
   import { get } from "svelte/store";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -6,12 +7,12 @@
   import { ejecucionesFiltroInicial, subestacionesActiveTab, detalleEstacionId, anioDetalle } from "../../../../stores/subestacionesFilters.js";
   import { alCambiarEjecuciones } from "../../../../stores/subestacionesEventos.js";
   import { MESES, MESES_LARGOS, disciplinaLabel } from "../../../../config/subestaciones.js";
-  import { BADGE, IMPREVISTO, RESULTADO, SEGUIMIENTO, estadoCita, fechaCorta, porcentaje, semaforoMes, aniosParaSelector } from "../../../../utils/cronograma.js";
+  import { BADGE, IMPREVISTO, RESULTADO, SEGUIMIENTO, estadoCita, fechaCorta, porcentaje, semaforoMes, aniosParaSelector, AYUDA_SIN_MES } from "../../../../utils/cronograma.js";
   import { tipoMantenimientoLabel } from "../../../../config/table-definitions/substation.js";
   import { origenEjecucion, seguimientoTexto } from "../../../../utils/ordenes.js";
   import Loader from "../../../shared/Loader.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   export let actividadId;
   export let anioInicial;
@@ -183,7 +184,7 @@
   const ESTADO = {
     ok: { ...BADGE.ok, g: "✓", l: "Ejecutada" },
     bad: { ...BADGE.bad, g: "✕", l: "No ejecutada" },
-    actual: { ...BADGE.warn, g: "⧗", l: "En curso" },
+    actual: { ...BADGE.warn, g: "⧗", l: "Pendiente (mes actual)" },
     pen: { c: "#52514e", bg: "#fff", g: "○", l: "Programada" },
   };
 
@@ -244,9 +245,11 @@
             const imp = g.imprevistos.filter((e) => Number(e.fecha?.slice(5, 7)) === i + 1);
             return { m, i, e: c ? estadoMes(c) : null, fecha: c?.fechaEjecucion, citaId: c?.tieneEjecucion ? c.id : null, imp };
           }),
-          // Avance de la estación: citas ejecutadas de todas las del año (como el Dashboard).
-          ejecutadas: g.citas.filter((c) => c.tieneEjecucion).length,
-          programadas: g.citas.length,
+          // Avance de la estación: citas ejecutadas de todas las del año (como el Dashboard). Las
+          // citas sin mes no cuentan en el avance.
+          ejecutadas: g.citas.filter((c) => c.mes != null && c.tieneEjecucion).length,
+          programadas: g.citas.filter((c) => c.mes != null).length,
+          sinMes: g.citas.filter((c) => c.mes == null),
         };
       })
     : [];
@@ -335,6 +338,8 @@
           {/each}
           {#if f.programadas}
             <span class="der num">{f.ejecutadas} <span class="gris">de {f.programadas}</span></span>
+          {:else if f.sinMes.length}
+            <span class="der gris" title={AYUDA_SIN_MES}>sin mes{f.sinMes.every((c) => c.tieneEjecucion) ? " · ✓ hecha" : ""}</span>
           {:else}
             <span class="der gris" title="Solo tiene imprevistos de esta actividad">sin citas</span>
           {/if}
@@ -356,7 +361,7 @@
         {@const rb = RESULTADO[e.resultado] ?? RESULTADO.CONFORME}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div class="ej" role="button" tabindex="0" on:click={() => abrirEjecucion(e.id)}
-          on:keydown={(ev) => ev.key === "Enter" && abrirEjecucion(e.id)}>
+          on:keydown={(ev) => activa(ev) && abrirEjecucion(e.id)}>
           <span class="gris2 num">{fechaCorta(e.fecha)}</span>
           <span>{e.estacionNombre ?? ""}</span>
           <span class="gris2 tipo">{tipoMantenimientoLabel(e.tipoMantenimiento)}</span>
@@ -385,7 +390,7 @@
         {@const rb = RESULTADO[e.resultado] ?? RESULTADO.CONFORME}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div class="ej" role="button" tabindex="0" on:click={() => abrirEjecucion(e.id)}
-          on:keydown={(ev) => ev.key === "Enter" && abrirEjecucion(e.id)}>
+          on:keydown={(ev) => activa(ev) && abrirEjecucion(e.id)}>
           <span class="gris2 num">{fechaCorta(e.fecha)}</span>
           <span>{e.estacionNombre ?? ""}</span>
           <span class="gris2 tipo">
@@ -414,7 +419,7 @@
 {/if}
 
 {#if mostrarDetalle}
-  <SubestacionEjecucionDetalleModal ejecucion={detalle} isLoading={detalleCargando} on:close={() => (mostrarDetalle = false)} />
+  <EjecucionPagina volverTexto="Volver a la actividad" ejecucion={detalle} isLoading={detalleCargando} on:close={() => (mostrarDetalle = false)} />
 {/if}
 
 <style>

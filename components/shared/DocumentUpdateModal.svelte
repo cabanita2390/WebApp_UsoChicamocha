@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "./FechaInput.svelte";
   import { createEventDispatcher } from 'svelte';
   import { validateDocumentFileSize } from '@/lib/fileValidation.js';
 
@@ -183,9 +184,8 @@
       {:else if tipoDocumento !== 'TARJETA DE PROPIEDAD'}
         <label>
           Nueva fecha de vencimiento
-          <input type="date"
-            value={fechaVencimiento}
-            on:change={(e) => fechaVencimiento = e.target.value}
+          <FechaInput
+            bind:value={fechaVencimiento}
             disabled={isSubmitting}
           />
         </label>

@@ -7,6 +7,7 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     hojaVidaEquipo: vi.fn(),
     visitasDeEquipo: vi.fn(),
     obtenerEjecucion: vi.fn(),
+    listarEquipos: vi.fn(),
   },
 }));
 // El botón de Excel tiene sus propias pruebas: aquí solo importa que esté.
@@ -14,6 +15,10 @@ vi.mock('../../stores/reportes.js', () => ({ catalogoReportes: vi.fn(async () =>
 
 import HojaVidaEstacion from '../../components/views/subestaciones/hojaVida/HojaVidaEstacion.svelte';
 import { substationAdmin } from '../../stores/substationAdmin.js';
+import { disciplinas } from '../../stores/disciplinas.js';
+import { get } from 'svelte/store';
+
+const DISCIPLINAS_INICIALES = get(disciplinas);
 
 const FILAS = [
   { equipoId: 1, nombre: 'Transformador', conjuntoId: 7, conjuntoNombre: 'Transformador', compartido: false,
@@ -64,6 +69,8 @@ describe('Hoja de vida de una estación', () => {
     substationAdmin.hojaVidaEstacion.mockResolvedValue(ESTACION);
     substationAdmin.hojaVidaEquipo.mockResolvedValue(MOTOR3);
     substationAdmin.visitasDeEquipo.mockResolvedValue(VISITAS);
+    substationAdmin.listarEquipos.mockResolvedValue([]);
+    disciplinas.set(DISCIPLINAS_INICIALES);
   });
 
   it('muestra las cifras, la tabla en el orden del servidor y la leyenda de estados', async () => {
@@ -155,5 +162,120 @@ describe('Hoja de vida de una estación', () => {
     await screen.findByRole('dialog');
     await fireEvent.click(screen.getByRole('button', { name: 'Siguiente ›' }));
     await waitFor(() => expect(substationAdmin.hojaVidaEquipo).toHaveBeenLastCalledWith(2, 'ELECTRICO', 2026));
+  });
+
+  it('la hoja de vida tiene su propio selector de disciplina y arranca en la primera con equipos (D23)', async () => {
+    disciplinas.set([
+      { codigo: 'CIVIL', nombre: 'Civil', usaEquipos: false },
+      { codigo: 'ELECTRICO', nombre: 'Eléctrico', usaEquipos: true },
+      { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico', usaEquipos: true },
+    ]);
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: null, anio: 2026 });
+    await screen.findByText('Transformador', { selector: '.nombre' });
+    expect(substationAdmin.hojaVidaEstacion).toHaveBeenLastCalledWith(5, 'ELECTRICO', 2026);
+    const selector = screen.getByRole('tablist', { name: 'Disciplina de la hoja de vida' });
+    expect(selector.textContent).not.toContain('Civil');
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'Electromecánico' }));
+    await waitFor(() => expect(substationAdmin.hojaVidaEstacion).toHaveBeenLastCalledWith(5, 'ELECTROMECANICO', 2026));
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await waitFor(() => expect(substationAdmin.hojaVidaEquipo).toHaveBeenCalledWith(3, 'ELECTROMECANICO', 2026));
+  });
+
+  it('con una sola disciplina con equipos no sale el selector; arranca en la del filtro', async () => {
+    disciplinas.set([{ codigo: 'ELECTRICO', nombre: 'Eléctrico', usaEquipos: true }]);
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await screen.findByText('Transformador', { selector: '.nombre' });
+    expect(screen.queryByRole('tablist', { name: 'Disciplina de la hoja de vida' })).toBeNull();
+  });
+
+  it('la bomba de un par dice con qué motor va y usa sus horas (D25)', async () => {
+    const BOMBA = { ...MOTOR3, equipo: { ...MOTOR3.equipo, id: 3, nombre: 'Bomba 1', llevaHoras: false, ultimaLecturaHoras: null,
+      subsistemaId: 11, subsistemaNombre: 'Línea 1', rolPar: 'BOMBA' } };
+    substationAdmin.hojaVidaEquipo.mockResolvedValue(BOMBA);
+    substationAdmin.listarEquipos.mockResolvedValue([
+      { id: 3, estacionId: 5, nombre: 'Bomba 1', subsistemaId: 11, rolPar: 'BOMBA', activo: true },
+      { id: 9, estacionId: 5, nombre: 'Motor 2', subsistemaId: 12, rolPar: 'MOTOR', activo: true, ultimaLecturaHoras: 50 },
+      { id: 8, estacionId: 5, nombre: 'Motor 1', subsistemaId: 11, rolPar: 'MOTOR', activo: true,
+        ultimaLecturaHoras: 22500, ultimaLecturaFecha: '2026-11-02' },
+    ]);
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    expect(await screen.findByText('Va en par con Motor 1')).toBeTruthy();
+    expect(substationAdmin.listarEquipos).toHaveBeenCalledWith(5);
+    expect(screen.getByText('22.500 h')).toBeTruthy();
+    expect(screen.getByText('Las de Motor 1')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'Datos y ficha' }));
+    expect(screen.getByText('Usa las horas de su motor, Motor 1: 22.500 h · leídas el 02/11/2026')).toBeTruthy();
+    expect(screen.getByText('Va en par con Motor 1 en Línea 1')).toBeTruthy();
+  });
+
+  it('un equipo sin par no pregunta por los equipos de la estación', async () => {
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await screen.findByRole('dialog');
+    expect(substationAdmin.listarEquipos).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Va en par con/)).toBeNull();
+  });
+
+  it('la pestaña Elementos dice cómo quedó cada uno la última vez, solo si alguno lo reportó (V61)', async () => {
+    substationAdmin.hojaVidaEquipo.mockResolvedValue({ ...MOTOR3, elementos: [
+      { ...MOTOR3.elementos[0], estado: 'REGULAR' },
+      { ...MOTOR3.elementos[1], estado: null },
+    ] });
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Elementos (2)' }));
+    expect(screen.getByRole('columnheader', { name: 'Estado' })).toBeTruthy();
+    expect(screen.getByText('Regular')).toBeTruthy();
+  });
+
+  it('sin ningún estado reportado no sale la columna', async () => {
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Elementos (2)' }));
+    expect(screen.queryByRole('columnheader', { name: 'Estado' })).toBeNull();
+  });
+
+  it('en la historia de cada elemento sale cómo quedó y «solo revisado»; en Visitas, el otro componente crítico', async () => {
+    substationAdmin.hojaVidaEquipo.mockResolvedValue({ ...MOTOR3, elementos: [
+      { ...MOTOR3.elementos[0], historia: [
+        { fecha: '2026-03-22', ejecucionId: 90, origen: 'Visita', nota: 'Cambiado', repuesto: null, responsable: 'Andrés Vargas', estado: 'REGULAR', intervenido: true },
+        { fecha: '2026-02-10', ejecucionId: 91, origen: 'Visita', nota: null, repuesto: null, responsable: 'Andrés Vargas', estado: 'BUENO', intervenido: false },
+      ] },
+      MOTOR3.elementos[1],
+    ] });
+    substationAdmin.visitasDeEquipo.mockResolvedValue({ ...VISITAS, content: [{ ...VISITAS.content[0], criticoOtro: 'Acople del ventilador' }] });
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await screen.findByRole('dialog');
+    expect(await screen.findByText('Otro componente crítico: Acople del ventilador')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('tab', { name: 'Elementos (2)' }));
+    await fireEvent.click(screen.getByRole('button', { name: /Borneras de potencia/ }));
+    expect(screen.getByText('Regular')).toBeTruthy();
+    expect(screen.getByText('Bueno')).toBeTruthy();
+    expect(screen.getAllByText('solo revisado').length).toBe(1);
+  });
+
+  it('«Alineación fuera de tolerancia» sale en la tabla, en la leyenda y cuenta como atención', async () => {
+    substationAdmin.hojaVidaEstacion.mockResolvedValue({ ...ESTACION, equipos: [
+      { ...ESTACION.equipos[1], estado: 'ALINEACION_FUERA' }, ...ESTACION.equipos.slice(2),
+    ] });
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await screen.findByText('Motor eléctrico 3', { selector: '.nombre' });
+    expect(screen.getAllByText('Alineación fuera de tolerancia').length).toBe(2);
+    expect(screen.getByText(/la última alineación no quedó dentro/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Necesitan atención (1)' })).toBeTruthy();
+  });
+
+  it('sin equipos, el texto manda a Configuración › Estaciones', async () => {
+    substationAdmin.hojaVidaEstacion.mockResolvedValue({ ...ESTACION, equipos: [] });
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    expect(await screen.findByText(/Configuración › Estaciones/)).toBeTruthy();
+    expect(screen.queryByText(/Conjuntos y equipos/)).toBeNull();
   });
 });

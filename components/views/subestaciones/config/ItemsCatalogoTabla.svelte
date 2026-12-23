@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   import { createEventDispatcher } from "svelte";
   import { disciplinaLabel } from "../../../../config/subestaciones.js";
   import { ordenarFilas } from "../../../../utils/ordenTabla.js";
@@ -7,7 +8,7 @@
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
   import IconoConjunto from "./IconoConjunto.svelte";
   import { usaEquipos } from "../../../../stores/disciplinas.js";
-  import { buscarEquipos, seriesRepetidas } from "../../../../utils/conjuntoPagina.js";
+  import { buscarEquipos, seriesRepetidas, resumenVidaUtil, sinElementosConfirmados, AVISO_SIN_ELEMENTOS, resumenEquiposConjunto, textoEquiposConjunto } from "../../../../utils/conjuntoPagina.js";
 
   /** ItemCatalogoResponse[]: conjuntos o elementos (todas las disciplinas, activos e inactivos). */
   export let items = [];
@@ -21,23 +22,27 @@
   export let equipos = [];
   /** Alguna disciplina usa equipos: se muestra la columna «Equipos en las estaciones». */
   export let conEquipos = false;
+  /** false dentro de la página de una disciplina: todos son de ella. */
+  export let conDisciplina = true;
 
   const dispatch = createEventDispatcher();
+  $: colDisc = conDisciplina ? (conElementos && conEquipos ? " 130px" : " 160px") : "";
   $: cols = conElementos
     ? conEquipos
-      ? "minmax(0,1.3fr) minmax(0,1.1fr) minmax(0,1.3fr) 130px 110px"
-      : "minmax(0,1.6fr) 150px 160px 120px"
-    : "minmax(0,1.6fr) 160px 120px";
+      ? `minmax(0,1.3fr) minmax(0,1.1fr) minmax(0,1.3fr)${colDisc} 110px`
+      : `minmax(0,1.6fr) 150px${colDisc} 120px`
+    : `minmax(0,1.6fr)${colDisc} 120px`;
   const repuestosDe = (x) => (x.elementos ?? []).filter((e) => (e.repuestos ?? []).length).length;
-  /** «Varios por estación · 55 equipos en 12 estaciones» / «Uno por estación · 9 creados con la primera visita». */
+  /** «Varios por estación · 55 equipos en 12 estaciones» / «Uno por estación · 2 equipos en 2 estaciones». */
   function equiposDe(x) {
     if (!usaEquipos(x.disciplina)) return null;
-    const activos = equipos.filter((e) => e.conjuntoId === x.id && e.activo);
-    const estaciones = new Set(activos.map((e) => e.estacionId)).size;
+    const r = resumenEquiposConjunto(equipos, x.id);
+    const activos = { length: r.total };
+    const estaciones = r.estaciones;
     if (x.variosEquipos) {
       return { tipo: "Varios por estación", det: activos.length ? `${activos.length} ${activos.length === 1 ? "equipo" : "equipos"} en ${estaciones} ${estaciones === 1 ? "estación" : "estaciones"}${x.llevaHoras ? " · con horómetro" : ""}` : "Aún sin equipos cargados" };
     }
-    return { tipo: "Uno por estación", det: activos.length ? `${activos.length} ${activos.length === 1 ? "creado" : "creados"} con la primera visita` : "Aún ninguno: nadie lo ha marcado" };
+    return { tipo: "Uno por estación", det: r.total ? textoEquiposConjunto(r) : "Aún ninguno: nadie lo ha marcado" };
   }
   // Elementos y repuestos que escribió un operario con «Otro» y falta revisar.
   const porRevisar = (x) =>
@@ -101,14 +106,14 @@
     <ThOrden campo="nombre" {orden} on:orden={(e) => (orden = e.detail)}>Nombre</ThOrden>
     {#if conElementos}<ThOrden campo="elementos" {orden} on:orden={(e) => (orden = e.detail)}>Elementos</ThOrden>{/if}
     {#if conEquipos}<span>Equipos en las estaciones</span>{/if}
-    <ThOrden campo="disciplina" {orden} on:orden={(e) => (orden = e.detail)}>Disciplina</ThOrden>
+    {#if conDisciplina}<ThOrden campo="disciplina" {orden} on:orden={(e) => (orden = e.detail)}>Disciplina</ThOrden>{/if}
     <ThOrden campo="estado" {orden} on:orden={(e) => (orden = e.detail)}>Estado</ThOrden>
   </div>
   {#each pag as x (x.id)}
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
     <div class="sub-tr clickable" class:inactiva={!x.activa} style="grid-template-columns:{cols}"
       role="button" tabindex="0" on:click={() => dispatch("editar", x)}
-      on:keydown={(e) => e.key === "Enter" && dispatch("editar", x)}>
+      on:keydown={(e) => activa(e) && dispatch("editar", x)}>
       <span class="nombre">
         {#if conIcono}<span class="icono"><IconoConjunto codigo={x.icono} size={18} /></span>{/if}
         {x.nombre}
@@ -116,11 +121,16 @@
       {#if conElementos}
         <span class="gris elems">
           {#if conEquipos}
-            {(x.elementos ?? []).length ? `${(x.elementos ?? []).length} ${(x.elementos ?? []).length === 1 ? "elemento" : "elementos"}${repuestosDe(x) ? ` · ${repuestosDe(x)} con repuestos` : ""}` : "Sin elementos"}
+            {(x.elementos ?? []).length ? `${(x.elementos ?? []).length} ${(x.elementos ?? []).length === 1 ? "elemento" : "elementos"}${repuestosDe(x) ? ` · ${repuestosDe(x)} con repuestos` : ""}` : (sinElementosConfirmados(x) ? "" : "Sin elementos")}
           {:else}
-            {(x.elementos ?? []).length || "Sin elementos"}
+            {(x.elementos ?? []).length || (sinElementosConfirmados(x) ? "" : "Sin elementos")}
           {/if}
+          {#if sinElementosConfirmados(x)}<span class="sub-badge warn" title={AVISO_SIN_ELEMENTOS}>{AVISO_SIN_ELEMENTOS}</span>{/if}
           {#if porRevisar(x)}<span class="sub-badge warn" title="Agregados por un operario con «Otro»">{porRevisar(x)} por revisar</span>{/if}
+          {#if (x.elementos ?? []).length}
+            {@const vida = resumenVidaUtil(x.elementos)}
+            <span class="vida" class:ninguna={!vida.con} title={vida.detalle || "Ningún elemento tiene definido cada cuánto se cambia completo"}>{vida.texto}</span>
+          {/if}
         </span>
       {/if}
       {#if conEquipos}
@@ -129,7 +139,7 @@
           {#if eq}<strong>{eq.tipo}</strong><span class="gris">{eq.det}</span>{:else}<span class="gris">—</span>{/if}
         </span>
       {/if}
-      <span class="gris">{disciplinaLabel(x.disciplina)}</span>
+      {#if conDisciplina}<span class="gris">{disciplinaLabel(x.disciplina)}</span>{/if}
       <span>
         {#if x.activa}
           <span class="sub-badge ok">✓ Activo</span>
@@ -180,6 +190,14 @@
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .vida {
+    flex-basis: 100%;
+    font-size: 12px;
+    color: #52514e;
+  }
+  .vida.ninguna {
+    color: #898781;
   }
   .inactiva,
   .inactiva .gris {

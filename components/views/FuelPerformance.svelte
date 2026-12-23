@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
   import { push } from "svelte-spa-router";
@@ -279,11 +280,11 @@
     <div class="filtros-fechas">
       <label class="field" for="perfFechaInicio">
         <span class="field-lab">Fecha inicio</span>
-        <input id="perfFechaInicio" type="date" bind:value={$fuelDateRange.fechaInicio} />
+        <FechaInput id="perfFechaInicio" bind:value={$fuelDateRange.fechaInicio} />
       </label>
       <label class="field" for="perfFechaFin">
         <span class="field-lab">Fecha fin</span>
-        <input id="perfFechaFin" type="date" bind:value={$fuelDateRange.fechaFin} />
+        <FechaInput id="perfFechaFin" bind:value={$fuelDateRange.fechaFin} />
       </label>
       <button type="button" class="btn-filter" on:click={handleFiltrar}>Filtrar</button>
       <button type="button" class="btn-clear-filter" on:click={handleLimpiarFiltro}>Limpiar filtro</button>

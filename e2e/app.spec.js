@@ -1,6 +1,15 @@
 import { test, expect } from '@playwright/test';
 
 /**
+ * Token con forma de JWT para entrar a la web sin backend (la web no verifica la firma: eso lo hace el
+ * servidor). Reemplaza al antiguo 'mock-token', que la web aceptaba como ADMIN (auditoría H-27).
+ */
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const TOKEN_PRUEBA = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({
+  sub: 'Test User', role: 'ROLE_ADMIN', exp: Math.floor(Date.now() / 1000) + 3600,
+})}.firma-de-prueba`;
+
+/**
  * @description Suite de pruebas e2e para la aplicación Maquinaria Dashboard.
  * Verifica el funcionamiento end-to-end de la aplicación, incluyendo carga, autenticación, navegación y funcionalidades principales.
  * Tests incluidos:
@@ -34,10 +43,10 @@ test.describe('Maquinaria Dashboard', () => {
     await page.goto('/');
 
     // Simular autenticación para pruebas de navegación
-    await page.evaluate(() => {
-      localStorage.setItem('accessToken', 'mock-token');
+    await page.evaluate((token) => {
+      localStorage.setItem('accessToken', token);
       localStorage.setItem('currentUser', JSON.stringify({ name: 'Test User' }));
-    });
+    }, TOKEN_PRUEBA);
 
     // Recargar la página para que se aplique la autenticación
     await page.reload();
@@ -76,10 +85,10 @@ test.describe('Maquinaria Dashboard', () => {
     await page.goto('/');
 
     // Simular autenticación
-    await page.evaluate(() => {
-      localStorage.setItem('accessToken', 'mock-token');
+    await page.evaluate((token) => {
+      localStorage.setItem('accessToken', token);
       localStorage.setItem('currentUser', JSON.stringify({ name: 'Test User' }));
-    });
+    }, TOKEN_PRUEBA);
 
     // Recargar la página para que se aplique la autenticación
     await page.reload();
@@ -111,10 +120,10 @@ test.describe('Maquinaria Dashboard', () => {
     await page.goto('/');
 
     // Simular autenticación
-    await page.evaluate(() => {
-      localStorage.setItem('accessToken', 'mock-token');
+    await page.evaluate((token) => {
+      localStorage.setItem('accessToken', token);
       localStorage.setItem('currentUser', JSON.stringify({ name: 'Test User' }));
-    });
+    }, TOKEN_PRUEBA);
 
     // Recargar la página para que se aplique la autenticación
     await page.reload();
@@ -144,10 +153,10 @@ test.describe('Maquinaria Dashboard', () => {
     await page.goto('/');
 
     // Simular autenticación
-    await page.evaluate(() => {
-      localStorage.setItem('accessToken', 'mock-token');
+    await page.evaluate((token) => {
+      localStorage.setItem('accessToken', token);
       localStorage.setItem('currentUser', JSON.stringify({ name: 'Test User' }));
-    });
+    }, TOKEN_PRUEBA);
 
     // Recargar la página para que se aplique la autenticación
     await page.reload();

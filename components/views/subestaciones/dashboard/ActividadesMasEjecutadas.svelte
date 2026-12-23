@@ -26,7 +26,7 @@
           <button class="enlace" title="Ver sus registros en Ejecuciones" on:click={() => dispatch("ver", f)}>{f.actividadNombre}</button>
           <span class="cifra">
             <strong>{f.ejecutadoTotal}</strong> {f.ejecutadoTotal === 1 ? "registro" : "registros"}
-            · {f.estaciones} {f.estaciones === 1 ? "estación" : "estaciones"}
+            · con cita en {f.estaciones} {f.estaciones === 1 ? "estación" : "estaciones"}
           </span>
         </div>
         <div class="barra"><div style="width:{(f.ejecutadoTotal / max) * 100}%"></div></div>

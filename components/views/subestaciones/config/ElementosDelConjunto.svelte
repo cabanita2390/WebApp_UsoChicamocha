@@ -4,12 +4,24 @@
    * elemento escogiéndolo de los nombres que ya existen en la disciplina (se reutilizan entre
    * conjuntos: "Fusibles" se escribe una vez) o escribiendo uno nuevo. Quitarlo no lo borra: las
    * visitas que ya lo marcaron lo conservan.
+   * Tabla maestra con el detalle debajo de la fila: al abrir un elemento salen sus cuatro preguntas
+   * (¿De quién es? · ¿Qué se mide? · ¿Qué piezas se cambian? · ¿Se pregunta cómo está?) y la frase
+   * de lo que hará el operario.
    */
   import { coincideTexto } from "../../../../utils/opcionesFiltro.js";
-  import { opcionesVidaUtil, UNIDADES } from "../../../../utils/hojaVida.js";
+  import {
+    conjuntosConElemento, medidaDe, problemaMedida, textoVidaUtilDeValor, DESTINOS, destinoTexto, admitePiezaUnica, gruposUsados, resumenElemento,
+  } from "../../../../utils/conjuntoPagina.js";
+  import { confirmacionUnir } from "../../../../utils/porRevisar.js";
+  import SelectVidaUtil from "./SelectVidaUtil.svelte";
+  import PanelRepuestos from "./PanelRepuestos.svelte";
+  import PanelMedidas from "./PanelMedidas.svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { createEventDispatcher } from "svelte";
+  import { push } from "svelte-spa-router";
+  import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
+  import { RUTA_CONFIGURACION } from "../../../../utils/configuracion.js";
 
   const dispatch = createEventDispatcher();
 
@@ -17,6 +29,7 @@
    * [{ elementoId, nombre, pideDetalle, provisional, vida, repuestos }] en el orden en que los ve el operario.
    * vida: cada cuánto se cambia el elemento completo («m6» / «h2000» / «»).
    * repuestos: [{ id, nombre, unidad, vida («m6» / «h2000» / «»), provisional }].
+   * medidas: lo que se mide al marcarlo (D13), ver medidaDe en utils/conjuntoPagina.js.
    */
   export let lista = [];
   /** Nombres de elemento de la disciplina (ItemCatalogoResponse[]), para reutilizarlos. */
@@ -25,47 +38,79 @@
   export let conRepuestos = false;
   /** Nombre del conjunto, para que las explicaciones digan «dentro de Motores». */
   export let conjunto = "";
+  /** Conjunto por par motor-bomba: cada elemento dice de quién es. */
+  export let esPar = false;
+  /** Listas de repuestos compartidas de la disciplina (ListaRepuestosResponse[]). */
+  export let listas = [];
+  /** Todos los conjuntos y el que se edita: para avisar que el nombre de un elemento también está en otros. */
+  export let todos = [];
+  export let conjuntoId = null;
 
   // Lo que había al abrir: si cambia, se avisa que falta Guardar (antes no llegaba al teléfono y no se sabía).
   let inicial = JSON.stringify(lista);
   $: sinGuardar = JSON.stringify(lista) !== inicial;
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-  /** Elemento con los repuestos abiertos (su clave). */
-  let abiertoRep = null;
+  /** Elemento con el detalle abierto (su clave): uno a la vez. */
+  let abierto = null;
   const claveFila = (x) => x.elementoId ?? `nuevo-${x.nombre}`;
+  $: grupos = gruposUsados(lista);
+  $: listasVisibles = (x) => listas.filter((l) => l.activa || String(l.id) === x.listaRepuestosId);
+  // Reactivo: las listas llegan después del primer dibujo; con const la columna Piezas se quedaba en
+  // «Falta elegir la lista» hasta tocar otra cosa (QA 2026-12-17).
+  $: nombreLista = (x) => listas.find((l) => String(l.id) === x.listaRepuestosId)?.nombre ?? "";
   const porRevisarDe = (x) => (x.repuestos ?? []).filter((r) => r.provisional).length;
   /** Repuestos con nombre: una fila vacía recién abierta todavía no cuenta. */
   const nRep = (x) => (x.repuestos ?? []).filter((r) => String(r.nombre ?? "").trim()).length;
 
-  function agregarRepuesto(i) {
-    const copia = [...lista];
-    copia[i] = { ...copia[i], repuestos: [...(copia[i].repuestos ?? []), { id: null, nombre: "", unidad: "unidad", vida: "", provisional: false }] };
-    lista = copia;
-    abiertoRep = claveFila(copia[i]);
-  }
+  const nMed = (x) => (x.medidas ?? []).filter((m) => String(m.nombre ?? "").trim()).length;
 
-  /** Abre los repuestos de un elemento; si no tiene ninguno, deja lista la primera fila para escribir. */
-  function abrirRepuestos(i) {
+  /**
+   * Abre (o cierra) el detalle de un elemento. Desde «+ Agregar» de medidas o de piezas, deja lista la primera fila
+   * para escribir.
+   */
+  function abrir(i, que = null) {
     const k = claveFila(lista[i]);
-    if (abiertoRep === k) {
-      abiertoRep = null;
+    if (abierto === k && !que) {
+      abierto = null;
       return;
     }
-    abiertoRep = k;
-    if (!(lista[i].repuestos ?? []).length) agregarRepuesto(i);
+    abierto = k;
+    const copia = [...lista];
+    if (que === "med" && !(copia[i].medidas ?? []).length) copia[i] = { ...copia[i], medidas: [medidaDe()] };
+    if (que === "rep" && !copia[i].usaLista && !(copia[i].repuestos ?? []).length) {
+      copia[i] = { ...copia[i], repuestos: [{ id: null, nombre: "", unidad: "unidad", vida: "", provisional: false }] };
+    }
+    lista = copia;
   }
+
+  /** «Ver la lista →»: abre la lista elegida en la pestaña Repuestos. */
+  function verLista(x) {
+    const l = listas.find((y) => String(y.id) === x.listaRepuestosId);
+    if (!l) return;
+    if (sinGuardar && !confirm("Hay cambios sin guardar en los elementos. ¿Salir sin guardarlos?")) return;
+    configuracionTab.set("rep");
+    push(`${RUTA_CONFIGURACION}?lista=${l.id}&disciplina=${l.disciplina}`);
+  }
+
+  /** «Usar una lista compartida» o «Piezas propias». */
+  function usarLista(i, si) {
+    const copia = [...lista];
+    copia[i] = { ...copia[i], usaLista: si, listaRepuestosId: si ? (copia[i].listaRepuestosId || String(listas.find((l) => l.activa)?.id ?? "")) : "" };
+    lista = copia;
+  }
+
+  /** Resumen del botón: «3 medidas» o «+ Agregar». */
+  const textoMedidas = (x) => (nMed(x) ? plural(nMed(x), "medida", "medidas") : "+ Agregar");
+  /** Lo de la columna Piezas: la lista, las propias o «+ Agregar». */
+  $: textoPiezas = (x) => (x.usaLista ? (nombreLista(x) ? `Lista: ${nombreLista(x)}` : "Falta elegir la lista") : nRep(x) ? plural(nRep(x), "repuesto", "repuestos") : "+ Agregar");
+  /** Las medidas con algún problema, para avisar antes de Guardar. */
+  $: conProblemas = lista.filter((x) => (x.medidas ?? []).some((m) => String(m.nombre ?? "").trim() && problemaMedida(m)));
 
   function quitarRepuesto(i, j) {
     const copia = [...lista];
     copia[i] = { ...copia[i], repuestos: copia[i].repuestos.filter((_, k) => k !== j) };
     lista = copia;
-  }
-
-  /** «Dejarlo como nuevo»: al guardar queda revisado (el back lo marca así al recibirlo en la lista). */
-  function aceptarRepuesto(i, j) {
-    lista[i].repuestos[j].provisional = false;
-    lista = lista;
   }
 
   /** La lista sin ese repuesto (ya unido con otro en el servidor). */
@@ -76,6 +121,8 @@
   async function unirRepuesto(i, j, destinoId) {
     const origen = lista[i].repuestos[j];
     if (!origen.id || !destinoId) return;
+    const nombreDestino = lista[i].repuestos.find((x) => String(x.id) === String(destinoId))?.nombre ?? "";
+    if (!confirm(confirmacionUnir(origen.nombre, nombreDestino))) return;
     try {
       const destino = await substationAdmin.unirRepuesto(origen.id, Number(destinoId));
       quitarRepuesto(i, j);
@@ -89,7 +136,7 @@
   }
 
   let q = "";
-  let abierto = false;
+  let sugerenciasAbiertas = false;
 
   // Misma comparación que el back: sin mayúsculas, tildes ni espacios de más.
   const clave = (t) =>
@@ -125,7 +172,7 @@
   function agregar(item) {
     lista = [...lista, { pideDetalle: false, provisional: false, ...item }];
     q = "";
-    abierto = false;
+    sugerenciasAbiertas = false;
   }
 
   function agregarEscrito() {
@@ -153,9 +200,9 @@
     if (e.key === "Enter") {
       e.preventDefault();
       if (puedeAgregar) agregarEscrito();
-    } else if (e.key === "Escape" && abierto) {
+    } else if (e.key === "Escape" && sugerenciasAbiertas) {
       e.stopPropagation();
-      abierto = false;
+      sugerenciasAbiertas = false;
     }
   }
 </script>
@@ -168,16 +215,16 @@
   </span>
 
   <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div class="agregar" on:focusout={(e) => !e.currentTarget.contains(e.relatedTarget) && (abierto = false)}>
+  <div class="agregar" on:focusout={(e) => !e.currentTarget.contains(e.relatedTarget) && (sugerenciasAbiertas = false)}>
     <div class="agregar-fila">
       <input class="sub-input" type="text" bind:value={q} placeholder="Nombre del elemento, ej. Borneras de potencia"
         aria-label="Agregar elemento" maxlength="200" autocomplete="off"
-        on:focus={() => (abierto = true)} on:input={() => (abierto = true)} on:keydown={onKeydown} />
+        on:focus={() => (sugerenciasAbiertas = true)} on:input={() => (sugerenciasAbiertas = true)} on:keydown={onKeydown} />
       <button type="button" class="sub-btn-primary btn-agregar" disabled={!puedeAgregar} on:click={agregarEscrito}>
         {textoAgregar}
       </button>
     </div>
-    {#if abierto && sugerencias.length}
+    {#if sugerenciasAbiertas && sugerencias.length}
       <ul class="sugerencias" role="listbox" aria-label="Elementos que ya existen">
         <li class="sug-titulo" aria-hidden="true">Ya existen en otros conjuntos · clic para usarlo</li>
         {#each sugerencias as e (e.id)}
@@ -204,14 +251,16 @@
         <tr>
           <th class="c-orden">Orden</th>
           <th>Elemento</th>
-          {#if conRepuestos}<th class="c-rep">Repuestos</th>{/if}
-          <th class="c-det" title="Al marcarlo en la visita, el operario escribe cómo lo encontró">Pedir cómo está</th>
+          {#if esPar}<th class="c-de">¿De quién es?</th>{/if}
+          <th class="c-rep" title="Lo que el operario mide al marcarlo (ej. la alineación en mm)">Se mide</th>
+          {#if conRepuestos}<th class="c-rep">Piezas</th>{/if}
+          <th class="c-det" title="Al marcarlo en la visita, el operario escribe cómo lo encontró">Pregunta cómo está</th>
           <th class="c-quitar"><span class="sr">Quitar</span></th>
         </tr>
       </thead>
       <tbody>
         {#each lista as x, i (x.elementoId ?? `nuevo-${x.nombre}`)}
-          <tr class="fila" class:abierta={conRepuestos && abiertoRep === claveFila(x)}>
+          <tr class="fila" class:abierta={abierto === claveFila(x)}>
             <td class="c-orden">
               <span class="flechas">
                 <button type="button" aria-label="Subir {x.nombre}" title="Subir" disabled={i === 0} on:click={() => mover(i, -1)}>↑</button>
@@ -220,21 +269,33 @@
             </td>
             <td>
               <span class="nombre">
-                {x.nombre}
+                <button type="button" class="nombre-btn" aria-expanded={abierto === claveFila(x)} aria-label="Detalle de {x.nombre}"
+                  on:click={() => abrir(i)}><span aria-hidden="true">{abierto === claveFila(x) ? "▾" : "▸"}</span> {x.nombre}</button>
                 {#if x.provisional}<span class="sub-badge warn" title="Lo agregó un operario con «Otro». Al guardar queda revisado.">Por revisar</span>{/if}
                 {#if !x.elementoId}<span class="sub-badge neu" title="Se crea al pulsar «Guardar»">Nuevo</span>{/if}
+                {#if x.pasoPropio}<span class="sub-badge neu" title="El celular lo pregunta en su propio paso">Paso propio</span>{/if}
               </span>
+              {#if conRepuestos && textoVidaUtilDeValor(x.vida)}<span class="vida-completo">Cambio total: {textoVidaUtilDeValor(x.vida)}</span>{/if}
+            </td>
+            {#if esPar}
+              <td class="c-de" class:falta={!x.destino}>{destinoTexto(x.destino)}</td>
+            {/if}
+            <td class="c-rep">
+              <button type="button" class="rep-btn" class:vacio={!nMed(x)} class:con-problema={conProblemas.includes(x)}
+                on:click={() => abrir(i, "med")}
+                aria-label={nMed(x) ? `${plural(nMed(x), "medida", "medidas")} de ${x.nombre}` : `Agregar medidas a ${x.nombre}`}>
+                {textoMedidas(x)}
+              </button>
             </td>
             {#if conRepuestos}
               <td class="c-rep">
-                <button type="button" class="rep-btn" class:on={abiertoRep === claveFila(x)} class:vacio={!nRep(x)}
-                  aria-expanded={abiertoRep === claveFila(x)} on:click={() => abrirRepuestos(i)}
-                  aria-label={nRep(x)
-                    ? `${plural(nRep(x), "repuesto", "repuestos")} de ${x.nombre}${porRevisarDe(x) ? `, ${porRevisarDe(x)} por revisar` : ""}`
-                    : `Agregar repuestos a ${x.nombre}`}>
-                  {nRep(x) ? plural(nRep(x), "repuesto", "repuestos") : "+ Agregar"}
-                  {#if porRevisarDe(x)}<span class="sub-badge warn">{porRevisarDe(x)} por revisar</span>{/if}
-                  {#if nRep(x) || abiertoRep === claveFila(x)}<span aria-hidden="true">{abiertoRep === claveFila(x) ? "▴" : "▾"}</span>{/if}
+                <button type="button" class="rep-btn" class:vacio={!x.usaLista && !nRep(x)} on:click={() => abrir(i, "rep")}
+                  aria-label={x.usaLista ? `Piezas de ${x.nombre}: ${textoPiezas(x)}`
+                    : nRep(x)
+                      ? `${plural(nRep(x), "repuesto", "repuestos")} de ${x.nombre}${porRevisarDe(x) ? `, ${porRevisarDe(x)} por revisar` : ""}`
+                      : `Agregar repuestos a ${x.nombre}`}>
+                  {textoPiezas(x)}
+                  {#if !x.usaLista && porRevisarDe(x)}<span class="sub-badge warn">{porRevisarDe(x)} por revisar</span>{/if}
                 </button>
               </td>
             {/if}
@@ -246,65 +307,63 @@
                 on:click={() => quitar(i)}>Quitar</button>
             </td>
           </tr>
-          {#if conRepuestos && abiertoRep === claveFila(x)}
+          {#if abierto === claveFila(x)}
             <tr class="reps-tr">
-              <td colspan="5">
-                <div class="reps">
-                  <span class="reps-titulo">Repuestos de «{x.nombre}»</span>
-                  <span class="sub-field-hint">
-                    Piezas que se cambian en este elemento. En la visita el operario las ve como botones en el paso «Repuestos»,
-                    junto con «Se cambió completo» y «Otro». Los repuestos son opcionales.
-                  </span>
-                  <div class="rep-cab" aria-hidden="true">
-                    <span>Nombre del repuesto</span><span>Se cambia cada</span><span>Unidad</span><span></span>
-                  </div>
-                  <div class="rep rep-completo">
-                    <div class="rep-fila">
-                      <span class="completo-txt">
-                        Se cambió completo («{x.nombre}»)
-                        <span class="sub-field-hint">Cuando el operario cambia el elemento entero.</span>
-                      </span>
-                      <select class="sub-select" bind:value={x.vida} aria-label="Se cambia cada, elemento completo {x.nombre}">
-                        {#each opcionesVidaUtil(x.vida) as o}<option value={o.value}>{o.label}</option>{/each}
+              <td colspan={4 + (esPar ? 1 : 0) + (conRepuestos ? 1 : 0) + 1}>
+                <div class="detalle" role="region" aria-label="Detalle de {x.nombre}">
+                  <div class="pregunta">
+                    <span class="preg-t">{esPar ? "1 · ¿De quién es?" : "1 · ¿Cómo aparece en el celular?"}</span>
+                    {#if esPar}
+                      <select class="sub-select corto" bind:value={x.destino} aria-label="¿De quién es? {x.nombre}">
+                        <option value="">— Falta decirlo</option>
+                        {#each DESTINOS as d}<option value={d.value}>{d.label}</option>{/each}
                       </select>
-                      <span></span><span></span>
-                    </div>
+                      <span class="sub-field-hint">En la visita el operario elige la línea (Motor 1 + Bomba 1); lo de la bomba queda en la hoja de vida de la bomba.</span>
+                    {/if}
+                    {#if admitePiezaUnica(x, esPar)}
+                      <label class="check"><input type="checkbox" bind:checked={x.piezaUnica} />Una sola pieza para motor y bomba</label>
+                      <span class="sub-field-hint">Ejemplo: el acoplamiento. Al elegir sus repuestos el celular no pregunta «¿En cuál?».</span>
+                    {/if}
+                    <label class="check"><input type="checkbox" bind:checked={x.pasoPropio} />¿Tiene su propio paso en el celular?</label>
+                    <span class="sub-field-hint">Ejemplo: la alineación pregunta «¿Se hizo alineación láser?» y luego pide sus medidas.</span>
                   </div>
-                  {#each x.repuestos ?? [] as r, j (r.id ?? `n${j}`)}
-                    <div class="rep" class:revisar={r.provisional}>
-                      {#if r.provisional}
-                        <span class="rep-aviso"><strong>Por revisar:</strong> lo escribió un operario con «Otro». ¿Es uno de los que ya existen?</span>
+                  <div class="pregunta">
+                    <span class="preg-t">2 · ¿Qué se mide?</span>
+                    <PanelMedidas bind:elemento={x} {grupos} />
+                  </div>
+                  {#if conRepuestos}
+                    <div class="pregunta">
+                      <span class="preg-t">3 · ¿Qué piezas se cambian?</span>
+                      <span class="modos" role="radiogroup" aria-label="Piezas de {x.nombre}">
+                        <label class="check"><input type="radio" name="modo-{i}" checked={x.usaLista} on:change={() => usarLista(i, true)} disabled={!listas.length && !x.usaLista} />Usar una lista compartida</label>
+                        <label class="check"><input type="radio" name="modo-{i}" checked={!x.usaLista} on:change={() => usarLista(i, false)} />Piezas propias</label>
+                      </span>
+                      {#if x.usaLista}
+                        <select class="sub-select" bind:value={x.listaRepuestosId} aria-label="Lista de repuestos de {x.nombre}">
+                          <option value="">Elegir lista…</option>
+                          {#each listasVisibles(x) as l (l.id)}
+                            <option value={String(l.id)}>{l.nombre} · la usan {(l.usadaEn ?? []).length} {(l.usadaEn ?? []).length === 1 ? "elemento" : "elementos"}{l.activa ? "" : " (inactiva)"}</option>
+                          {/each}
+                        </select>
+                        {#if nombreLista(x)}<button type="button" class="enlace-lista" on:click={() => verLista(x)}>Ver la lista →</button>{/if}
+                        <label class="sub-field corto">Cambio total, cada…
+                          <SelectVidaUtil bind:value={x.vida} ariaLabel="Se cambia cada, cambio total de {x.nombre}" />
+                        </label>
+                        {#if nRep(x)}<span class="sub-field-hint">Sus {plural(nRep(x), "pieza propia", "piezas propias")} se conservan, pero el celular ofrece las de la lista.</span>{/if}
+                      {:else}
+                        <PanelRepuestos bind:elemento={x} on:unir={(e) => unirRepuesto(i, e.detail.j, e.detail.destinoId)} />
+                        {#if !listas.length}<span class="sub-field-hint">Las listas compartidas se crean en la pestaña Repuestos.</span>{/if}
                       {/if}
-                      <div class="rep-fila">
-                        <!-- svelte-ignore a11y-autofocus -->
-                        <input class="sub-input" bind:value={r.nombre} maxlength="200" placeholder="Ej. Terminal de ojo 4/0"
-                          aria-label="Nombre del repuesto" autofocus={!r.id && !r.nombre} />
-                        {#if r.provisional}
-                          <span class="rep-acciones">
-                            {#if x.repuestos.some((o) => o.id && !o.provisional && o.id !== r.id)}
-                              <select class="sub-select" aria-label="Unir con" on:change={(e) => unirRepuesto(i, j, e.currentTarget.value)}>
-                                <option value="">Es…</option>
-                                {#each x.repuestos.filter((o) => o.id && !o.provisional && o.id !== r.id) as o (o.id)}
-                                  <option value={o.id}>Es «{o.nombre}»</option>
-                                {/each}
-                              </select>
-                            {/if}
-                            <button type="button" class="sub-btn" on:click={() => aceptarRepuesto(i, j)}>Dejarlo como nuevo</button>
-                          </span>
-                        {:else}
-                          <select class="sub-select" bind:value={r.vida} aria-label="Se cambia cada">
-                            {#each opcionesVidaUtil(r.vida) as o}<option value={o.value}>{o.label}</option>{/each}
-                          </select>
-                          <select class="sub-select" bind:value={r.unidad} aria-label="Unidad">
-                            {#each UNIDADES.includes(r.unidad) ? UNIDADES : [...UNIDADES, r.unidad] as u}<option value={u}>{u}</option>{/each}
-                          </select>
-                        {/if}
-                        <button type="button" class="quitar" aria-label="Quitar repuesto {r.nombre}" title="Quitar repuesto"
-                          on:click={() => quitarRepuesto(i, j)}>Quitar</button>
-                      </div>
                     </div>
-                  {/each}
-                  <button type="button" class="sub-btn agregar-rep" on:click={() => agregarRepuesto(i)}>+ Agregar otro repuesto</button>
+                  {/if}
+                  <div class="pregunta">
+                    <span class="preg-t">{conRepuestos ? 4 : 3} · ¿Se pregunta cómo está?</span>
+                    <label class="check"><input type="checkbox" bind:checked={x.pideDetalle} />Sí: al marcarlo, el operario escribe cómo lo encontró (ej. «Con óxido en la tapa»)</label>
+                  </div>
+                  <p class="resumen-elem">{resumenElemento(x, { esPar, conRepuestos, listas })}</p>
+                  {#if conjuntosConElemento(x.elementoId, todos, conjuntoId).length}
+                    <p class="compartido">Este nombre también está en: {conjuntosConElemento(x.elementoId, todos, conjuntoId).join(", ")}. Cambiar el nombre lo cambia allá también.</p>
+                  {/if}
                 </div>
               </td>
             </tr>
@@ -313,14 +372,16 @@
       </tbody>
     </table>
     <ul class="leyenda">
-      <li><strong>Pedir cómo está:</strong> al marcarlo en la visita, el operario escribe cómo lo encontró (ej. «Con óxido en la tapa»).</li>
-      {#if conRepuestos}<li><strong>Repuestos:</strong> piezas que se cambian en ese elemento. Opcionales.</li>{/if}
+      <li>Clic en un elemento para ver y cambiar sus preguntas.</li>
       <li><strong>Quitar</strong> lo saca de este conjunto; las visitas que ya lo marcaron lo conservan.</li>
     </ul>
   {:else}
     <div class="vacio">Todavía no tiene elementos. Escribe el primero arriba y pulsa «Agregar».</div>
   {/if}
 
+  {#if conProblemas.length}
+    <div class="sin-guardar" role="status">Revisa las medidas de {conProblemas.map((x) => `«${x.nombre}»`).join(", ")}: hay algo incompleto que no se puede guardar.</div>
+  {/if}
   {#if sinGuardar}
     <div class="sin-guardar" role="status">Hay cambios sin guardar en los elementos. Llegan al teléfono cuando pulses «Guardar».</div>
   {/if}
@@ -329,6 +390,22 @@
 <style>
   .titulo {
     font-weight: 600;
+  }
+  .enlace-lista {
+    all: unset;
+    cursor: pointer;
+    color: #1f5fae;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .enlace-lista:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
+  }
+  .compartido {
+    margin: 0;
+    font-size: 12.5px;
+    color: #7a5000;
   }
   .n {
     margin-left: 4px;
@@ -436,6 +513,59 @@
   .c-rep {
     width: 150px;
   }
+  .c-de {
+    width: 130px;
+  }
+  .c-de.falta {
+    color: #9a6200;
+  }
+  .nombre-btn {
+    all: unset;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .nombre-btn:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
+  }
+  .detalle {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px 14px 74px;
+  }
+  .pregunta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid #e3e8f0;
+    border-radius: 10px;
+  }
+  .preg-t {
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .modos {
+    display: flex;
+    gap: 16px;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .corto {
+    max-width: 280px;
+  }
+  .resumen-elem {
+    margin: 0;
+    font-size: 13px;
+    color: #3f3e3b;
+    font-style: italic;
+  }
   .c-det {
     width: 110px;
     text-align: center !important;
@@ -483,6 +613,12 @@
     gap: 6px;
     flex-wrap: wrap;
   }
+  .vida-completo {
+    display: block;
+    font-size: 12px;
+    color: #52514e;
+    margin-top: 2px;
+  }
   .quitar {
     all: unset;
     cursor: pointer;
@@ -514,12 +650,6 @@
     border-style: dashed;
     border-color: #9cbde6;
   }
-  .rep-btn.on {
-    border-color: #2a78d6;
-    border-style: solid;
-    background: #e8f1fb;
-    color: #1f5fae;
-  }
   .rep-btn:focus-visible,
   .flechas button:focus-visible,
   .quitar:focus-visible {
@@ -530,59 +660,9 @@
     padding: 0;
     background: #f7f9fd;
   }
-  .reps {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px 14px 74px;
-  }
-  .reps-titulo {
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .rep-cab,
-  .rep-fila {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 150px 110px 56px;
-    gap: 8px;
-    align-items: center;
-  }
-  .rep-cab {
-    font-size: 11.5px;
-    color: #6b6a66;
-  }
-  .rep {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .rep-completo {
-    padding-bottom: 6px;
-    border-bottom: 1px solid #e3e8f0;
-  }
-  .completo-txt {
-    display: flex;
-    flex-direction: column;
-    font-size: 13px;
-  }
-  .rep.revisar {
-    padding: 8px 10px;
-    border-radius: 8px;
+  .rep-btn.con-problema {
+    border-color: #e0b54d;
     background: #fdf8ec;
-    border: 1px solid #f0e0bd;
-  }
-  .rep-acciones {
-    grid-column: 2 / 4;
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .rep-aviso {
-    font-size: 12px;
-    color: #7a5000;
-  }
-  .agregar-rep {
-    align-self: flex-start;
   }
   .leyenda {
     margin: 2px 0 0;

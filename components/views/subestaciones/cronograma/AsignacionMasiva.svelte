@@ -1,8 +1,9 @@
 <script>
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { MESES, MESES_LARGOS } from "../../../../config/subestaciones.js";
   import { opcionesDisciplina } from "../../../../stores/disciplinas.js";
-  import { PRESETS, mesesDePreset, mesCerrado, paresAsignacion } from "../../../../utils/cronograma.js";
+  import { PRESETS, mesesDePreset, mesCerrado, paresAsignacion, AYUDA_SIN_MES } from "../../../../utils/cronograma.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
 
   export let anio;
@@ -13,7 +14,7 @@
   export let estaciones = [];
   /** Citas vigentes del año (publicadas y borrador) para contar duplicados. */
   export let citasVigentes = [];
-  /** { modo?, disciplina, actividadId?, actividadIds?, estacionIds, meses } */
+  /** { modo?, disciplina, actividadId?, actividadIds?, estacionIds, meses, sinMes? } */
   export let inicial = {};
 
   const dispatch = createEventDispatcher();
@@ -37,6 +38,9 @@
   let sq = "";
   let st = [...(inicial.estacionIds ?? [])];
   let meses = [...(inicial.meses ?? [])];
+  // «Sin mes fijo» excluye los meses: la cita se hace cuando se pueda, hasta el 31/12.
+  let sinMes = !!inicial.sinMes && !mesCerrado(anio, null, hoy);
+  $: mesesConteo = sinMes ? [null] : meses;
   let preset = "";
   let desde = 1;
   let enviando = false;
@@ -62,7 +66,7 @@
   $: todasDeDisciplina = deDisciplina.length > 0 && deDisciplina.every((a) => actIds.includes(a.id));
   $: conteo = elegidas.reduce(
     (t, a) => {
-      const c = paresAsignacion(citasVigentes, a.id, st, meses);
+      const c = paresAsignacion(citasVigentes, a.id, st, mesesConteo);
       return { nuevas: t.nuevas + c.nuevas, duplicadas: t.duplicadas + c.duplicadas };
     },
     { nuevas: 0, duplicadas: 0 },
@@ -70,10 +74,11 @@
   $: ok = conteo.nuevas > 0 && !enviando;
   $: soloWeb = elegidas.filter((a) => !a.capturaMovilHabilitada);
   $: nombreEstaciones = st.length === 1 ? (estaciones.find((s) => s.id === st[0])?.nombre ?? "1 estación") : `${st.length} estaciones`;
+  $: cuando = sinMes ? "sin mes fijo" : `${meses.length} ${meses.length === 1 ? "mes" : "meses"}`;
   $: resumen = porEstacion
-    ? `${nombreEstaciones} · ${actIds.length} ${actIds.length === 1 ? "actividad" : "actividades"} × ${meses.length} ${meses.length === 1 ? "mes" : "meses"}`
+    ? `${nombreEstaciones} · ${actIds.length} ${actIds.length === 1 ? "actividad" : "actividades"} × ${cuando}`
     : seleccionada
-      ? `${seleccionada.nombre} · ${st.length} estaciones × ${meses.length} meses`
+      ? `${seleccionada.nombre} · ${st.length} estaciones × ${cuando}`
       : "Elija una actividad";
   // El orden de las secciones sigue el modo; los meses van siempre al final.
   $: secciones = porEstacion ? ["estaciones", "actividades"] : ["actividades", "estaciones"];
@@ -111,6 +116,7 @@
   function aplicarPreset(nombre, desdeMes = desde) {
     const p = PRESETS.find((x) => x[0] === nombre);
     preset = nombre;
+    sinMes = false;
     meses = p ? mesesDePreset(p[1], desdeMes, anio, hoy) : meses;
   }
 
@@ -123,7 +129,7 @@
     st = st.includes(id) ? st.filter((x) => x !== id) : [...st, id];
     // D2: con una sola estación marcada, su frecuencia base preselecciona los meses
     // (solo si todavía no se eligió una frecuencia ni meses a mano).
-    if (st.length === 1 && !preset && !meses.length) {
+    if (st.length === 1 && !preset && !meses.length && !sinMes) {
       const frec = estaciones.find((s) => s.id === st[0])?.frecuenciaBase;
       const p = PRESETS.find((x) => x[2] === frec);
       if (p) aplicarPreset(p[0]);
@@ -133,7 +139,16 @@
   function toggleMes(m) {
     if (mesCerrado(anio, m, hoy)) return;
     preset = "";
+    sinMes = false;
     meses = meses.includes(m) ? meses.filter((x) => x !== m) : [...meses, m];
+  }
+
+  function toggleSinMes() {
+    sinMes = !sinMes;
+    if (sinMes) {
+      meses = [];
+      preset = "";
+    }
   }
 
   async function asignar() {
@@ -143,7 +158,7 @@
     // El backend asigna una actividad por llamada: una por cada actividad que tenga algo nuevo
     // (las que ya están completas en el cronograma no se envían). Repetir es seguro (lo que ya
     // existe se omite), así que si una falla se puede volver a intentar.
-    const enviar = elegidas.filter((a) => paresAsignacion(citasVigentes, a.id, st, meses).nuevas > 0);
+    const enviar = elegidas.filter((a) => paresAsignacion(citasVigentes, a.id, st, mesesConteo).nuevas > 0);
     const total = { creadas: 0, omitidasDuplicadas: 0, omitidasMesCerrado: 0, omitidasEstacionInactiva: 0 };
     const hechas = [];
     try {
@@ -152,7 +167,7 @@
           anio,
           actividadId: a.id,
           estacionIds: st,
-          meses: [...meses].sort((x, y) => x - y),
+          ...(sinMes ? { meses: [], sinMes: true } : { meses: [...meses].sort((x, y) => x - y) }),
         });
         for (const k of Object.keys(total)) total[k] += r?.[k] ?? 0;
         hechas.push(a);
@@ -177,7 +192,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="velo" on:click={() => dispatch("close")}></div>
-<aside class="drawer" role="dialog" aria-label="Asignación masiva">
+<aside class="drawer" role="dialog" aria-modal="true" aria-label="Asignación masiva" use:atraparFoco>
   <div class="head">
     <div>
       <div class="t">Asignación masiva</div>
@@ -211,7 +226,7 @@
             {/each}
           </div>
           <div class="fila">
-            <input class="inp flex" bind:value={q} placeholder="Buscar actividad…" />
+            <input class="inp flex" bind:value={q} placeholder="Buscar actividad…" aria-label="Buscar actividad" />
             {#if porEstacion}
               <button class="chip" class:on={todasDeDisciplina} disabled={!deDisciplina.length} on:click={marcarDisciplina}>
                 {todasDeDisciplina ? "Desmarcar todas" : "Marcar todas"}
@@ -242,7 +257,7 @@
       {:else}
         <section>
           <div class="sec entre"><span>{i + 1} · Estaciones</span><span class="normal">{st.length} seleccionadas</span></div>
-          <input class="inp" bind:value={sq} placeholder="Buscar estación…" />
+          <input class="inp" bind:value={sq} placeholder="Buscar estación…" aria-label="Buscar estación" />
           <div class="atajos">
             {#each atajos as a}
               <button class="chip" class:on={a.on} on:click={() => (st = [...a.ids])}>{a.l}</button>
@@ -261,7 +276,7 @@
     {/each}
 
     <section>
-      <div class="sec entre"><span>3 · Meses</span><span class="normal">{meses.length} seleccionados</span></div>
+      <div class="sec entre"><span>3 · Meses</span><span class="normal">{sinMes ? "Sin mes fijo" : `${meses.length} seleccionados`}</span></div>
       <div class="fila wrap">
         <div class="seg chico">
           {#each PRESETS as [l]}
@@ -282,6 +297,15 @@
             disabled={cerrado} on:click={() => toggleMes(m)}>{l}</button>
         {/each}
       </div>
+      {#if !mesCerrado(anio, null, hoy)}
+        <label class="sin-mes" class:on={sinMes} title={AYUDA_SIN_MES}>
+          <input type="checkbox" checked={sinMes} on:change={toggleSinMes} />
+          <span>
+            <strong>Sin mes fijo</strong>
+            <span class="sin-mes-ayuda">{AYUDA_SIN_MES}</span>
+          </span>
+        </label>
+      {/if}
     </section>
 
     <div class="resumen">
@@ -413,6 +437,29 @@
     background: #fff;
     font-weight: 600;
     box-shadow: 0 1px 2px rgba(11, 11, 11, 0.1);
+  }
+  .sin-mes {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 8px 10px;
+    border: 1px solid rgba(11, 11, 11, 0.12);
+    border-radius: 8px;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .sin-mes.on {
+    border-color: #2a78d6;
+    background: #f1f6fd;
+  }
+  .sin-mes > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sin-mes-ayuda {
+    font-size: 11.5px;
+    color: #52514e;
   }
   .n {
     color: #898781;

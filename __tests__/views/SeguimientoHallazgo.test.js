@@ -115,4 +115,50 @@ describe('SeguimientoHallazgo', () => {
       asignadoAId: null, paraCualquiera: true,
     })));
   });
+
+  it('«¿Qué actividad?» con varias de la disciplina: hay que elegir, no se adivina por el nombre', async () => {
+    substationAdmin.listarActividades.mockResolvedValue([
+      { id: 1, nombre: 'Corrección hallazgos civiles', disciplina: 'CIVIL', activa: true },
+      { id: 2, nombre: 'Pintura muros', disciplina: 'CIVIL', activa: true },
+    ]);
+    substationAdmin.crearOrden.mockResolvedValue({ id: 5, consecutivo: 'OT-EB-00005' });
+    const { container } = render(SeguimientoHallazgo, { ejecucion: hallazgo({ estado: 'ABIERTO' }) });
+
+    await fireEvent.click(screen.getByText('Crear orden de trabajo'));
+    await screen.findByRole('option', { name: 'Elegir actividad…' });
+    await fireEvent.input(screen.getByPlaceholderText(/Qué hay que hacer/), { target: { value: 'Sellar' } });
+    const crear = screen.getByRole('button', { name: 'Crear orden' });
+    expect(crear.disabled).toBe(true);
+    const actividad = container.ownerDocument.querySelectorAll('[aria-label="Crear orden de trabajo"] select')[1];
+    await fireEvent.change(actividad, { target: { value: '2' } });
+    await fireEvent.click(crear);
+    await waitFor(() => expect(substationAdmin.crearOrden).toHaveBeenCalledWith(expect.objectContaining({ actividadId: 2 })));
+  });
+
+  it('«Otra (escribirla)» envía la actividad escrita, de un solo uso, sin actividadId', async () => {
+    substationAdmin.crearOrden.mockResolvedValue({ id: 5, consecutivo: 'OT-EB-00005' });
+    const { container } = render(SeguimientoHallazgo, { ejecucion: hallazgo({ estado: 'ABIERTO' }) });
+
+    await fireEvent.click(screen.getByText('Crear orden de trabajo'));
+    await screen.findByRole('option', { name: 'Otra (escribirla)…' });
+    const actividad = container.ownerDocument.querySelectorAll('[aria-label="Crear orden de trabajo"] select')[1];
+    await fireEvent.change(actividad, { target: { value: 'otra' } });
+    expect(screen.getByText(/Se usa solo en esta orden/)).toBeTruthy();
+    await fireEvent.input(screen.getByPlaceholderText(/Qué hay que hacer/), { target: { value: 'Cambiarla' } });
+    const crear = screen.getByRole('button', { name: 'Crear orden' });
+    expect(crear.disabled).toBe(true); // falta escribir la actividad
+    await fireEvent.input(screen.getByLabelText('Actividad escrita'), { target: { value: '  Cambio de la válvula de pie ' } });
+    await fireEvent.click(crear);
+
+    await waitFor(() => expect(substationAdmin.crearOrden).toHaveBeenCalledWith(expect.objectContaining({
+      actividadId: null, actividadTexto: 'Cambio de la válvula de pie',
+    })));
+  });
+
+  it('sin actividades en la disciplina, abre en «Otra (escribirla)»', async () => {
+    substationAdmin.listarActividades.mockResolvedValue([{ id: 20, nombre: 'Termografía', disciplina: 'ELECTRICO', activa: true }]);
+    render(SeguimientoHallazgo, { ejecucion: hallazgo({ estado: 'ABIERTO' }) });
+    await fireEvent.click(screen.getByText('Crear orden de trabajo'));
+    expect(await screen.findByLabelText('Actividad escrita')).toBeTruthy();
+  });
 });

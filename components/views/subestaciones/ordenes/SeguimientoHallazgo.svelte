@@ -180,7 +180,7 @@
     background: #f7f7f6;
   }
   .gris {
-    color: #898781;
+    color: #5f5e5a;
     font-size: 12.5px;
     margin: 0;
   }

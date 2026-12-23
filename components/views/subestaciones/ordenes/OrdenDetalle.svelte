@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../../../shared/FechaInput.svelte";
   /**
    * Detalle de una orden de trabajo: el hallazgo (antes) junto a la visita que lo corrigió
    * (después), la verificación y la línea de tiempo.
@@ -11,10 +12,10 @@
   import { ui } from "../../../../stores/ui.js";
   import { disciplinaLabel } from "../../../../config/subestaciones.js";
   import { RESULTADO, fechaCorta, fechaHora } from "../../../../utils/cronograma.js";
-  import { ORDEN_ESTADO, PRIORIDAD, isoLocal } from "../../../../utils/ordenes.js";
+  import { ORDEN_ESTADO, PRIORIDAD, isoLocal, fechaLimiteInvalida, fechaDMA } from "../../../../utils/ordenes.js";
   import Loader from "../../../shared/Loader.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
-  import SubestacionEjecucionDetalleModal from "../../../shared/SubestacionEjecucionDetalleModal.svelte";
+  import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   export let id;
 
@@ -39,6 +40,7 @@
   let texto = "";
   let edicion = null;
   let operarios = [];
+  $: fechaInvalida = !!edicion && fechaLimiteInvalida(edicion.fechaLimite, o?.fechaLimite, hoy, maximo);
   let registro = null;
 
   async function cargar() {
@@ -66,8 +68,11 @@
         fechaLimite: o.fechaLimite,
         asignadoAId: o.paraCualquiera ? "cualquiera" : String(o.asignadoAId),
         instrucciones: o.instrucciones,
+        // La versión que se vio al abrir: si otro supervisor la cambia mientras tanto, el servidor
+        // responde 409 en vez de pisar sus cambios (auditoría S-03).
+        version: o.version,
       };
-      substationAdmin.operarios().then((r) => (operarios = r)).catch(() => {});
+      substationAdmin.operarios().then((r) => (operarios = r)).catch(() => flash("No se pudo cargar la lista de operarios", { error: true }));
     }
   }
 
@@ -198,7 +203,8 @@
               </select>
             </label>
             <label class="sub-field">Fecha límite
-              <input class="sub-input" type="date" min={hoy} max={maximo} bind:value={edicion.fechaLimite} />
+              <FechaInput class="sub-input" min={hoy} max={maximo} bind:value={edicion.fechaLimite} />
+              {#if edicion.fechaLimite}<span class="sub-field-hint">Fecha elegida: {fechaCorta(edicion.fechaLimite)} (día/mes/año)</span>{/if}
             </label>
             <label class="sub-field">Asignada a
               <select class="sub-select" bind:value={edicion.asignadoAId}>
@@ -213,8 +219,9 @@
           </label>
           <div class="acciones">
             <button class="sub-btn" on:click={() => (accion = null)}>Cancelar</button>
-            <button class="sub-btn-primary" disabled={ocupado || !edicion.instrucciones.trim() || edicion.fechaLimite < hoy || edicion.fechaLimite > maximo} on:click={guardarEdicion}>Guardar cambios</button>
+            <button class="sub-btn-primary" disabled={ocupado || !edicion.instrucciones.trim() || fechaInvalida} on:click={guardarEdicion}>Guardar cambios</button>
           </div>
+          {#if fechaInvalida}<div class="sub-field-error" role="alert">La nueva fecha límite debe estar entre hoy y {fechaDMA(maximo)}</div>{/if}
         </div>
       {:else}
         {@const cfg = {
@@ -266,7 +273,7 @@
 {/if}
 
 {#if registro}
-  <SubestacionEjecucionDetalleModal ejecucion={registro} on:close={() => (registro = null)} on:verOrden={() => (registro = null)} />
+  <EjecucionPagina volverTexto="Volver a la orden" ejecucion={registro} on:close={() => (registro = null)} on:verOrden={() => (registro = null)} />
 {/if}
 
 <style>

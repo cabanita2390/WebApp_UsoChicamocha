@@ -1,4 +1,5 @@
 <script>
+  import { activa } from "../../../../utils/teclado.js";
   /**
    * Dashboard de Estaciones › vista «Hoja de vida»: las cifras de la hoja de vida de cada estación
    * (las mismas del detalle: equipos, visitas, hallazgos abiertos, repuestos por cambiar) en una
@@ -92,7 +93,7 @@
     <div class="sub-th" style="grid-template-columns:{cols}">
       <ThOrden campo="nombre" {orden} on:orden={ordenar}>Estación</ThOrden>
       <ThOrden campo="equipos" dirInicial="desc" der {orden} on:orden={ordenar}>Equipos</ThOrden>
-      <ThOrden campo="atencion" dirInicial="desc" {orden} on:orden={ordenar} title="Equipos con un hallazgo abierto o un repuesto vencido">Necesitan atención</ThOrden>
+      <ThOrden campo="atencion" dirInicial="desc" {orden} on:orden={ordenar} title="Equipos con un hallazgo abierto, un repuesto vencido o la alineación fuera de tolerancia">Necesitan atención</ThOrden>
       <ThOrden campo="hallazgos" dirInicial="desc" der {orden} on:orden={ordenar}>Hallazgos</ThOrden>
       <ThOrden campo="repuestos" dirInicial="desc" {orden} on:orden={ordenar}>Repuestos por cambiar</ThOrden>
       <ThOrden campo="sin" dirInicial="desc" der {orden} on:orden={ordenar} title="Equipos sin ninguna visita en el año">Sin visitas</ThOrden>
@@ -103,7 +104,7 @@
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
       <div class="sub-tr clickable" class:vacia={!f.cifras} style="grid-template-columns:{cols}" role="button" tabindex="0"
         title="Ver la hoja de vida de {f.estacionNombre}"
-        on:click={() => dispatch("abrir", f.estacionId)} on:keydown={(e) => e.key === "Enter" && dispatch("abrir", f.estacionId)}>
+        on:click={() => dispatch("abrir", f.estacionId)} on:keydown={(e) => activa(e) && dispatch("abrir", f.estacionId)}>
         <span class="estacion">
           <span class="nombre">{f.estacionNombre}</span>
           {#if f.estacionTipo}<span class="tipo">{tipoLabel(f.estacionTipo)}</span>{/if}
@@ -140,8 +141,8 @@
   </div>
   <div class="leyenda">
     <span>Lo que necesita atención va primero. Clic en una estación para ver su hoja de vida, equipo por equipo.</span>
-    <span><strong>Necesitan atención:</strong> equipos con un hallazgo abierto o un repuesto que ya pasó su fecha de cambio. <strong>Sin visitas:</strong> nadie ha revisado sus equipos este año.</span>
-    <span><strong>Sin equipos cargados:</strong> los de uno por estación (Transformador, Subestación…) aparecen con la primera visita; los motores y gabinetes se cargan en Configuración › Conjuntos y equipos.</span>
+    <span><strong>Necesitan atención:</strong> equipos con un hallazgo abierto, un repuesto que ya pasó su fecha de cambio o la última alineación fuera de tolerancia. <strong>Sin visitas:</strong> nadie ha revisado sus equipos este año.</span>
+    <span><strong>Sin equipos cargados:</strong> los de uno por estación (Transformador, Subestación…) aparecen con la primera visita; los motores y gabinetes se cargan en Configuración › Estaciones.</span>
   </div>
 </div>
 

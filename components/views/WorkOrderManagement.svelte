@@ -32,7 +32,6 @@
   }
 
   async function handleExecuteOrder(event) {
-    isExecuting = true;
     try {
       await data.executeWorkOrder(event.detail);
       const orderNumber = orderToExecute.order.consecutive || '?????';
@@ -61,7 +60,7 @@
         <BotonExcel claves="ordenes-maquinaria" />
       </div>
       <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-        <DataGrid
+        <DataGrid mensajeVacio="No hay órdenes de trabajo para mostrar."
           columns={workOrderColumns}
           data={workOrderInfo.data}
           totalElements={workOrderInfo.totalElements}
@@ -81,7 +80,7 @@
 {#if showExecuteModal}
   <ExecuteOrderModal
     workOrder={orderToExecute}
-    isSubmitting={isExecuting}
+    bind:isSubmitting={isExecuting}
     on:cancel={() => showExecuteModal = false}
     on:execute={handleExecuteOrder}
   />

@@ -1,9 +1,12 @@
 <script>
+  import AyudaTermino from "../../../shared/AyudaTermino.svelte";
+  import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { TIPOS_ESTACION, FRECUENCIAS } from "../../../../config/subestaciones.js";
   import { disciplinas, usaElementos } from "../../../../stores/disciplinas.js";
+  import SubsistemasEstacion from "./SubsistemasEstacion.svelte";
 
   /**
    * "est" | "act" | "elem" (elemento). Los conjuntos ya no usan este modal: tienen su propia página
@@ -131,15 +134,22 @@
   }
 
   function onKeydown(e) {
-    if (e.key === "Escape") cerrar();
+    if (e.key === "Escape") cierreAccidental();
+  }
+
+  // H-29: Escape o un clic afuera ya no borran lo escrito; con cambios solo cierran «Cancelar» o «×».
+  const fInicial = JSON.stringify(f);
+  $: sucio = JSON.stringify(f) !== fInicial;
+  function cierreAccidental() {
+    if (!sucio) cerrar();
   }
 </script>
 
 <svelte:window on:keydown={onKeydown} />
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-<div class="sub-overlay" on:click|self={cerrar}>
-  <div class="sub-modal" role="dialog" aria-modal="true" aria-label={titulo}>
+<div class="sub-overlay" on:click|self={cierreAccidental}>
+  <div class="sub-modal" role="dialog" aria-modal="true" aria-label={titulo} use:atraparFoco>
     <div class="sub-modal-head">
       <span class="sub-modal-title">{titulo}</span>
       <button class="sub-modal-x" aria-label="Cerrar" on:click={cerrar}>×</button>
@@ -151,7 +161,7 @@
       </label>
 
       {#if esItem}
-        <label class="sub-field">Disciplina
+        <label class="sub-field">Disciplina<AyudaTermino termino="disciplina" />
           <select class="sub-select" bind:value={f.disciplina} disabled={disciplinaBloqueada}>
             {#each opcionesDisc as o}<option value={o.value}>{o.label}</option>{/each}
           </select>
@@ -168,12 +178,16 @@
               {#each TIPOS_ESTACION as o}<option value={o.value}>{o.label}</option>{/each}
             </select>
           </label>
-          <label class="sub-field">Frecuencia base
+          <label class="sub-field">Frecuencia base<AyudaTermino termino="frecuenciaBase" />
             <select class="sub-select" bind:value={f.frecuenciaBase}>
               {#each FRECUENCIAS as o}<option value={o.value}>{o.label}</option>{/each}
             </select>
           </label>
         </div>
+        <!-- Solo al editar: los subsistemas son de una estación que ya existe (y solo sirven con hoja de vida por equipo). -->
+        {#if editando && $disciplinas.some((d) => d.usaEquipos)}
+          <SubsistemasEstacion estacion={registro} />
+        {/if}
       {:else}
         <label class="sub-field">Nombre corto
           <input class="sub-input" bind:value={f.nombreCorto} placeholder="Ej. Pintura muros" />
@@ -181,7 +195,7 @@
             Se muestra en las celdas del Cronograma ({f.nombreCorto.trim().length}/24). Si se deja vacío, se recorta el nombre.
           </span>
         </label>
-        <label class="sub-field">Disciplina
+        <label class="sub-field">Disciplina<AyudaTermino termino="disciplina" />
           <select class="sub-select" bind:value={f.disciplina} disabled={disciplinaBloqueada}>
             {#each opcionesDisc as o}<option value={o.value}>{o.label}</option>{/each}
           </select>

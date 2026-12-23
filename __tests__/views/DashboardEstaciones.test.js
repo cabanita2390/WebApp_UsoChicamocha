@@ -132,7 +132,7 @@ describe('DashboardEstaciones', () => {
     expect(ayalas.querySelector('.sub-badge.estado')).toBeNull(); // el año no lleva semáforo (sí criticidad)
     expect(ayalas.children[2].textContent.trim()).toBe('1'); // atrasada: 4 vencidas, 3 ejecutadas
     expect(ayalas.children[3].textContent.replace(/\s+/g, ' ').trim()).toBe('3 · 0 · 4'); // mantenimiento · inspección · total
-    expect(ayalas.children[4].textContent.trim()).toMatch(/^(Alto|Medio|Bajo)$/);
+    expect(ayalas.children[4].textContent.trim()).toBe('Pocos datos'); // menos de 10 registros del año: sin escala
     expect(ayalas.children[5].textContent.trim()).toBe('1 · 25% del total');
     expect(clan.children[1].textContent).toContain('Sin citas en 2026');
     expect(clan.children[5].textContent.trim()).toBe('—');
@@ -177,7 +177,7 @@ describe('DashboardEstaciones', () => {
     expect(ayalas.querySelector('.marca').style.left).toBe('50%'); // raya: cuánto del mes ha pasado
     expect(ayalas.children[3].textContent.trim()).toBe('2');        // pendientes del mes
     expect(ayalas.children[4].textContent.trim()).toBe('1 · 33% del total');
-    expect(clan.querySelector('.sub-badge').textContent).toBe('▼ 10% · Atrasado');
+    expect(clan.querySelector('.sub-badge').textContent).toBe('▼ 10% · Va por debajo del ritmo');
     expect(monquira.children[1].textContent).toContain('Sin citas este mes');
 
     // Tarjetas propias del mes: 3 de 14 citas con la mitad del mes ya pasada (15 de 30 días)
@@ -237,14 +237,14 @@ describe('DashboardEstaciones', () => {
     // Mes en curso con semáforo: 0 de 2 con la mitad del mes ya pasada
     expect(screen.getByText('Septiembre (mes en curso)')).toBeTruthy();
     expect(screen.getByText('0 de 2')).toBeTruthy();
-    expect(screen.getByText('▼ 0% · Atrasado')).toBeTruthy();
+    expect(screen.getByText('▼ 0% · Va por debajo del ritmo')).toBeTruthy();
     // Sin KPI de hallazgos abiertos en el detalle: lo pendiente se ve en la pestaña Órdenes de trabajo.
     expect(screen.queryByText('Hallazgos abiertos')).toBeNull();
 
     // Cita por cita: 4 publicadas (sin la del borrador ni la de otra estación)
     expect(screen.getByText('✓ Ejecutada')).toBeTruthy();
     expect(screen.getByText('✕ No ejecutada')).toBeTruthy();
-    expect(screen.getByText('⧗ En curso')).toBeTruthy();
+    expect(screen.getByText('⧗ Pendiente (mes actual)')).toBeTruthy();
     expect(screen.getByText('○ Programada')).toBeTruthy();
 
     // Actividades más intervenidas, de más a menos
@@ -481,12 +481,21 @@ describe('DashboardEstaciones', () => {
 
     expect(await screen.findByText('Estaciones intervenidas')).toBeTruthy();
     expect(screen.getByText('Ejecutado')).toBeTruthy();
-    expect(screen.getByText('Criticidad')).toBeTruthy();
+    expect(screen.getByText('Intervenciones')).toBeTruthy();
     expect(screen.getByText('Actividades más ejecutadas')).toBeTruthy();
     expect(screen.getByText('Pintura muros')).toBeTruthy();
     expect(screen.queryByText('Sin registros')).toBeNull();
     await fireEvent.click(screen.getByText('Pintura muros'));
     expect(get(ejecucionesFiltroInicial)).toEqual({ actividadId: 10, fechaInicio: '2026-01-01', fechaFin: '2026-12-31' });
+  });
+
+  it('si las actividades más ejecutadas no cargan, lo dice en vez de mostrar el top vacío (H-28)', async () => {
+    disciplinaFiltro.set('');
+    substationAdmin.resumenPorActividad.mockRejectedValueOnce(new Error('El servidor no está disponible'));
+    render(DashboardEstaciones);
+
+    expect(await screen.findByText('No se pudo cargar las actividades más ejecutadas')).toBeTruthy();
+    expect(screen.queryByText('Actividades más ejecutadas')).toBeNull();
   });
 
   it('detalle eléctrico: elementos de esa estación y del año del detalle', async () => {
