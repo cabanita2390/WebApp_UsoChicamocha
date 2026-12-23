@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import { jwtDecode } from "jwt-decode";
+import { olvidarUltimaRuta } from "../utils/preferencias.js";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
@@ -24,6 +25,19 @@ function setSession(accessToken, refreshToken, decodedPayload, archivosToken) {
   localStorage.setItem('userRole', userRole);
 
   return { name: decodedPayload.sub, role: userRole };
+}
+
+/**
+ * Al terminar una sesión (salir, sesión vencida o token inválido) se vuelve al inicio y se olvida la última sección:
+ * si no, la URL (#/subestaciones/configuracion/conjunto/2) sobrevive y el siguiente login, quizá de otro usuario u otro
+ * rol, reabre esa misma página (front-test, 2026-12-23). replaceState no dispara hashchange: el Router se desmonta al
+ * mostrar el login y al montarse de nuevo lee la URL limpia.
+ */
+function olvidarRuta() {
+  olvidarUltimaRuta(typeof localStorage !== 'undefined' ? localStorage : null);
+  if (typeof window !== 'undefined' && window.location.hash && window.location.hash !== '#/') {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/`);
+  }
 }
 
 // Helper function to clear session data
@@ -118,6 +132,7 @@ function createAuthStore() {
     } catch (error) {
       console.error("Refresh token failed:", error);
       clearSession();
+      olvidarRuta();
       set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
       return false;
     }
@@ -169,12 +184,7 @@ function createAuthStore() {
     },
     logout: () => {
       clearSession();
-      // Sin esto, la URL (#/users) sobrevive al logout y el siguiente login, quizá de otro
-      // usuario u otro rol, abre esa misma página. replaceState no dispara hashchange: el
-      // Router ya se desmontó y al montarse de nuevo lee la URL limpia.
-      if (typeof window !== 'undefined' && window.location.hash && window.location.hash !== '#/') {
-        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/`);
-      }
+      olvidarRuta();
       stopTokenRefreshMonitor();
       set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
     },
@@ -211,6 +221,7 @@ function createAuthStore() {
             // Nunca se escribe el token en la consola (H-27).
             console.warn('checkAuth: el token guardado no es válido, se cierra la sesión');
             clearSession();
+            olvidarRuta();
             set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
             return false;
         }

@@ -217,6 +217,14 @@ describe('auth store', () => {
       expect(window.location.hash).toBe('#/');
       expect(window.location.search).toBe('?x=1');
     });
+
+    /**
+     * @test Al entrar de nuevo, quizá otro usuario, no se reabre la última sección de la sesión anterior (2026-12-23).
+     */
+    it('olvida la última sección', () => {
+      auth.logout();
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith('ultimaRuta');
+    });
   });
 
   /**
@@ -333,6 +341,20 @@ describe('auth store', () => {
       const storeState = get(auth);
       expect(storeState.isAuthenticated).toBe(false);
     });
+
+    /**
+     * @test Un token guardado que no sirve cierra la sesión y no deja la página abierta (front-test 2026-12-23).
+     */
+    it('con un token inválido vuelve la URL al inicio y olvida la última sección', async () => {
+      window.history.replaceState(null, '', '/#/subestaciones/configuracion/conjunto/2');
+      localStorageMock.getItem.mockReturnValue('invalidToken');
+      jwtDecode.mockImplementation(() => { throw new Error('Invalid token'); });
+
+      await auth.checkAuth();
+
+      expect(window.location.hash).toBe('#/');
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith('ultimaRuta');
+    });
   });
 
   /**
@@ -397,6 +419,20 @@ describe('auth store', () => {
       expect(localStorageMock.removeItem).toHaveBeenCalledWith('accessToken');
       const storeState = get(auth);
       expect(storeState.isAuthenticated).toBe(false);
+    });
+
+    /**
+     * @test La sesión vencida que no se puede renovar tampoco deja la página abierta (front-test 2026-12-23).
+     */
+    it('si no se puede renovar vuelve la URL al inicio', async () => {
+      window.history.replaceState(null, '', '/#/subestaciones/configuracion/tipo-equipo/15');
+      localStorageMock.getItem.mockReturnValue('refreshToken');
+      global.fetch.mockResolvedValue({ ok: false, status: 400, text: () => Promise.resolve('Invalid refresh token') });
+
+      await auth.refreshToken();
+
+      expect(window.location.hash).toBe('#/');
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith('ultimaRuta');
     });
   });
 });
