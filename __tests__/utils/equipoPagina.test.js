@@ -169,4 +169,26 @@ describe('tipo según el lugar del equipo (prueba del tipo al límite 2026-12-23
     ]);
     expect(loQueDejaDePreguntarse(null, nuevo, discs)).toEqual([]);
   });
+  it('ponerle tipo a un equipo que no tenía también quita lo del conjunto que el tipo no trae', () => {
+    const discs = [{ codigo: 'ELECTRICO', nombre: 'Eléctrico' }, { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }];
+    const nuevo = { componentes: [{ descripcion: 'Rodamientos', disciplinas: ['ELECTRICO'] }] };
+    const motores = { id: 6, disciplina: 'ELECTRICO', elementos: [
+      { nombre: 'rodamientos' }, { nombre: 'Borneras' }, { nombre: 'Alineación láser', pasoPropio: true }] };
+    expect(loQueDejaDePreguntarse(null, nuevo, discs, [motores])).toEqual([
+      { codigo: 'ELECTRICO', nombre: 'Eléctrico', componentes: ['Borneras'] },
+    ]);
+    // Al quitarle el tipo vuelve lo del conjunto: no deja de preguntarse nada que el conjunto tenga.
+    expect(loQueDejaDePreguntarse(nuevo, null, discs, [motores])).toEqual([]);
+    // Un tipo sin nada en esa disciplina no cambia lo que se pregunta en ella.
+    expect(loQueDejaDePreguntarse(null, { componentes: [{ descripcion: 'Sello', disciplinas: ['ELECTROMECANICO'] }] }, discs, [motores])).toEqual([]);
+  });
+  it('en una línea, a un motor no se le cuenta lo de la bomba y lo de los dos se conserva', () => {
+    const discs = [{ codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }];
+    const par = { id: 11, disciplina: 'ELECTROMECANICO', esPar: true, elementos: [
+      { nombre: 'Motor eléctrico', destino: 'MOTOR' }, { nombre: 'Sello mecánico', destino: 'BOMBA' }, { nombre: 'Empaque', destino: 'AMBOS' }] };
+    const nuevo = { componentes: [{ descripcion: 'Eje', disciplinas: ['ELECTROMECANICO'] }] };
+    expect(loQueDejaDePreguntarse(null, nuevo, discs, [par], 'MOTOR')).toEqual([
+      { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico', componentes: ['Motor eléctrico'] },
+    ]);
+  });
 });

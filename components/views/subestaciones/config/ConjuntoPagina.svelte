@@ -526,7 +526,7 @@
             {#if gruposDelTipo.length}
               <div class="del-tipo" role="group" aria-label="Vienen de tipos de equipo">
                 <span class="sec-sub">Vienen de tipos de equipo</span>
-                <span class="sub-field-hint">Se editan en el tipo, no aquí. Guardar los elementos de este conjunto no los toca.</span>
+                <span class="sub-field-hint">Se editan en el tipo, no aquí. A un equipo con uno de estos tipos se le pregunta lo de su tipo; la lista de arriba es para los equipos sin tipo{conjunto.esPar ? ", más lo que es de la línea (los dos, pieza única y paso propio)" : " (y lo de paso propio)"}.</span>
                 {#each gruposDelTipo as g (g.tipoEquipoId)}
                   <div class="del-tipo-grupo">
                     <button type="button" class="enlace-tipo" on:click={() => push(rutaTipoEquipo(g.tipoEquipoId))}>{g.nombre} →</button>

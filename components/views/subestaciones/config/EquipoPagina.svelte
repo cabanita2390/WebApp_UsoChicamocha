@@ -73,7 +73,8 @@
   $: tiposVisibles = tiposParaLugar(tipos, fichaBase?.rolPar, tipoBase);
   $: noCuadra = tipoNoCuadra(tipoElegido, fichaBase?.rolPar);
   $: tipoAnterior = tipos.find((t) => String(t.id) === tipoBase) ?? null;
-  $: dejaDePreguntarse = tipo !== tipoBase ? loQueDejaDePreguntarse(tipoAnterior, tipoElegido, $disciplinas) : [];
+  $: dejaDePreguntarse = tipo !== tipoBase ? loQueDejaDePreguntarse(tipoAnterior, tipoElegido, $disciplinas,
+    conjuntos.filter((c) => Object.values(dondeBase).includes(String(c.id))), fichaBase?.rolPar) : [];
   $: estacion = estaciones.find((s) => String(s.id) === String(ficha.estacionId));
   $: compartido = (equipo?.disciplinas ?? []).length > 1;
 
@@ -416,8 +417,9 @@
         {#if noCuadra}<div class="sub-field-error" role="alert">{noCuadra}</div>{/if}
         {#if dejaDePreguntarse.length}
           <div class="aviso-cambio" role="status">
-            Con este cambio, en las visitas ya no se pregunta por:
+            Con este cambio, en las visitas ya no se pregunta a este equipo por:
             <ul>{#each dejaDePreguntarse as g (g.codigo)}<li><strong>{g.nombre}:</strong> {g.componentes.join(", ")}</li>{/each}</ul>
+            {#if tipoElegido}Si algo hace falta, agrégalo al tipo: a un equipo con tipo se le pregunta lo de su tipo, no lo del conjunto.{/if}
             Lo que ya se registró en visitas anteriores se conserva en su hoja de vida.
           </div>
         {/if}

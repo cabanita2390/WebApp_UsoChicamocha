@@ -246,18 +246,34 @@ export function tipoNoCuadra(tipo, rolPar) {
  * Lo que deja de preguntarse en las visitas al cambiar de tipo: los componentes del tipo anterior que no están (con
  * el mismo nombre y disciplina) en el nuevo. [{ codigo, nombre, componentes: ["Rodamientos", …] }], en el orden de
  * `disciplinas`.
+ *
+ * `suyos`: los conjuntos donde aparece el equipo (con sus elementos propios) y `rolPar`, su lugar en la línea. Con un
+ * tipo que tiene componentes en la disciplina, lo del conjunto deja de preguntarse (una sola fuente por equipo,
+ * CatalogoElementos.paraEquipo del backend): ponerle tipo a un equipo que no tenía también quita cosas, y se avisa.
  */
-export function loQueDejaDePreguntarse(antes, nuevo, disciplinas) {
-    if (!antes) return [];
+export function loQueDejaDePreguntarse(antes, nuevo, disciplinas, suyos = [], rolPar = null) {
     return (disciplinas ?? [])
         .map((d) => {
-            const quedan = new Set((nuevo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo)).map((c) => clave(c.descripcion)));
+            const conjunto = suyos.find((c) => c.disciplina === d.codigo);
+            const quedan = new Set(loQueSePregunta(nuevo, d.codigo, conjunto, rolPar).map(clave));
             return {
                 codigo: d.codigo,
                 nombre: d.nombre,
-                componentes: (antes.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo) && !quedan.has(clave(c.descripcion)))
-                    .map((c) => c.descripcion),
+                componentes: loQueSePregunta(antes, d.codigo, conjunto, rolPar).filter((n) => !quedan.has(clave(n))),
             };
         })
         .filter((g) => g.componentes.length);
+}
+
+/** Los nombres de lo que se le pregunta en una disciplina a un equipo de ese tipo en ese conjunto. */
+function loQueSePregunta(tipo, codigo, conjunto, rolPar) {
+    const delTipo = (tipo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(codigo)).map((c) => c.descripcion);
+    const deLosDos = (e) => !e.destino || e.destino === "AMBOS";
+    const propios = (conjunto?.elementos ?? [])
+        .filter((e) => e.tipoEquipoId == null)
+        .filter((e) => !(conjunto.esPar && rolPar && !deLosDos(e) && e.destino !== rolPar))
+        .filter((e) => !delTipo.length || e.pasoPropio || e.piezaUnica || (conjunto.esPar && deLosDos(e)))
+        .map((e) => e.nombre);
+    const ya = new Set(delTipo.map(clave));
+    return [...delTipo, ...propios.filter((n) => !ya.has(clave(n)))];
 }
