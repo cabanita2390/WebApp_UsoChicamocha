@@ -134,7 +134,9 @@ describe('OrdenesTrabajo', () => {
     await fireEvent.click(screen.getByText('✓ Verificar y cerrar'));
     const cerrar = screen.getByRole('button', { name: 'Verificar y cerrar' });
     expect(cerrar.disabled).toBe(true); // sin observación no se puede
+    expect(screen.getByText('Escribe esto para poder «Verificar y cerrar».')).toBeTruthy(); // y lo dice
     await fireEvent.input(screen.getByPlaceholderText(/revisado en sitio/), { target: { value: 'Quedó sellada.' } });
+    expect(screen.queryByText(/Escribe esto para poder/)).toBeNull();
     await fireEvent.click(cerrar);
 
     await waitFor(() => expect(substationAdmin.cerrarOrden).toHaveBeenCalledWith(2, 'Quedó sellada.'));

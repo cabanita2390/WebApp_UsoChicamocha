@@ -230,9 +230,10 @@
           anular: { l: "Por qué se anula", ph: "Ej.: lo corrigió el contratista de la obra.", b: "Anular orden", f: anular, cls: "sub-btn-danger" },
         }[accion]}
         <div class="form">
-          <label class="sub-field">{cfg.l}
+          <label class="sub-field">{cfg.l} <span class="obligatorio">· obligatorio</span>
             <textarea rows="3" maxlength="2000" bind:value={texto} placeholder={cfg.ph}></textarea>
           </label>
+          {#if !texto.trim()}<span class="gris falta" role="status">Escribe esto para poder «{cfg.b}».</span>{/if}
           {#if accion === "anular"}<span class="gris">El hallazgo vuelve a quedar abierto: se puede resolver sin orden o crearle otra.</span>{/if}
           <div class="acciones">
             <button class="sub-btn" on:click={() => (accion = null)}>Cancelar</button>
@@ -393,8 +394,17 @@
     flex: 1;
     min-width: 160px;
   }
-  .verde {
+  /* Solo habilitado: con !important el botón se veía activo aunque estuviera deshabilitado (faltaba la observación). */
+  .verde:not(:disabled) {
     background: #006300 !important;
+  }
+  .verde:disabled {
+    background: #9bbf9b !important;
+    cursor: not-allowed;
+  }
+  .obligatorio {
+    font-weight: 400;
+    color: #8a5a00;
   }
   .form {
     display: flex;

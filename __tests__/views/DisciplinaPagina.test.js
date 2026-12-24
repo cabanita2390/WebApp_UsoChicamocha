@@ -136,6 +136,8 @@ describe('Página de una disciplina', () => {
     expect(screen.queryByText('Motor-Bomba')).toBeNull();
     expect(screen.getByText('1 por revisar')).toBeTruthy();
     expect(screen.getByText('Sin elementos')).toBeTruthy();
+    // Con los elementos que vienen de los tipos: también cuentan como lo que el operario marca.
+    expect(substationAdmin.listarConjuntos).toHaveBeenCalledWith({ conTipos: true });
 
     await fireEvent.click(screen.getByText('Gabinetes de control'));
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/conjunto/21');

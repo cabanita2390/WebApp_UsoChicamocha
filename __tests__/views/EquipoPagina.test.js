@@ -123,6 +123,21 @@ describe('Página de un equipo', () => {
     expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ subsistemaId: null, rolPar: '' });
   });
 
+  it('de un equipo a «nuevo» sin salir de la página: empieza de cero, sin el tipo ni los conjuntos del anterior', async () => {
+    substationAdmin.listarConjuntos.mockResolvedValue(CONJUNTOS.map((c) => (c.id === 23 ? { ...c, esPar: true } : c)));
+    const { component } = abrir('70', 'seccion=tipo');
+    expect(await screen.findByText('Rodamiento')).toBeTruthy();
+    querystring.set('estacion=1');
+    component.$set({ params: { id: 'nuevo' } });
+    await screen.findByText('Crear equipo');
+    expect(screen.getByLabelText('Nombre').value).toBe('');
+    // Con el Motor 1 quedaba su conjunto por par (Motor-Bomba) y el lugar no ofrecía «Válvula».
+    await waitFor(() => expect(screen.getByLabelText('Línea de bombeo').querySelectorAll('option').length).toBeGreaterThan(1));
+    await fireEvent.change(screen.getByLabelText('Línea de bombeo'), { target: { value: '5' } });
+    const lugares = [...screen.getByLabelText(/Lugar en la línea/).querySelectorAll('option')].map((o) => o.textContent.trim());
+    expect(lugares).toContain('Válvula');
+  });
+
   it('Piezas y mantenimiento: muestra lo del tipo y cambiarlo manda solo el tipo nuevo', async () => {
     abrir('70', 'seccion=tipo');
     expect(await screen.findByText('Rodamiento')).toBeTruthy();
