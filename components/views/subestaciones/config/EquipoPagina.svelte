@@ -97,6 +97,8 @@
 
   $: fichaSucia = cambio(ficha, fichaBase);
   $: tipoSucio = tipo !== tipoBase || cambio(quitados, quitadosBase);
+  /** Lo que lleva «Componentes» del F18 (V75: un componente puede ser solo para el celular). */
+  $: componentesF18 = (tipoElegido?.componentes ?? []).filter((c) => c.saleEnF18 !== false);
   $: gruposTipo = componentesPorDisciplina(tipoElegido, $disciplinas);
   $: dondeSucio = cambio(donde, dondeBase);
   $: hayCambios = fichaSucia || tipoSucio || dondeSucio;
@@ -431,10 +433,10 @@
           <div class="dos-tablas">
             <div>
               <span class="mini-t">Componentes</span>
-              {#if tipoElegido.componentes?.length}
+              {#if componentesF18.length}
                 <table class="tabla">
                   <thead><tr><th>Código</th><th>Descripción</th><th>Cantidad</th></tr></thead>
-                  <tbody>{#each tipoElegido.componentes as c (c.id)}<tr><td>{c.codigo ?? "—"}</td><td>{c.descripcion}</td><td>{c.cantidad ?? "—"}</td></tr>{/each}</tbody>
+                  <tbody>{#each componentesF18 as c (c.id)}<tr><td>{c.codigo ?? "—"}</td><td>{c.descripcion}</td><td>{c.cantidad ?? "—"}</td></tr>{/each}</tbody>
                 </table>
               {:else}<span class="gris">Sin componentes: la sección sale vacía, como el papel.</span>{/if}
             </div>

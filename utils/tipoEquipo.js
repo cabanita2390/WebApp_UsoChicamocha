@@ -41,6 +41,8 @@ export const componentesDe = (t, codigos = []) =>
             disciplinas: [...(c.disciplinas ?? [])],
             pideDetalle: !!c.pideDetalle,
             pasoPropio: !!c.pasoPropio,
+            // V75: false = solo se pregunta en la visita («Válvulas mariposa» es la válvula entera, no una pieza del papel).
+            saleEnF18: c.saleEnF18 !== false,
             vida: vidaUtilAValor(c),
             repuestos: (c.repuestos ?? []).map((r) => ({
                 id: r.id ?? null, nombre: r.nombre ?? "", unidad: r.unidad ?? "unidad", vida: vidaUtilAValor(r), provisional: !!r.provisional,
@@ -74,7 +76,7 @@ export const preventivoDe = (t) =>
 
 
 export const componenteVacio = (codigos = []) => ({
-    uid: `n${++contador}`, id: null, codigo: "", descripcion: "", cantidad: "", disciplinas: [], pideDetalle: false, pasoPropio: false,
+    uid: `n${++contador}`, id: null, codigo: "", descripcion: "", cantidad: "", disciplinas: [], pideDetalle: false, pasoPropio: false, saleEnF18: true,
     vida: "", repuestos: [], medidasPor: Object.fromEntries(codigos.map((d) => [d, { medidas: [] }])),
 });
 export const preventivoVacio = () => ({ id: null, actividad: "", periodicidad: "", materiales: "", repuestoId: "", periodicidadRepuesto: "", repuestoNombre: "" });
@@ -94,6 +96,8 @@ export const cuerpoComponentes = (filas) =>
             // Con paso propio el celular no pide cómo está (2026-12-23).
             pideDetalle: !c.pasoPropio && !!c.pideDetalle,
             pasoPropio: !!c.pasoPropio,
+            // Sin ninguna casilla solo puede salir en el F18.
+            saleEnF18: c.saleEnF18 !== false || !(c.disciplinas ?? []).length,
             ...valorAVidaUtil(c.vida),
             repuestos: (c.repuestos ?? [])
                 .filter((r) => texto(r.nombre))

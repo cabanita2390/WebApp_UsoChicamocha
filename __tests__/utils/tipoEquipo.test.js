@@ -50,12 +50,20 @@ describe('utils/tipoEquipo', () => {
     const [imp] = cuerpoComponentes([...filas, componenteVacio(CODIGOS)]);
     expect(cuerpoComponentes([...filas, componenteVacio(CODIGOS)])).toHaveLength(2);
     expect(imp).toEqual({
-      id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: true, pasoPropio: false,
+      id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: true, pasoPropio: false, saleEnF18: true,
       vidaUtilMeses: null, vidaUtilHoras: 20000,
       repuestos: [{ id: 12, nombre: '6313-C3', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: 5000 }],
       // Solo la medida de la disciplina marcada, con su disciplina y sin id.
       medidas: [{ disciplina: 'ELECTROMECANICO', nombre: 'Temperatura', tipo: 'NUMERO', grupo: null, unidad: '°C', minimo: 0, maximo: 90, entero: false }],
     });
+  });
+
+  it('«Sale en el F18»: se lee y se envía; sin ninguna casilla vuelve a salir (si no, no se vería en ningún lado)', () => {
+    const [m] = componentesDe({ componentes: [{ id: 9, descripcion: 'Válvulas mariposa', disciplinas: ['ELECTROMECANICO'], saleEnF18: false }] }, CODIGOS);
+    expect(m.saleEnF18).toBe(false);
+    expect(cuerpoComponentes([m])[0].saleEnF18).toBe(false);
+    expect(cuerpoComponentes([{ ...m, disciplinas: [] }])[0].saleEnF18).toBe(true);
+    expect(componentesDe(TIPO, CODIGOS)[0].saleEnF18).toBe(true);
   });
 
   it('marcar una disciplina suma sus medidas; los repuestos sin nombre no se envían y la vida en meses se envía en meses', () => {

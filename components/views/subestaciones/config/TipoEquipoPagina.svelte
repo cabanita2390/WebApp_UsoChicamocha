@@ -350,7 +350,13 @@
                       {#if !c.pasoPropio}
                         <label class="check"><input type="checkbox" bind:checked={c.pideDetalle} />Al marcarlo, el operario escribe cómo lo encontró</label>
                       {/if}
+                      {#if c.disciplinas.length}
+                        <label class="check"><input type="checkbox" bind:checked={c.saleEnF18} />Sale en «Componentes» del F18</label>
+                      {/if}
                     </div>
+                    {#if c.disciplinas.length && !c.saleEnF18}
+                      <span class="sub-field-hint">Solo se pregunta en la visita. Sirve cuando es el equipo entero y no una pieza del papel, como «Válvulas mariposa».</span>
+                    {/if}
                     {#if c.pasoPropio}
                       <span class="sub-field-hint">En su propio paso el celular solo pide sus medidas: no pregunta cómo está ni ofrece estos repuestos. Los repuestos sirven aquí para la periodicidad del preventivo en el F18.</span>
                     {/if}
@@ -374,7 +380,7 @@
         </tbody>
       </table>
       <button type="button" class="sub-btn agregar" on:click={() => (componentes = [...componentes, componenteVacio(codigosEq)])}>+ Agregar componente</button>
-      <span class="sub-field-hint">La cantidad es texto, como en el papel: «5 vueltas de ½" × 28 cm». Las casillas dicen en qué disciplinas el operario ve el componente; sin casillas solo sale en el F18.</span>
+      <span class="sub-field-hint">La cantidad es texto, como en el papel: «5 vueltas de ½" × 28 cm». Las casillas dicen en qué disciplinas el operario ve el componente; sin casillas solo sale en el F18. Si no debe salir en el F18, desmárcalo en su «Detalle».</span>
       {#if errores.componentes}<div class="sub-field-error" role="alert">{errores.componentes}</div>{/if}
       {#if !esNuevo}
         <p class="uso">{#if nEquipos}Lo usan {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"}{#if usadoEn.length}{" "}en: {textoUsadoEn(usadoEn, disciplinaLabel)}{/if}.{:else}Ningún equipo lo usa todavía.{/if}</p>

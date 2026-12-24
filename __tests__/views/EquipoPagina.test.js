@@ -151,6 +151,15 @@ describe('Página de un equipo', () => {
     expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ tipoEquipoId: 4, serie: 'M-1' });
   });
 
+  it('V75: «Componentes» muestra lo que sale en el F18; lo que es solo del celular queda en «¿Qué componentes tiene?»', async () => {
+    const soloCelular = { id: 9, descripcion: 'Válvulas mariposa', disciplinas: ['ELECTRICO'], saleEnF18: false };
+    substationAdmin.listarTiposEquipo.mockResolvedValue([{ ...TIPOS[0], componentes: [...TIPOS[0].componentes, soloCelular] }, TIPOS[1]]);
+    abrir('70', 'seccion=tipo');
+    expect(await screen.findByRole('cell', { name: 'Rodamiento' })).toBeTruthy();
+    expect(screen.queryByRole('cell', { name: 'Válvulas mariposa' })).toBeNull();
+    expect(screen.getByText(/Válvulas mariposa/)).toBeTruthy();
+  });
+
   it('V74: los componentes del tipo salen por disciplina con «Lo tiene»; lo desmarcado va en componentesQuitados', async () => {
     abrir('70', 'seccion=tipo');
     const grupo = await screen.findByRole('group', { name: 'Lo que tiene este equipo' });
