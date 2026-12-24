@@ -22,7 +22,7 @@
   import {
     ROLES, rolDe, clonar, componentesDe, preventivoDe, componenteVacio, preventivoVacio, cuerpoComponentes, cuerpoPreventivo,
     problemaComponentes, problemaPreventivo, repuestosConVida, repuestosDeComponentes, gruposPeriodicidad, avisoQuitarDisciplina, seCambia, conDisciplina, cuantasMedidas,
-    textoUsadoEn, esChoqueDeTipo,
+    textoUsadoEn, esChoqueDeTipo, cambiosDeFuente,
   } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
@@ -77,6 +77,7 @@
     : "Es la plantilla de sus equipos: un cambio aquí se ve en el F18 y en el celular de todos.";
   $: nEquipos = tipo?.equipos ?? 0;
   $: usadoEn = tipo?.usadoEn ?? [];
+  $: fuente = cambiosDeFuente(componentesBase, componentes, usadoEn);
   $: columnas = 5 + conEquipos.length + 1;
 
   function aplicar(t) {
@@ -378,7 +379,14 @@
       {#if !esNuevo}
         <p class="uso">{#if nEquipos}Lo usan {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"}{#if usadoEn.length}{" "}en: {textoUsadoEn(usadoEn, disciplinaLabel)}{/if}.{:else}Ningún equipo lo usa todavía.{/if}</p>
         {#if confirmando}
-          <div class="confirma" role="alert">Este cambio se verá en {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"} en su próxima sincronización.</div>
+          <div class="confirma" role="alert">Este cambio se verá en {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"} en su próxima sincronización.
+            {#each fuente.pasanAlTipo as d (d)}
+              <p><strong>{disciplinaLabel(d)}:</strong> hasta ahora se les pregunta lo del conjunto; con este cambio se les pregunta lo que marcaste aquí y lo propio del conjunto deja de salirles. Revisa que no falte ningún componente.</p>
+            {/each}
+            {#each fuente.vuelvenAlConjunto as d (d)}
+              <p><strong>{disciplinaLabel(d)}:</strong> este tipo queda sin componentes marcados; se les vuelve a preguntar lo del conjunto.</p>
+            {/each}
+          </div>
         {/if}
       {/if}
     </div>
@@ -566,6 +574,7 @@
     font-size: 13px;
     color: #52514e;
   }
+  .confirma p { margin: 6px 0 0; }
   .confirma {
     padding: 8px 12px;
     border: 1px solid #f0e0bd;

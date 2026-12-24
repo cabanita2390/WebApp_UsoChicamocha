@@ -109,7 +109,10 @@ describe('Página de un tipo de equipo', () => {
 
     // Tiene equipos: antes de guardar pide confirmar.
     expect(substationAdmin.actualizarTipoEquipo).not.toHaveBeenCalled();
-    expect(screen.getByText('Este cambio se verá en 2 equipos en su próxima sincronización.')).toBeTruthy();
+    const confirma = screen.getByText(/Este cambio se verá en 2 equipos en su próxima sincronización/);
+    // Primera casilla en Eléctrico: esos equipos dejan de preguntar lo del conjunto. Electromecánico ya tenía: no cambia.
+    expect(confirma.textContent).toMatch(/Eléctrico:.*lo propio del conjunto deja de salirles/);
+    expect(confirma.textContent).not.toContain('Electromecánico:');
     await fireEvent.click(screen.getByText('Sí, guardar'));
 
     await waitFor(() => expect(substationAdmin.actualizarTipoEquipo).toHaveBeenCalledWith(3, {
@@ -128,6 +131,14 @@ describe('Página de un tipo de equipo', () => {
     expect(screen.getByText('Ningún equipo lo usa todavía.')).toBeTruthy();
     await fireEvent.click(screen.getByText('Guardar componentes'));
     await waitFor(() => expect(substationAdmin.actualizarTipoEquipo).toHaveBeenCalled());
+  });
+
+  it('al quitar la última casilla de una disciplina se avisa que vuelve lo del conjunto', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    abrir('3');
+    await fireEvent.click(await screen.findByLabelText('Impulsor en Electromecánico'));
+    await fireEvent.click(screen.getByText('Guardar componentes'));
+    expect(screen.getByText(/Este cambio se verá/).textContent).toMatch(/Electromecánico:.*se les vuelve a preguntar lo del conjunto/);
   });
 
   it('«Cancelar» en la confirmación no guarda', async () => {

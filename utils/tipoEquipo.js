@@ -237,3 +237,17 @@ export function elementosPorTipo(elementos, tipos = []) {
     }
     return [...grupos.values()];
 }
+
+/**
+ * Las disciplinas donde, al guardar los componentes, los equipos del tipo cambian de fuente (una sola por equipo,
+ * CatalogoElementos.paraEquipo del backend): con la primera casilla dejan de preguntarse los elementos del conjunto; al
+ * quitar la última vuelven. Solo donde el tipo tiene equipos (`usadoEn`). { pasanAlTipo: [codigo], vuelvenAlConjunto: [codigo] }
+ */
+export function cambiosDeFuente(antes, ahora, usadoEn) {
+    const con = (lista, d) => (lista ?? []).some((c) => (c.disciplinas ?? []).includes(d));
+    const usadas = [...new Set((usadoEn ?? []).filter((u) => u.equipos > 0).map((u) => u.disciplina))];
+    return {
+        pasanAlTipo: usadas.filter((d) => !con(antes, d) && con(ahora, d)),
+        vuelvenAlConjunto: usadas.filter((d) => con(antes, d) && !con(ahora, d)),
+    };
+}
