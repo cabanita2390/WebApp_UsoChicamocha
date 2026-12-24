@@ -90,6 +90,7 @@
   }
 
   let form = buildInitialForm(initialRow);
+  const formInicial = JSON.stringify(form);
   let facturaFile = null;
   let isSubmitting = false;
   let errorMessage = "";
@@ -196,7 +197,13 @@
   // se deja como decorativo (role="presentation"): el "equivalente de teclado"
   // real es este atajo + el botón "Cancelar"/"×", ya accesibles.
   function handleKeydown(event) {
-    if (event.key === "Escape") handleClose();
+    if (event.key === "Escape") cierreAccidental();
+  }
+
+  // H-29: Escape o un clic afuera ya no borran lo escrito; con cambios solo cierran «Cancelar» o «×».
+  $: sucio = JSON.stringify(form) !== formInicial || !!facturaFile;
+  function cierreAccidental() {
+    if (!sucio) handleClose();
   }
 
   async function handleSubmit(event) {
@@ -248,7 +255,7 @@
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <!-- svelte-ignore a11y-click-events-have-key-events -->
-<div class="modal-overlay" role="presentation" on:click={handleClose}>
+<div class="modal-overlay" role="presentation" on:click={cierreAccidental}>
   <div
     class="modal-content"
     role="dialog"

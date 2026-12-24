@@ -105,7 +105,7 @@
     </div>
 
     <div class="fuel-table-wrap">
-      <DataGrid {columns} data={purchases.data} showDeleteButton={false} />
+      <DataGrid mensajeVacio="No hay compras para mostrar." {columns} data={purchases.data} showDeleteButton={false} />
     </div>
   {/if}
 </div>

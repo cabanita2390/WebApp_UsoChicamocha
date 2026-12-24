@@ -1,15 +1,25 @@
 import { writable } from 'svelte/store';
 import { jwtDecode } from "jwt-decode";
+import { olvidarUltimaRuta } from "../utils/preferencias.js";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
+/** El rol sale del token firmado por el servidor ("ROLE_ADMIN" o "[ROLE_ADMIN]"), no de lo guardado en el navegador. */
+export function rolDelToken(decodedPayload) {
+  return (decodedPayload?.role || '').replace(/[\[\]']+/g, '').replace('ROLE_', '');
+}
+
 // Helper function to manage tokens and user data
-function setSession(accessToken, refreshToken, decodedPayload) {
-  const userRole = (decodedPayload.role || '').replace(/[\[\]']+/g, '').replace('ROLE_', '');
+function setSession(accessToken, refreshToken, decodedPayload, archivosToken) {
+  const userRole = rolDelToken(decodedPayload);
   
   localStorage.setItem('accessToken', accessToken);
   if (refreshToken) {
     localStorage.setItem('refreshToken', refreshToken);
+  }
+  // Credencial para ver archivos de /uploads (ver conAccesoArchivo en api.js).
+  if (archivosToken) {
+    localStorage.setItem('archivosToken', archivosToken);
   }
   localStorage.setItem('userName', decodedPayload.sub);
   localStorage.setItem('userRole', userRole);
@@ -17,10 +27,24 @@ function setSession(accessToken, refreshToken, decodedPayload) {
   return { name: decodedPayload.sub, role: userRole };
 }
 
+/**
+ * Al terminar una sesión (salir, sesión vencida o token inválido) se vuelve al inicio y se olvida la última sección:
+ * si no, la URL (#/subestaciones/configuracion/conjunto/2) sobrevive y el siguiente login, quizá de otro usuario u otro
+ * rol, reabre esa misma página (front-test, 2026-12-23). replaceState no dispara hashchange: el Router se desmonta al
+ * mostrar el login y al montarse de nuevo lee la URL limpia.
+ */
+function olvidarRuta() {
+  olvidarUltimaRuta(typeof localStorage !== 'undefined' ? localStorage : null);
+  if (typeof window !== 'undefined' && window.location.hash && window.location.hash !== '#/') {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/`);
+  }
+}
+
 // Helper function to clear session data
 function clearSession() {
   localStorage.removeItem('accessToken');
   localStorage.removeItem('refreshToken');
+  localStorage.removeItem('archivosToken');
   localStorage.removeItem('userName');
   localStorage.removeItem('userRole');
 }
@@ -99,7 +123,7 @@ function createAuthStore() {
       const newAccessToken = data.accessToken;
       const newDecodedPayload = jwtDecode(newAccessToken);
 
-      const currentUser = setSession(newAccessToken, storedRefreshToken, newDecodedPayload);
+      const currentUser = setSession(newAccessToken, storedRefreshToken, newDecodedPayload, data.archivosToken);
       set({ isAuthenticated: true, currentUser, isRefreshing: false });
 
       console.log(`✅ Token refrescado proactivamente. Próxima renovación en ~5min`);
@@ -108,6 +132,7 @@ function createAuthStore() {
     } catch (error) {
       console.error("Refresh token failed:", error);
       clearSession();
+      olvidarRuta();
       set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
       return false;
     }
@@ -137,15 +162,15 @@ function createAuthStore() {
         const newRefreshToken = data.refreshToken;
         const decodedPayload = jwtDecode(accessToken);
 
-        const userRole = (decodedPayload.role || '').replace(/[\[\]']+/g, '').replace('ROLE_', '');
+        const userRole = rolDelToken(decodedPayload);
 
-        // Web: ADMIN, SUPERVISOR_OPERATIVO, ALMACEN (panel de combustibles). OPERARIO solo usa app móvil.
-        const allowedRoles = ['ADMIN', 'SUPERVISOR_OPERATIVO', 'ALMACEN'];
+        // Los roles del sistema son 3: ADMIN y SUPERVISOR_OPERATIVO usan la web; OPERARIO solo la app móvil.
+        const allowedRoles = ['ADMIN', 'SUPERVISOR_OPERATIVO'];
         if (!allowedRoles.includes(userRole)) {
           return { success: false, error: 'Acceso denegado. Usa la app móvil 📱' };
         }
 
-        const currentUser = setSession(accessToken, newRefreshToken, decodedPayload);
+        const currentUser = setSession(accessToken, newRefreshToken, decodedPayload, data.archivosToken);
         set({ isAuthenticated: true, currentUser, isRefreshing: false });
 
         // 🔄 NUEVO: Inicia monitor de refresh automático
@@ -159,28 +184,20 @@ function createAuthStore() {
     },
     logout: () => {
       clearSession();
+      olvidarRuta();
       stopTokenRefreshMonitor();
       set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
     },
     checkAuth: async () => {
         const token = localStorage.getItem('accessToken');
-        console.log('checkAuth: token present:', !!token);
         if (!token) {
             set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
             return false;
         }
 
-        // Allow mock token for testing
-        if (token === 'mock-token') {
-            console.log('checkAuth: using mock token for testing');
-            set({ isAuthenticated: true, currentUser: { name: 'Test User', role: 'ADMIN' }, isRefreshing: false });
-            return true;
-        }
-
         try {
             const decodedPayload = jwtDecode(token);
             const isExpired = decodedPayload.exp * 1000 < Date.now();
-            console.log('checkAuth: token expired:', isExpired);
 
             if (isExpired) {
                 update(store => ({ ...store, isRefreshing: true }));
@@ -188,7 +205,8 @@ function createAuthStore() {
                 return await refreshToken();
             }
 
-            const userRole = localStorage.getItem('userRole');
+            // Auditoría H-27: el rol viene del token; localStorage se podía editar desde la consola.
+            const userRole = rolDelToken(decodedPayload);
             set({ isAuthenticated: true, currentUser: { name: decodedPayload.sub, role: userRole }, isRefreshing: false });
 
             // 🔄 NUEVO: Inicia monitor si no está activo
@@ -200,9 +218,10 @@ function createAuthStore() {
             return true;
 
         } catch (error) {
-            console.log('checkAuth: error decoding token:', error);
-            console.log('checkAuth: token value:', token);
+            // Nunca se escribe el token en la consola (H-27).
+            console.warn('checkAuth: el token guardado no es válido, se cierra la sesión');
             clearSession();
+            olvidarRuta();
             set({ isAuthenticated: false, currentUser: null, isRefreshing: false });
             return false;
         }

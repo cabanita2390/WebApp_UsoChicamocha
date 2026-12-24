@@ -1,4 +1,5 @@
 <script>
+  import FechaInput from "../shared/FechaInput.svelte";
   // Oculto del rediseño de Combustibles (ver comentario en FuelTabbed.svelte):
   // "Control de Almacén" no se renderiza desde ninguna ruta, pero el
   // componente y el endpoint de backend siguen intactos por si se retoma.
@@ -114,11 +115,11 @@
   <div class="fuel-filtros">
     <label class="field" for="almFechaInicio">
       <span class="field-lab">Fecha inicio</span>
-      <input id="almFechaInicio" type="date" bind:value={fechaInicio} />
+      <FechaInput id="almFechaInicio" bind:value={fechaInicio} />
     </label>
     <label class="field" for="almFechaFin">
       <span class="field-lab">Fecha fin</span>
-      <input id="almFechaFin" type="date" bind:value={fechaFin} />
+      <FechaInput id="almFechaFin" bind:value={fechaFin} />
     </label>
     <button type="button" class="btn-filter" on:click={handleFiltrar}>Filtrar</button>
     {#if puedeRegistrarReintegro}

@@ -15,38 +15,8 @@ vi.mock('../../stores/ui.js', () => ({
   addNotification: vi.fn(),
 }));
 
-vi.mock('../../config/table-definitions.js', () => ({
-  vehicleWorkOrderColumns: [
-    { accessorKey: 'description', header: 'Descripción' },
-    { accessorKey: 'status', header: 'Estado' },
-  ],
-}));
-
-vi.mock('../shared/DataGrid.svelte', () => ({
-  default: vi.fn().mockImplementation(() => ({
-    $$: { on_mount: [], on_destroy: [] },
-    $set: vi.fn(),
-    $destroy: vi.fn(),
-  })),
-}));
-
-vi.mock('../shared/Loader.svelte', () => ({
-  default: vi.fn().mockImplementation(() => ({
-    $$: { on_mount: [], on_destroy: [] },
-    $set: vi.fn(),
-    $destroy: vi.fn(),
-  })),
-}));
-
-vi.mock('../shared/ExecuteOrderModal.svelte', () => ({
-  default: vi.fn().mockImplementation(() => ({
-    $$: { on_mount: [], on_destroy: [] },
-    $set: vi.fn(),
-    $destroy: vi.fn(),
-  })),
-}));
-
 import { data } from '../../stores/data.js';
+import { addNotification } from '../../stores/ui.js';
 
 describe('VehicleOrderManagement', () => {
   let mockDataStore;
@@ -81,17 +51,6 @@ describe('VehicleOrderManagement', () => {
     expect(screen.queryByText('Refrescar')).toBeNull();
   });
 
-  it('muestra la tabla de órdenes cuando hay datos', async () => {
-    mockDataStore.vehicleWorkOrders.data = [
-      { id: 1, description: 'Cambio de aceite', status: 'PENDIENTE' },
-    ];
-
-    render(VehicleOrderManagement);
-    await tick();
-
-    expect(screen.getByText('Refrescar')).toBeTruthy();
-  });
-
   it('llama fetchVehicleWorkOrders al hacer clic en Refrescar', async () => {
     mockDataStore.vehicleWorkOrders.data = [
       { id: 1, description: 'Cambio de aceite', status: 'PENDIENTE' },
@@ -106,39 +65,69 @@ describe('VehicleOrderManagement', () => {
     expect(data.fetchVehicleWorkOrders).toHaveBeenCalled();
   });
 
-  it('acepta overrideData como prop para mostrar datos externos', async () => {
-    const externalData = {
-      data: [{ id: 99, description: 'Orden externa', status: 'ACTIVA' }],
-      totalElements: 1,
-      totalPages: 1,
-      currentPage: 0,
-      pageSize: 20,
-    };
-
-    render(VehicleOrderManagement, { props: { overrideData: externalData } });
-    await tick();
-
-    expect(screen.getByText('Refrescar')).toBeTruthy();
-  });
-
-  it('ejecuta una orden de trabajo exitosamente', async () => {
-    mockDataStore.vehicleWorkOrders.data = [
-      { id: 1, description: 'Mantenimiento', status: 'PENDIENTE' },
-    ];
+  it('ejecuta la orden del vehículo, avisa y cierra la ventana', async () => {
+    mockDataStore.vehicleWorkOrders.data = [{
+      vehicle: { placa: 'ABC123', marca: 'Toyota' },
+      order: { id: 9, consecutive: 'OV-0009', status: 'Pendiente', description: 'Cambio de aceite' },
+    }];
     data.executeVehicleWorkOrder.mockResolvedValue();
-
     render(VehicleOrderManagement);
-    await tick();
 
-    expect(data.executeVehicleWorkOrder).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByText('Ejecutar'));
+    await fireEvent.input(screen.getByLabelText('Minutos empleados:'), { target: { value: '45' } });
+    await fireEvent.input(screen.getByLabelText('Descripción / Detalles del Trabajo Realizado:'), {
+      target: { value: 'Aceite cambiado' },
+    });
+    await fireEvent.click(screen.getByText('Ejecutar y Completar Orden'));
+
+    await waitFor(() => expect(screen.queryByText('Ejecutar Orden de Trabajo')).toBeNull());
+    expect(data.executeVehicleWorkOrder).toHaveBeenCalledTimes(1);
+    expect(data.executeVehicleWorkOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ orderId: 9, hoursSpent: 0, minutesSpent: 45, description: 'Aceite cambiado' }),
+      false
+    );
+    expect(addNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Orden OV-0009 ejecutada con éxito.' })
+    );
   });
 
-  it('renderiza sin órdenes sin lanzar errores', async () => {
-    mockDataStore.vehicleWorkOrders.data = [];
+  it.each([['vehículos', false, 'vehicleWorkOrders'], ['motos', true, 'motoWorkOrders']])(
+    'en %s, si falla deja reintentar sin perder lo escrito ni enviar dos veces a la vez',
+    async (_, soloMotos, lista) => {
+      mockDataStore[lista] = {
+        data: [{ vehicle: { placa: 'ABC123' }, order: { id: 9, status: 'Pendiente', description: 'Cambio de aceite' } }],
+        totalElements: 1, totalPages: 1, currentPage: 0, pageSize: 20,
+      };
+      let fallar;
+      data.executeVehicleWorkOrder
+        .mockImplementationOnce(() => new Promise((_ok, no) => { fallar = no; }))
+        .mockResolvedValueOnce();
+      render(VehicleOrderManagement, { props: { soloMotos } });
 
-    render(VehicleOrderManagement);
-    await tick();
+      await fireEvent.click(screen.getByText('Ejecutar'));
+      await fireEvent.input(screen.getByLabelText('Minutos empleados:'), { target: { value: '45' } });
+      await fireEvent.input(screen.getByLabelText('Descripción / Detalles del Trabajo Realizado:'), {
+        target: { value: 'Aceite cambiado' },
+      });
+      await fireEvent.click(screen.getByText('Ejecutar y Completar Orden'));
 
-    expect(screen.queryByText('Error')).toBeNull();
-  });
+      // Mientras se envía, el botón no deja volver a tocar.
+      expect(screen.getByText('Procesando...').disabled).toBe(true);
+      fallar(new Error('sin conexión'));
+
+      const reintentar = await screen.findByText('Ejecutar y Completar Orden');
+      expect(reintentar.disabled).toBe(false);
+      expect(screen.getByDisplayValue('Aceite cambiado')).toBeTruthy();
+      expect(addNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ text: 'Error al ejecutar orden: sin conexión' })
+      );
+      await fireEvent.click(reintentar);
+
+      await waitFor(() => expect(screen.queryByText('Ejecutar Orden de Trabajo')).toBeNull());
+      expect(data.executeVehicleWorkOrder).toHaveBeenCalledTimes(2);
+      expect(data.executeVehicleWorkOrder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderId: 9, minutesSpent: 45, description: 'Aceite cambiado' }), soloMotos
+      );
+    }
+  );
 });

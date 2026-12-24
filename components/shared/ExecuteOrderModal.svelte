@@ -3,7 +3,8 @@
   import { parseWorkOrderDescription } from "../../config/table-definitions.js";
 
   export let workOrder = null;
-  export const isSubmitting = false;
+  /** Se enlaza (bind): la ventana lo prende al enviar y la página lo apaga al terminar, para poder reintentar si falló. */
+  export let isSubmitting = false;
 
   const dispatch = createEventDispatcher();
 
@@ -36,7 +37,7 @@
       description = "";
       spareParts = [{ id: 1, ref: "", name: "", quantity: 1, price: "", supplier: "" }];
       nextSparePartId = 2;
-      isProcessing = false;
+      isSubmitting = false;
     }
     if (workOrder == null) {
       previousWorkOrderId = undefined;
@@ -45,8 +46,6 @@
 
   let spareParts = [{ id: 1, ref: "", name: "", quantity: 1, price: "", supplier: "" }];
   let nextSparePartId = 2;
-
-  let isProcessing = false;
 
   // Campos vacíos equivalen a 0 (el placeholder "0" así lo sugiere al usuario).
   $: effectiveHours = hoursSpent === "" || hoursSpent == null ? 0 : Number(hoursSpent);
@@ -100,10 +99,10 @@
   }
 
   function handleSubmit() {
-    if (isProcessing) return;
+    if (isSubmitting) return;
     if (!isFormValid) return; // Evita envío si es inválido
 
-    isProcessing = true;
+    isSubmitting = true;
 
     const usedSpareParts = spareParts.filter((p) => !isSparePartBlank(p));
 
@@ -337,9 +336,9 @@
       <button
         class="btn-create"
         on:click={handleSubmit}
-        disabled={!isFormValid || isProcessing}
+        disabled={!isFormValid || isSubmitting}
       >
-        {isProcessing ? "Procesando..." : "Ejecutar y Completar Orden"}
+        {isSubmitting ? "Procesando..." : "Ejecutar y Completar Orden"}
       </button>
     </div>
   </div>

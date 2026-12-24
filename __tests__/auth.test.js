@@ -93,9 +93,10 @@ describe('auth store', () => {
     });
 
     /**
-     * @test Inicio de sesión exitoso con rol ALMACEN (módulo de combustibles).
+     * @test Un rol que ya no existe (ALMACEN) no entra a la web: los roles son ADMIN,
+     * SUPERVISOR_OPERATIVO y OPERARIO (este último solo en el móvil).
      */
-    it('logs in successfully with ALMACEN role', async () => {
+    it('rejects the legacy ALMACEN role', async () => {
       const mockResponse = {
         status: 'success',
         jwt: 'mockAccessToken',
@@ -115,11 +116,9 @@ describe('auth store', () => {
 
       const result = await auth.login('almacenuser', 'password');
 
-      expect(result.success).toBe(true);
-      expect(result.error).toBe(null);
-      const storeState = get(auth);
-      expect(storeState.isAuthenticated).toBe(true);
-      expect(storeState.currentUser).toEqual({ name: 'almacenuser', role: 'ALMACEN' });
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Acceso denegado. Usa la app móvil 📱');
+      expect(get(auth).isAuthenticated).toBe(false);
     });
 
     /**
@@ -206,6 +205,26 @@ describe('auth store', () => {
       expect(storeState.isAuthenticated).toBe(false);
       expect(storeState.currentUser).toBe(null);
     });
+
+    /**
+     * @test El siguiente login, quizá con otro rol, no reabre la página en la que se cerró sesión.
+     */
+    it('vuelve la URL al inicio', () => {
+      window.history.replaceState(null, '', '/?x=1#/users');
+
+      auth.logout();
+
+      expect(window.location.hash).toBe('#/');
+      expect(window.location.search).toBe('?x=1');
+    });
+
+    /**
+     * @test Al entrar de nuevo, quizá otro usuario, no se reabre la última sección de la sesión anterior (2026-12-23).
+     */
+    it('olvida la última sección', () => {
+      auth.logout();
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith('ultimaRuta');
+    });
   });
 
   /**
@@ -218,11 +237,11 @@ describe('auth store', () => {
     it('returns true with valid token', async () => {
       const decodedPayload = {
         sub: 'testuser',
+        role: 'ROLE_ADMIN',
         exp: Date.now() / 1000 + 3600,
       };
       localStorageMock.getItem.mockImplementation((key) => {
         if (key === 'accessToken') return 'validToken';
-        if (key === 'userRole') return 'ADMIN';
         return null;
       });
       jwtDecode.mockReturnValue(decodedPayload);
@@ -234,6 +253,29 @@ describe('auth store', () => {
       const storeState = get(auth);
       expect(storeState.isAuthenticated).toBe(true);
       expect(storeState.currentUser).toEqual({ name: 'testuser', role: 'ADMIN' });
+    });
+
+    it('el rol sale del token, no de lo guardado en el navegador (H-27)', async () => {
+      localStorageMock.getItem.mockImplementation((key) => {
+        if (key === 'accessToken') return 'validToken';
+        if (key === 'userRole') return 'ADMIN'; // editado a mano en la consola
+        return null;
+      });
+      jwtDecode.mockReturnValue({ sub: 'supervisor', role: '[ROLE_SUPERVISOR_OPERATIVO]', exp: Date.now() / 1000 + 3600 });
+
+      expect(await auth.checkAuth()).toBe(true);
+      expect(get(auth).currentUser).toEqual({ name: 'supervisor', role: 'SUPERVISOR_OPERATIVO' });
+    });
+
+    it('un "mock-token" ya no entra como ADMIN (H-27)', async () => {
+      localStorageMock.getItem.mockImplementation((key) => (key === 'accessToken' ? 'mock-token' : null));
+      jwtDecode.mockImplementation(() => { throw new Error('Invalid token'); });
+      const log = vi.spyOn(console, 'log');
+
+      expect(await auth.checkAuth()).toBe(false);
+      expect(get(auth).isAuthenticated).toBe(false);
+      expect(log.mock.calls.flat().join(' ')).not.toContain('mock-token');
+      log.mockRestore();
     });
 
     /**
@@ -299,6 +341,20 @@ describe('auth store', () => {
       const storeState = get(auth);
       expect(storeState.isAuthenticated).toBe(false);
     });
+
+    /**
+     * @test Un token guardado que no sirve cierra la sesión y no deja la página abierta (front-test 2026-12-23).
+     */
+    it('con un token inválido vuelve la URL al inicio y olvida la última sección', async () => {
+      window.history.replaceState(null, '', '/#/subestaciones/configuracion/conjunto/2');
+      localStorageMock.getItem.mockReturnValue('invalidToken');
+      jwtDecode.mockImplementation(() => { throw new Error('Invalid token'); });
+
+      await auth.checkAuth();
+
+      expect(window.location.hash).toBe('#/');
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith('ultimaRuta');
+    });
   });
 
   /**
@@ -363,6 +419,20 @@ describe('auth store', () => {
       expect(localStorageMock.removeItem).toHaveBeenCalledWith('accessToken');
       const storeState = get(auth);
       expect(storeState.isAuthenticated).toBe(false);
+    });
+
+    /**
+     * @test La sesión vencida que no se puede renovar tampoco deja la página abierta (front-test 2026-12-23).
+     */
+    it('si no se puede renovar vuelve la URL al inicio', async () => {
+      window.history.replaceState(null, '', '/#/subestaciones/configuracion/tipo-equipo/15');
+      localStorageMock.getItem.mockReturnValue('refreshToken');
+      global.fetch.mockResolvedValue({ ok: false, status: 400, text: () => Promise.resolve('Invalid refresh token') });
+
+      await auth.refreshToken();
+
+      expect(window.location.hash).toBe('#/');
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith('ultimaRuta');
     });
   });
 });

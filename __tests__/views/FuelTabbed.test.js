@@ -83,16 +83,16 @@ describe('FuelTabbed', () => {
     await fireEvent.input(container.querySelector('#dashFechaFin'), { target: { value: '2026-07-31' } });
 
     await fireEvent.click(screen.getByRole('tab', { name: 'Rendimiento' }));
-    expect(container.querySelector('#perfFechaInicio').value).toBe('2026-07-01');
-    expect(container.querySelector('#perfFechaFin').value).toBe('2026-07-31');
+    expect(container.querySelector('#perfFechaInicio').value).toBe('01/07/2026');
+    expect(container.querySelector('#perfFechaFin').value).toBe('31/07/2026');
 
     await fireEvent.click(screen.getByRole('tab', { name: 'Tanqueo y Distribución' }));
-    expect(container.querySelector('#tdFechaInicio').value).toBe('2026-07-01');
-    expect(container.querySelector('#tdFechaFin').value).toBe('2026-07-31');
+    expect(container.querySelector('#tdFechaInicio').value).toBe('01/07/2026');
+    expect(container.querySelector('#tdFechaFin').value).toBe('31/07/2026');
 
     await fireEvent.click(screen.getByRole('tab', { name: 'Dashboard Financiero' }));
-    expect(container.querySelector('#dashFechaInicio').value).toBe('2026-07-01');
-    expect(container.querySelector('#dashFechaFin').value).toBe('2026-07-31');
+    expect(container.querySelector('#dashFechaInicio').value).toBe('01/07/2026');
+    expect(container.querySelector('#dashFechaFin').value).toBe('31/07/2026');
   });
 
   it('la pestaña activa sobrevive a que el componente se desmonte y se vuelva a montar (volver desde Historial de tanqueos)', async () => {
