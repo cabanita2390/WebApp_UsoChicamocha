@@ -131,8 +131,17 @@
     }
   }
 
+  // Cada carga lleva su número: si se pasa a otro conjunto (o a «nuevo») antes de que responda, la vieja no pisa la nueva.
+  let carga = 0;
   async function cargar() {
+    const mia = ++carga;
     errorCarga = "";
+    // Lo de la página anterior no sigue: al pasar de un conjunto recién creado a «nuevo» (atrás/adelante) quedaba su
+    // aviso «creado» sin conjunto y la página se caía.
+    recienCreado = false;
+    confirmarEstado = false;
+    choque = false;
+    delTipo = [];
     // Los enlaces de antes abrían un equipo dentro del conjunto: ahora tiene su propia página.
     if (!esNuevo && consulta.get("equipo")) {
       replace(rutaEquipo(consulta.get("equipo")));
@@ -146,6 +155,7 @@
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
         substationAdmin.listarTiposEquipo().catch(() => []),
       ]);
+      if (mia !== carga) return;
       // Los elementos que vienen de tipos se muestran aparte; en el resto de la página solo cuentan los propios.
       const conjuntos = (crudos ?? []).map((c) => ({ ...c, elementos: (c.elementos ?? []).filter((e) => e.tipoEquipoId == null) }));
       delTipo = esNuevo ? [] : ((crudos ?? []).find((x) => String(x.id) === String(params.id))?.elementos ?? []).filter((e) => e.tipoEquipoId != null);
@@ -174,9 +184,9 @@
       }
       choque = false;
     } catch (e) {
-      errorCarga = e.message;
+      if (mia === carga) errorCarga = e.message;
     } finally {
-      cargando = false;
+      if (mia === carga) cargando = false;
     }
   }
 
@@ -383,7 +393,7 @@
         {/each}
       </div>
 
-      {#if recienCreado}
+      {#if recienCreado && conjunto}
         <div class="sub-card creado" role="status">
           <span><strong>✓ Conjunto «{conjunto.nombre}» creado.</strong>
             {#if conElementos}Sigue con sus elementos: lo que el operario marca dentro de él en la visita.{:else}Ya lo ve el operario en el teléfono.{/if}</span>
@@ -504,7 +514,7 @@
           <div class="cuerpo">
             <span class="sec-titulo">Elementos y repuestos</span>
             <span class="sec-ayuda">Lo que tiene <strong>cada</strong> equipo de «{conjunto.nombre}», igual en todas las estaciones. Agrega cada elemento con su nombre; repuestos y «Pedir cómo está» son opcionales.</span>
-            {#if !esNuevo && sinElementosConfirmados({ activa: conjunto.activa, elementos: partesBase })}
+            {#if !esNuevo && sinElementosConfirmados({ activa: conjunto.activa, elementos: [...partesBase, ...delTipo] })}
               <div class="sub-badge warn" role="status">{AVISO_SIN_ELEMENTOS}</div>
             {/if}
             {#key llavePartes}

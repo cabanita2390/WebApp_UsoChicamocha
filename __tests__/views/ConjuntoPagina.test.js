@@ -319,6 +319,26 @@ describe('Página de un conjunto', () => {
     expect(screen.queryByText('Seguir con 2 · Elementos y repuestos →')).toBeNull();
   });
 
+  it('con solo los elementos de su tipo no avisa «Sin elementos»: el operario sí tiene qué marcar', async () => {
+    const valvulas = { id: 46, nombre: 'Válvulas', disciplina: 'ELECTRICO', activa: true, enUso: false, icono: 'VALVULA',
+      version: 1, variosEquipos: true, llevaHoras: false, tipoEquipoId: 9,
+      elementos: [{ id: 80, nombre: 'Piloto', provisional: false, tipoEquipoId: 9, repuestos: [] }] };
+    substationAdmin.listarConjuntos.mockResolvedValue([valvulas, TRANSFORMADOR]);
+    abrir('46', 'seccion=partes');
+    await screen.findByText('Vienen de tipos de equipo');
+    expect(screen.queryByText('Sin elementos: el técnico no tendrá qué marcar')).toBeNull();
+  });
+
+  it('de un conjunto recién creado a «nuevo» sin salir de la página: no se cae y empieza de cero', async () => {
+    const { component } = abrir('40', 'creado=1');
+    await screen.findByText(/Conjunto «Motores» creado/);
+    querystring.set('disciplina=ELECTRICO');
+    component.$set({ params: { id: 'nuevo' } });
+    await screen.findByText('Crear conjunto');
+    expect(screen.queryByText(/creado\./)).toBeNull();
+    expect(screen.getByLabelText('Nombre').value).toBe('');
+  });
+
   it('recién creado: el parámetro creado=1 se quita de la dirección sin navegar', async () => {
     window.location.hash = '#/subestaciones/configuracion/conjunto/40?creado=1&seccion=datos';
     const reemplazar = vi.spyOn(window.history, 'replaceState');

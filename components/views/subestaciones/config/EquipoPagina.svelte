@@ -136,7 +136,10 @@
     dondeBase = dondeDe(e, conjuntos, codigosEquipos);
   }
 
+  // Cada carga lleva su número: si se pasa a otro equipo (o a «nuevo») antes de que responda, la vieja no pisa la nueva.
+  let carga = 0;
   async function cargar() {
+    const mia = ++carga;
     errorCarga = "";
     try {
       const [ests, conjs, tps, eqs] = await Promise.all([
@@ -145,12 +148,15 @@
         substationAdmin.listarTiposEquipo().catch(() => []),
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
       ]);
+      if (mia !== carga) return;
       estaciones = ests;
       conjuntos = conjs;
       tipos = tps ?? [];
       const q = new URLSearchParams($querystring ?? "");
       if (esNuevo) {
-        equipo = null;
+        // Todo de cero: al venir de otro equipo sin salir de la página (atrás/adelante) quedaban su tipo y sus
+        // conjuntos, y el lugar en la línea se calculaba con los de él.
+        aplicar(null);
         ficha = fichaDe(null, {
           estacionId: q.get("estacion") ?? "",
           conjuntoId: q.get("conjunto") ?? "",
@@ -167,9 +173,9 @@
         seccion = ["ficha", "tipo", "donde"].includes(pedida) ? pedida : "ficha";
       }
     } catch (e) {
-      errorCarga = e.message;
+      if (mia === carga) errorCarga = e.message;
     } finally {
-      cargando = false;
+      if (mia === carga) cargando = false;
     }
   }
 
