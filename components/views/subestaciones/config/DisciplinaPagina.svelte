@@ -58,7 +58,9 @@
     try {
       if (!disciplina) throw new Error("Esta disciplina no existe.");
       [conjuntos, actividades, equipos] = await Promise.all([
-        usaConjuntos(codigo) ? substationAdmin.listarConjuntos() : Promise.resolve([]),
+        // Con los elementos que vienen de los tipos de equipo: también son los que el operario marca (si no, un
+        // conjunto que solo tiene los de su tipo avisaba «Sin elementos»).
+        usaConjuntos(codigo) ? substationAdmin.listarConjuntos({ conTipos: true }) : Promise.resolve([]),
         substationAdmin.listarActividades(),
         usaEquipos(codigo) ? substationAdmin.listarEquipos() : Promise.resolve([]),
       ]);
