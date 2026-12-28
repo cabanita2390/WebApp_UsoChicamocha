@@ -18,8 +18,9 @@
   // --- LÓGICA DE FECHA PARA EL EXTINTOR (solo aplica a máquinas) ---
   function getExtintorStatus(dateString) {
     if (!dateString || typeof dateString !== "string") return "N/A";
-    const expirationDate = new Date(dateString);
-    expirationDate.setUTCHours(12);
+    // "2026-12" vence al final de su mes (leído como fecha sería el día 1); con día, ese día.
+    const [anio, mes, dia] = dateString.slice(0, 10).split("-").map(Number);
+    const expirationDate = dia ? new Date(anio, mes - 1, dia, 12) : new Date(anio, mes, 0, 12);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const twoMonthsFromNow = new Date();

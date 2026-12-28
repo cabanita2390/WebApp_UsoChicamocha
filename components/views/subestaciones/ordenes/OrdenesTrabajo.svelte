@@ -5,6 +5,7 @@
    * pendientes (asignadas o por verificar), con las vencidas resaltadas. Click → detalle.
    */
   import { onDestroy } from "svelte";
+  import { push } from "svelte-spa-router";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { ordenDetalleId, disciplinaFiltro, subestacionesActiveTab } from "../../../../stores/subestacionesFilters.js";
   import { alCambiarOrdenes, alCambiarEjecuciones } from "../../../../stores/subestacionesEventos.js";
@@ -123,6 +124,7 @@
 
   function irAHallazgos() {
     subestacionesActiveTab.set("ejecuciones");
+    push("/subestaciones"); // esta lista también está en el módulo general de Órdenes de trabajo
   }
 
   $: filas = resultado?.content ?? [];

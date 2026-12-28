@@ -3,36 +3,40 @@
   import TabPanel from '../shared/TabPanel.svelte';
   import WorkOrderManagement from './WorkOrderManagement.svelte';
   import VehicleOrderManagement from './VehicleOrderManagement.svelte';
+  import PendientesOrden from './PendientesOrden.svelte';
+  import OrdenesTrabajo from './subestaciones/ordenes/OrdenesTrabajo.svelte';
 
-  const tabs = [
+  let porCrear = 0;
+  $: tabs = [
+    { id: 'pendientes', label: porCrear ? `Pendientes (${porCrear})` : 'Pendientes' },
     { id: 'maquinaria', label: 'Maquinaria' },
     { id: 'vehiculos',  label: 'Vehículos'  },
     { id: 'motos',      label: 'Motos'       },
+    { id: 'estaciones', label: 'Estaciones'  },
   ];
-  let activeTab = 'maquinaria';
+  let activeTab = 'pendientes';
 
   function handleTabChange(event) {
     activeTab = event.detail;
-    if (activeTab === 'maquinaria' && $data.workOrders.data.length === 0) {
-      data.fetchWorkOrders();
-    }
-    if (activeTab === 'vehiculos' && $data.vehicleWorkOrders.data.length === 0) {
-      data.fetchVehicleWorkOrders(0, 20, false);
-    }
-    if (activeTab === 'motos' && $data.motoWorkOrders.data.length === 0) {
-      data.fetchVehicleWorkOrders(0, 20, true);
-    }
+    // Siempre se piden: las órdenes recién creadas desde Pendientes tienen que aparecer.
+    if (activeTab === 'maquinaria') data.fetchWorkOrders();
+    if (activeTab === 'vehiculos') data.fetchVehicleWorkOrders(0, 20, false);
+    if (activeTab === 'motos') data.fetchVehicleWorkOrders(0, 20, true);
   }
 </script>
 
 <div class="tabbed-wrap">
   <TabPanel {tabs} {activeTab} on:tabChange={handleTabChange}>
-    {#if activeTab === 'maquinaria'}
+    {#if activeTab === 'pendientes'}
+      <PendientesOrden on:total={(e) => (porCrear = e.detail)} />
+    {:else if activeTab === 'maquinaria'}
       <WorkOrderManagement />
     {:else if activeTab === 'vehiculos'}
       <VehicleOrderManagement soloMotos={false} />
     {:else if activeTab === 'motos'}
       <VehicleOrderManagement soloMotos={true} />
+    {:else if activeTab === 'estaciones'}
+      <OrdenesTrabajo />
     {/if}
   </TabPanel>
 </div>

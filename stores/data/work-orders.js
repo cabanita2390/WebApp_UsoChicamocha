@@ -7,6 +7,8 @@ export function createWorkOrderActions({ get, subscribe, fetchPaginated, fetchWi
     return {
         // Órdenes de Trabajo
         fetchWorkOrders: (page = 0, size = 20) => fetchPaginated('workOrders', 'order/all', page, size, { loadingKey: 'isLoadingWorkOrders', errorKey: 'errorWorkOrders' }),
+        /** Lo que está mal en todo el sistema y todavía no tiene orden (máquinas, vehículos, motos y estaciones). */
+        fetchPendientesOrden: () => fetchWithAuth('order/pendientes'),
         createWorkOrder: async (newWorkOrder) => {
             await fetchWithAuth('order', { method: 'POST', body: JSON.stringify(newWorkOrder) });
             const currentState = get({ subscribe });
