@@ -143,6 +143,12 @@ describe('SubestacionesConfiguracion', () => {
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/estacion/nuevo');
   });
 
+  it('sin ninguna disciplina que revise por líneas no hay columna de líneas', async () => {
+    render(SubestacionesConfiguracion);
+    await screen.findByText('Ayalas');
+    expect(screen.queryByRole('button', { name: /^Líneas/ })).toBeNull();
+  });
+
   it('cada estación dice sus líneas, sus equipos y lo que falta por llenar', async () => {
     substationAdmin.listarEquipos.mockResolvedValue([
       { id: 1, estacionId: 1, nombre: 'Motor 1', subsistemaId: 5, activo: true, tipoEquipoId: 9, serie: 'A1' },
@@ -150,8 +156,11 @@ describe('SubestacionesConfiguracion', () => {
       { id: 3, estacionId: 1, nombre: 'Motor 2', subsistemaId: 6, activo: true, tipoEquipoId: null, serie: 'B2' },
       { id: 4, estacionId: 1, nombre: 'Viejo', subsistemaId: 7, activo: false, tipoEquipoId: null, serie: '' },
     ]);
+    // Las líneas son de la disciplina que revisa por par motor-bomba: la columna lo dice.
+    substationAdmin.listarConjuntos.mockResolvedValue([{ id: 90, nombre: 'Motor-Bomba', disciplina: 'ELECTROMECANICO', activa: true, esPar: true, elementos: [] }]);
     const { container } = render(SubestacionesConfiguracion);
     await screen.findByText('Ayalas');
+    expect(screen.getByRole('button', { name: /^Líneas · Electromecánico/ })).toBeTruthy();
 
     const fila = [...container.querySelectorAll('.sub-tr.clickable')].find((f) => f.textContent.includes('Ayalas'));
     const celdas = [...fila.children].map((c) => c.textContent.trim());

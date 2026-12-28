@@ -192,3 +192,31 @@ describe('tipo según el lugar del equipo (prueba del tipo al límite 2026-12-23
     ]);
   });
 });
+
+import { aQuienSePregunta, equiposPorFuente, piezasDelEquipo } from '../../utils/equipoPagina.js';
+
+describe('lo del conjunto y lo del tipo, en un solo listado (28/12)', () => {
+  const delTipo = [{ nombre: 'Rodamientos del motor', tipoEquipoId: 9 }];
+
+  it('a quién se le pregunta un elemento propio, con la regla del servidor (propioValePara)', () => {
+    expect(aQuienSePregunta({ nombre: 'Borneras' }, { delTipo })).toBe('sinTipo');
+    expect(aQuienSePregunta({ nombre: 'Alineación', pasoPropio: true }, { delTipo })).toBe('todos');
+    expect(aQuienSePregunta({ nombre: 'Acoplamiento', piezaUnica: true, destino: 'AMBOS' }, { esPar: true, delTipo })).toBe('todos');
+    expect(aQuienSePregunta({ nombre: 'Guardas', destino: 'AMBOS' }, { esPar: true, delTipo })).toBe('todos');
+    expect(aQuienSePregunta({ nombre: 'Rodamientos', destino: 'AMBOS' }, { esPar: true, delTipo })).toBe('algunos');
+    expect(aQuienSePregunta({ nombre: 'Sello', destino: 'BOMBA' }, { esPar: true, delTipo })).toBe('sinTipo');
+  });
+
+  it('cuenta los equipos activos; un tipo que no trae nada aquí cuenta como sin tipo', () => {
+    const e = (tipoEquipoId, activo = true) => ({ tipoEquipoId, activo });
+    expect(equiposPorFuente([e(9), e(9), e(8), e(null), e(9, false)], delTipo)).toEqual({ porTipo: { 9: 2 }, conTipo: 2, sinTipo: 2 });
+  });
+
+  it('«Rodamientos» de los dos no se repite si el tipo trae «Rodamientos del motor»', () => {
+    const tipo = { componentes: [{ id: 1, descripcion: 'Rodamientos del motor', disciplinas: ['ELECTROMECANICO'] }] };
+    const conjunto = { id: 3, nombre: 'Motor-Bomba', disciplina: 'ELECTROMECANICO', esPar: true,
+      elementos: [{ id: 5, nombre: 'Rodamientos', destino: 'AMBOS' }, { id: 6, nombre: 'Guardas', destino: 'AMBOS' }] };
+    expect(piezasDelEquipo(tipo, [{ codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }], [conjunto], 'MOTOR').map((x) => x.nombre))
+      .toEqual(['Rodamientos del motor', 'Guardas']);
+  });
+});

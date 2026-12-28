@@ -18,7 +18,7 @@
   import { anioInvalido, cambio, sigueElPatron } from "../../../../utils/conjuntoPagina.js";
   import {
     lugaresPara, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
-    quitadosDe, conQuitado, componentesPorDisciplina, tiposParaLugar, tipoNoCuadra, loQueDejaDePreguntarse,
+    quitadosDe, conQuitado, piezasDelEquipo, tiposParaLugar, tipoNoCuadra, loQueDejaDePreguntarse,
   } from "../../../../utils/equipoPagina.js";
   import { hayPar } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
@@ -97,9 +97,9 @@
 
   $: fichaSucia = cambio(ficha, fichaBase);
   $: tipoSucio = tipo !== tipoBase || cambio(quitados, quitadosBase);
-  /** Lo que lleva «Componentes» del F18 (V75: un componente puede ser solo para el celular). */
-  $: componentesF18 = (tipoElegido?.componentes ?? []).filter((c) => c.saleEnF18 !== false);
-  $: gruposTipo = componentesPorDisciplina(tipoElegido, $disciplinas);
+  /** Sus conjuntos guardados y todas sus piezas en un solo listado: las del tipo y las del conjunto que también le tocan. */
+  $: susConjuntos = conjuntos.filter((c) => Object.values(dondeBase).includes(String(c.id)));
+  $: piezas = piezasDelEquipo(tipoElegido, conEquipos, susConjuntos, fichaBase?.rolPar || null);
   $: dondeSucio = cambio(donde, dondeBase);
   $: hayCambios = fichaSucia || tipoSucio || dondeSucio;
   $: fichaInvalida = !ficha.nombre.trim() || !ficha.estacionId || anioInvalido(ficha.anioAdquisicion)
@@ -408,9 +408,9 @@
       <div class="cuerpo">
         <div class="sec-cab">
           <span class="sec-titulo">Piezas y mantenimiento</span>
-          <span class="se-ve">Se ve en: <span class="se-ve-chip">F18 · Componentes</span><span class="se-ve-chip">F18 · Mantenimiento preventivo</span></span>
+          <span class="se-ve">Se ve en: <span class="se-ve-chip">Celular · elementos</span><span class="se-ve-chip">F18 · Componentes y preventivo</span></span>
         </div>
-        <span class="sec-ayuda">Las piezas y el preventivo son los de su tipo de equipo. Un equipo distinto (por ejemplo, con impulsor en bronce) usa otro tipo: aquí no se editan piezas sueltas.</span>
+        <span class="sec-ayuda">Las piezas y el preventivo son los de su tipo de equipo. Un equipo distinto (por ejemplo, con impulsor en bronce) usa otro tipo: aquí no se agregan piezas sueltas.</span>
         <div class="dos">
           <label class="sub-field">¿De qué tipo es?
             <select class="sub-select" bind:value={tipo} on:change={() => (quitados = tipo === tipoBase ? [...quitadosBase] : [])}>
@@ -433,41 +433,43 @@
             «{tipoElegido.nombre}» lo usan {tipoElegido.equipos ?? 0} {tipoElegido.equipos === 1 ? "equipo" : "equipos"}: un cambio en el tipo se ve en todos.
             <button type="button" class="enlace" on:click={() => irA(rutaTipoEquipo(tipoElegido.id))}>Editar el tipo →</button>
           </div>
-          <div class="dos-tablas">
-            <div>
-              <span class="mini-t">Componentes</span>
-              {#if componentesF18.length}
-                <table class="tabla">
-                  <thead><tr><th>Código</th><th>Descripción</th><th>Cantidad</th></tr></thead>
-                  <tbody>{#each componentesF18 as c (c.id)}<tr><td>{c.codigo ?? "—"}</td><td>{c.descripcion}</td><td>{c.cantidad ?? "—"}</td></tr>{/each}</tbody>
-                </table>
-              {:else}<span class="gris">Sin componentes: la sección sale vacía, como el papel.</span>{/if}
-            </div>
-            <div>
-              <span class="mini-t">Mantenimiento preventivo</span>
-              {#if tipoElegido.preventivo?.length}
-                <table class="tabla">
-                  <thead><tr><th>Actividad</th><th>Periodicidad</th><th>Materiales</th></tr></thead>
-                  <tbody>{#each tipoElegido.preventivo as p (p.id)}<tr><td>{p.actividad}</td><td>{p.periodicidad ?? "—"}{#if p.repuestoNombre}<span class="gris"> · de {p.repuestoNombre}</span>{/if}</td><td>{p.materiales ?? "—"}</td></tr>{/each}</tbody>
-                </table>
-              {:else}<span class="gris">Sin preventivo: la sección sale vacía, como el papel.</span>{/if}
-            </div>
-          </div>
         {/if}
-        {#if tipoElegido && gruposTipo.length}
-          <div class="tiene" role="group" aria-label="Lo que tiene este equipo">
-            <span class="mini-t">¿Qué componentes tiene este equipo?</span>
-            <span class="sub-field-hint">Desmarca lo que este equipo no tiene: el celular no se lo preguntará.</span>
-            {#each gruposTipo as g (g.codigo)}
-              <div class="tiene-grupo">
-                <span class="tiene-disc">{g.nombre}</span>
-                {#each g.componentes as c (c.id)}
-                  <label class="check"><input type="checkbox" checked={!quitados.includes(c.id)}
-                    aria-label="Lo tiene: {c.descripcion} ({g.nombre})"
-                    on:change={(e) => (quitados = conQuitado(quitados, c.id, e.currentTarget.checked))} />Lo tiene · {c.descripcion}</label>
-                {/each}
-              </div>
-            {/each}
+        <div>
+          <span class="mini-t">Piezas de este equipo</span>
+          <span class="sub-field-hint">{tipoElegido
+            ? "Las de su tipo y, al final, las que se le preguntan del conjunto donde lo revisan. Desmarca «Lo tiene» en lo que este equipo no tiene: el celular no se lo preguntará."
+            : "Sin tipo, se le pregunta lo del conjunto donde lo revisan."}</span>
+          {#if piezas.length}
+            <div class="scroll-x">
+              <table class="tabla piezas" aria-label="Piezas de este equipo">
+                <thead><tr><th>Lo tiene</th><th>Pieza</th><th>Cantidad</th><th>Viene de</th><th>Se ve en</th><th>Se mide</th><th>Repuestos</th></tr></thead>
+                <tbody>
+                  {#each piezas as x (x.key)}
+                    <tr class:no-tiene={quitados.includes(x.componenteId)}>
+                      <td class="c-tiene">{#if x.componenteId != null && x.sePregunta}<input type="checkbox" checked={!quitados.includes(x.componenteId)}
+                        aria-label="Lo tiene: {x.nombre}" on:change={(e) => (quitados = conQuitado(quitados, x.componenteId, e.currentTarget.checked))} />{:else}<span class="gris">—</span>{/if}</td>
+                      <td><strong>{x.nombre}</strong>{#if x.codigo}<span class="gris"> · {x.codigo}</span>{/if}</td>
+                      <td>{x.cantidad || "—"}</td>
+                      <td>{x.componenteId != null ? "Su tipo" : `«${x.conjunto}»`}</td>
+                      <td>{x.donde.join(", ") || "—"}</td>
+                      <td>{x.medidas.join(", ") || "—"}</td>
+                      <td>{x.repuestos.join(", ") || "—"}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {:else}<p class="gris">Sin piezas todavía.</p>{/if}
+        </div>
+        {#if tipoElegido}
+          <div>
+            <span class="mini-t">Mantenimiento preventivo</span>
+            {#if tipoElegido.preventivo?.length}
+              <table class="tabla">
+                <thead><tr><th>Actividad</th><th>Periodicidad</th><th>Materiales</th></tr></thead>
+                <tbody>{#each tipoElegido.preventivo as p (p.id)}<tr><td>{p.actividad}</td><td>{p.periodicidad ?? "—"}{#if p.repuestoNombre}<span class="gris"> · de {p.repuestoNombre}</span>{/if}</td><td>{p.materiales ?? "—"}</td></tr>{/each}</tbody>
+              </table>
+            {:else}<span class="gris">Sin preventivo: la sección sale vacía, como el papel.</span>{/if}
           </div>
         {/if}
         {#if errores.tipo}<div class="sub-field-error" role="alert">{errores.tipo}</div>{/if}
@@ -547,28 +549,6 @@
 </EsperaDisciplinas>
 
 <style>
-  .tiene {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .tiene-grupo {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
-    align-items: center;
-  }
-  .tiene-disc {
-    min-width: 130px;
-    font-weight: 600;
-    font-size: 13px;
-  }
-  .check {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    font-size: 13px;
-  }
   .chips {
     display: inline-flex;
     gap: 6px;
@@ -600,11 +580,6 @@
   .enlace:focus-visible {
     outline: 2px solid #2a78d6;
   }
-  .dos-tablas {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-  }
   .mini-t {
     display: block;
     font-size: 14px;
@@ -626,6 +601,23 @@
   .tabla td {
     padding: 8px;
     border-bottom: 1px solid #f1efeb;
+  }
+  .scroll-x {
+    overflow-x: auto;
+    margin-top: 8px;
+  }
+  .piezas {
+    min-width: 860px;
+  }
+  .c-tiene {
+    width: 70px;
+    text-align: center;
+  }
+  .no-tiene td {
+    color: #898781;
+  }
+  .no-tiene strong {
+    text-decoration: line-through;
   }
   .donde {
     display: flex;
@@ -667,7 +659,6 @@
     flex-wrap: wrap;
   }
   @media (max-width: 760px) {
-    .dos-tablas,
     .donde-fila {
       grid-template-columns: 1fr;
     }

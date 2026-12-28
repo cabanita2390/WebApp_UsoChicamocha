@@ -20,6 +20,8 @@ function ruta(tipo, id, params = {}) {
 export const rutaDisciplina = (codigo, { seccion, estacion } = {}) => ruta("disciplina", codigo, { seccion, estacion });
 /** La disciplina revisa por líneas de bombeo: algún conjunto activo es de par motor-bomba. */
 export const conLineas = (codigo, conjuntos = []) => conjuntos.some((c) => c.disciplina === codigo && c.activa && c.esPar);
+/** Los nombres de las disciplinas que revisan por líneas de bombeo. */
+export const nombresPorLinea = (disciplinas = [], conjuntos = []) => disciplinas.filter((d) => conLineas(d.codigo, conjuntos)).map((d) => d.nombre);
 /** Dónde se ven los equipos de una estación en una disciplina: sus líneas o, si no trabaja por líneas, sus conjuntos. */
 export const rutaEquiposDe = (codigo, conjuntos, estacion) =>
     conLineas(codigo, conjuntos) ? rutaDisciplina(codigo, { seccion: "lineas", estacion }) : rutaDisciplina(codigo, { seccion: "conjuntos" });

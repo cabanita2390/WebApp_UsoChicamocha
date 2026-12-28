@@ -58,20 +58,6 @@ export const conQuitado = (quitados, id, loTiene) =>
     (loTiene ? quitados.filter((q) => q !== id) : [...new Set([...quitados, id])]).sort((a, b) => a - b);
 
 /**
- * Los componentes del tipo que se ven en alguna disciplina, agrupados por disciplina (en el orden de `disciplinas`):
- * [{ codigo, nombre, componentes: [{ id, descripcion }] }]. Un componente en dos disciplinas sale en las dos.
- */
-export function componentesPorDisciplina(tipo, disciplinas) {
-    return disciplinas
-        .map((d) => ({
-            codigo: d.codigo,
-            nombre: d.nombre,
-            componentes: (tipo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo)).map((c) => ({ id: c.id, descripcion: c.descripcion })),
-        }))
-        .filter((g) => g.componentes.length);
-}
-
-/**
  * «3 Dónde aparece»: por cada disciplina con hoja de vida por equipo, el conjunto donde lo revisan ("" = no lo
  * revisan en esa). Un equipo aparece en un conjunto por disciplina (D10).
  */
@@ -265,15 +251,79 @@ export function loQueDejaDePreguntarse(antes, nuevo, disciplinas, suyos = [], ro
         .filter((g) => g.componentes.length);
 }
 
-/** Los nombres de lo que se le pregunta en una disciplina a un equipo de ese tipo en ese conjunto. */
-function loQueSePregunta(tipo, codigo, conjunto, rolPar) {
-    const delTipo = (tipo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(codigo)).map((c) => c.descripcion);
-    const deLosDos = (e) => !e.destino || e.destino === "AMBOS";
-    const propios = (conjunto?.elementos ?? [])
+/** «Rodamientos del motor» y «Rodamientos de la bomba» son «rodamientos» (como CatalogoElementos.claveSinRol). */
+const claveSinRol = (t) => clave(t).replace(/ (del motor|de la bomba)$/, "");
+const deLosDos = (e) => !e.destino || e.destino === "AMBOS";
+
+/**
+ * Los elementos propios del conjunto que se le preguntan a un equipo (CatalogoElementos.propioValePara): sin componentes
+ * de su tipo ahí, todos los suyos; con ellos, solo lo que es de la línea y no de la máquina.
+ */
+function propiosQueValen(delTipo, conjunto, rolPar) {
+    const ya = new Set(delTipo.map(claveSinRol));
+    return (conjunto?.elementos ?? [])
         .filter((e) => e.tipoEquipoId == null)
         .filter((e) => !(conjunto.esPar && rolPar && !deLosDos(e) && e.destino !== rolPar))
-        .filter((e) => !delTipo.length || e.pasoPropio || e.piezaUnica || (conjunto.esPar && deLosDos(e)))
-        .map((e) => e.nombre);
+        .filter((e) => !delTipo.length || e.pasoPropio || e.piezaUnica || (conjunto.esPar && deLosDos(e) && !ya.has(claveSinRol(e.nombre))));
+}
+
+const componentesEn = (tipo, codigo) => (tipo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(codigo));
+
+/** Los nombres de lo que se le pregunta en una disciplina a un equipo de ese tipo en ese conjunto. */
+function loQueSePregunta(tipo, codigo, conjunto, rolPar) {
+    const delTipo = componentesEn(tipo, codigo).map((c) => c.descripcion);
     const ya = new Set(delTipo.map(clave));
-    return [...delTipo, ...propios.filter((n) => !ya.has(clave(n)))];
+    return [...delTipo, ...propiosQueValen(delTipo, conjunto, rolPar).map((e) => e.nombre).filter((n) => !ya.has(clave(n)))];
+}
+
+/**
+ * Las piezas de un equipo en un solo listado (28/12): primero los componentes de su tipo y después lo que se le pregunta
+ * del conjunto donde lo revisan. `suyos` son los conjuntos del equipo.
+ * [{ key, componenteId (null = del conjunto), nombre, codigo, cantidad, donde: [«Eléctrico», «F18»], medidas, repuestos, conjunto }]
+ */
+export function piezasDelEquipo(tipo, disciplinas, suyos = [], rolPar = null) {
+    const nombres = (lista) => [...new Set((lista ?? []).map((x) => x.nombre).filter(Boolean))];
+    const delTipo = (tipo?.componentes ?? []).map((c) => {
+        const en = (disciplinas ?? []).filter((d) => (c.disciplinas ?? []).includes(d.codigo)).map((d) => d.nombre);
+        return {
+            key: `t${c.id}`, componenteId: c.id, nombre: c.descripcion, codigo: c.codigo ?? "", cantidad: c.cantidad ?? "",
+            sePregunta: en.length > 0, donde: [...en, ...(c.saleEnF18 !== false ? ["F18"] : [])],
+            medidas: nombres(c.medidas), repuestos: nombres(c.repuestos), conjunto: "",
+        };
+    });
+    const delConjunto = (disciplinas ?? []).flatMap((d) => {
+        const conjunto = suyos.find((c) => c.disciplina === d.codigo);
+        return propiosQueValen(componentesEn(tipo, d.codigo).map((c) => c.descripcion), conjunto, rolPar).map((e) => ({
+            key: `c${conjunto.id}-${e.id}`, componenteId: null, nombre: e.nombre, codigo: "", cantidad: "",
+            sePregunta: true, donde: [d.nombre], medidas: nombres(e.medidas), repuestos: nombres(e.repuestos), conjunto: conjunto.nombre,
+        }));
+    });
+    return [...delTipo, ...delConjunto];
+}
+
+/**
+ * A quién se le pregunta un elemento propio del conjunto cuando ahí hay equipos con tipo: "todos" (es de la línea: paso
+ * propio, pieza única o de los dos en un par), "algunos" (hay tipos que ya lo traen) o "sinTipo".
+ */
+export function aQuienSePregunta(elemento, { esPar = false, delTipo = [] } = {}) {
+    if (elemento.pasoPropio || elemento.piezaUnica) return "todos";
+    if (!esPar || !deLosDos(elemento)) return "sinTipo";
+    return delTipo.some((e) => claveSinRol(e.nombre) === claveSinRol(elemento.nombre)) ? "algunos" : "todos";
+}
+
+/**
+ * Los equipos activos del conjunto según de dónde salen sus preguntas: { porTipo: { [tipoId]: n }, conTipo, sinTipo }.
+ * Uno cuyo tipo no trae nada a este conjunto cuenta sin tipo: se le preguntan los elementos propios.
+ */
+export function equiposPorFuente(equipos, delTipo) {
+    const tiposAqui = new Set((delTipo ?? []).map((e) => e.tipoEquipoId));
+    const r = { porTipo: {}, conTipo: 0, sinTipo: 0 };
+    for (const e of (equipos ?? []).filter((x) => x.activo)) {
+        if (!tiposAqui.has(e.tipoEquipoId)) r.sinTipo += 1;
+        else {
+            r.conTipo += 1;
+            r.porTipo[e.tipoEquipoId] = (r.porTipo[e.tipoEquipoId] ?? 0) + 1;
+        }
+    }
+    return r;
 }

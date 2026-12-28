@@ -11,7 +11,7 @@
   import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
   import { disciplinas } from "../../../../stores/disciplinas.js";
   import { TIPOS_ESTACION, FRECUENCIAS, tipoLabel, frecuenciaLabel } from "../../../../config/subestaciones.js";
-  import { RUTA_CONFIGURACION, rutaEstacion, rutaEquiposDe, conLineas } from "../../../../utils/configuracion.js";
+  import { RUTA_CONFIGURACION, rutaEstacion, rutaEquiposDe, conLineas, nombresPorLinea } from "../../../../utils/configuracion.js";
   import { cambio } from "../../../../utils/conjuntoPagina.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
@@ -37,12 +37,13 @@
 
   $: datosSucios = cambio(datos, datosBase);
   $: disciplinasConEquipos = $disciplinas.filter((d) => d.usaEquipos);
+  $: porLineas = nombresPorLinea(disciplinasConEquipos, conjuntos).join(" y ");
   $: SECCIONES = [
     { id: "datos", n: 1, label: "Datos", sucio: datosSucios },
   ];
   $: titulo = esNuevo ? (datos.nombre.trim() || "Nueva estación") : (estacion?.nombre ?? "…");
   $: subtitulo = esNuevo
-    ? "Primero sus datos; sus líneas y equipos se agregan después en cada disciplina."
+    ? "Primero sus datos; sus equipos se agregan después en cada disciplina."
     : `${tipoLabel(estacion?.tipo)} · ${frecuenciaLabel(estacion?.frecuenciaBase)}`;
 
   async function cargar() {
@@ -161,7 +162,7 @@
 
   {#if estacion}
     <div class="sub-card equipos-en">
-      <span>Sus líneas y equipos se arman en cada disciplina.</span>
+      <span>Sus equipos se arman en cada disciplina.{#if porLineas}{" "}Las líneas de bombeo (un motor y su bomba) son de {porLineas}.{/if}</span>
       {#each disciplinasConEquipos as d (d.codigo)}
         <button class="sub-btn" on:click={() => irA(rutaEquiposDe(d.codigo, conjuntos, estacion.id))}>{conLineas(d.codigo, conjuntos) ? "Líneas y equipos" : "Conjuntos y equipos"} de {d.nombre} →</button>
       {/each}

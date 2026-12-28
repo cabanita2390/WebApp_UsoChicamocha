@@ -26,7 +26,7 @@
   const COLUMNAS = [
     { t: "Dónde", cajas: [
       ["Estación", "Surba, Ayalas…"],
-      ["Línea de bombeo", "Línea 1: un motor y su bomba"],
+      ["Línea de bombeo", "solo en Electromecánico: un motor y su bomba"],
       ["Equipo", "Bomba 1 de Surba, con su ficha F18"],
     ] },
     { t: "Qué se revisa", cajas: [

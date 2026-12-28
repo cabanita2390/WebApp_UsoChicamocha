@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { writable, get } from 'svelte/store';
 
 const authStore = writable({ currentUser: { name: 'admin', role: 'ADMIN' } });
@@ -145,32 +145,46 @@ describe('Página de un equipo', () => {
     expect(screen.getByText(/lo usan 4 equipos/)).toBeTruthy();
 
     await fireEvent.change(screen.getByLabelText('¿De qué tipo es?'), { target: { value: '4' } });
-    expect(screen.getByText(/Sin componentes/)).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Piezas de este equipo' })).toBeNull();
+    expect(screen.getByText('Sin piezas todavía.')).toBeTruthy();
     await fireEvent.click(screen.getByText('Guardar tipo'));
     await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
     expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ tipoEquipoId: 4, serie: 'M-1' });
   });
 
-  it('V75: «Componentes» muestra lo que sale en el F18; lo que es solo del celular queda en «¿Qué componentes tiene?»', async () => {
+  it('V75: el listado dice dónde se ve cada pieza: lo que es solo del celular no dice F18', async () => {
     const soloCelular = { id: 9, descripcion: 'Válvulas mariposa', disciplinas: ['ELECTRICO'], saleEnF18: false };
     substationAdmin.listarTiposEquipo.mockResolvedValue([{ ...TIPOS[0], componentes: [...TIPOS[0].componentes, soloCelular] }, TIPOS[1]]);
     abrir('70', 'seccion=tipo');
-    expect(await screen.findByRole('cell', { name: 'Rodamiento' })).toBeTruthy();
-    expect(screen.queryByRole('cell', { name: 'Válvulas mariposa' })).toBeNull();
-    expect(screen.getByText(/Válvulas mariposa/)).toBeTruthy();
+    const fila = async (n) => (await screen.findByText(n)).closest('tr').textContent;
+    expect(await fila('Rodamiento')).toContain('Eléctrico, Electromecánico, F18');
+    expect(await fila('Válvulas mariposa')).toContain('Eléctrico');
+    expect(await fila('Válvulas mariposa')).not.toContain('F18');
   });
 
-  it('V74: los componentes del tipo salen por disciplina con «Lo tiene»; lo desmarcado va en componentesQuitados', async () => {
+  it('lo del conjunto que también se le pregunta sale en el mismo listado; lo que su tipo reemplaza, no', async () => {
+    substationAdmin.listarConjuntos.mockResolvedValue([
+      { ...CONJUNTOS[0], elementos: [{ id: 50, nombre: 'Borneras' }] }, CONJUNTOS[1],
+      { ...CONJUNTOS[2], elementos: [{ id: 51, nombre: 'Alineación láser', pasoPropio: true, destino: 'AMBOS' }, { id: 52, nombre: 'Sello', destino: 'BOMBA' }] }]);
     abrir('70', 'seccion=tipo');
-    const grupo = await screen.findByRole('group', { name: 'Lo que tiene este equipo' });
-    // Un componente en dos disciplinas sale en las dos; el que no está en ninguna no se ofrece.
-    expect(screen.getByLabelText('Lo tiene: Rodamiento (Eléctrico)').checked).toBe(true);
-    expect(screen.getByLabelText('Lo tiene: Rodamiento (Electromecánico)').checked).toBe(true);
-    expect(screen.getByLabelText('Lo tiene: Ventilador (Eléctrico)').checked).toBe(true);
-    expect(grupo.textContent).not.toContain('Placa');
+    expect((await screen.findByText('Alineación láser')).closest('tr').textContent).toContain('«Motor-Bomba»');
+    expect(screen.queryByText('Borneras')).toBeNull();
+    expect(screen.queryByText('Sello')).toBeNull();
+    // Sin tipo, vuelve lo del conjunto (menos lo de la bomba).
+    await fireEvent.change(screen.getByLabelText('¿De qué tipo es?'), { target: { value: '' } });
+    expect(within(screen.getByRole('table', { name: 'Piezas de este equipo' })).getByText('Borneras')).toBeTruthy();
+    expect(screen.queryByText('Sello')).toBeNull();
+  });
+
+  it('V74: los componentes del tipo salen en un listado con «Lo tiene»; lo desmarcado va en componentesQuitados', async () => {
+    abrir('70', 'seccion=tipo');
+    // Un componente en dos disciplinas sale una sola vez; el que no se pregunta en ninguna no se puede desmarcar.
+    expect((await screen.findByLabelText('Lo tiene: Rodamiento')).checked).toBe(true);
+    expect(screen.getByLabelText('Lo tiene: Ventilador').checked).toBe(true);
+    expect(screen.queryByLabelText('Lo tiene: Placa')).toBeNull();
     expect(screen.getByText('Guardar tipo').disabled).toBe(true);
 
-    await fireEvent.click(screen.getByLabelText('Lo tiene: Ventilador (Eléctrico)'));
+    await fireEvent.click(screen.getByLabelText('Lo tiene: Ventilador'));
     expect(screen.getByText('Cambio sin guardar en el tipo.')).toBeTruthy();
     await fireEvent.click(screen.getByText('Guardar tipo'));
     await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
@@ -180,9 +194,9 @@ describe('Página de un equipo', () => {
   it('V74: lo que ya estaba quitado sale desmarcado, y cambiar el tipo empieza sin quitados', async () => {
     substationAdmin.listarEquipos.mockResolvedValue([{ ...MOTOR, componentesQuitados: [2] }]);
     abrir('70', 'seccion=tipo');
-    expect((await screen.findByLabelText('Lo tiene: Ventilador (Eléctrico)')).checked).toBe(false);
+    expect((await screen.findByLabelText('Lo tiene: Ventilador')).checked).toBe(false);
     await fireEvent.change(screen.getByLabelText('¿De qué tipo es?'), { target: { value: '4' } });
-    expect(screen.queryByRole('group', { name: 'Lo que tiene este equipo' })).toBeNull();
+    expect(screen.queryByLabelText('Lo tiene: Ventilador')).toBeNull();
     await fireEvent.click(screen.getByText('Guardar tipo'));
     await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
     expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ tipoEquipoId: 4, componentesQuitados: [] });
