@@ -42,6 +42,8 @@
   let sinMes = !!inicial.sinMes && !mesCerrado(anio, null, hoy);
   $: mesesConteo = sinMes ? [null] : meses;
   let preset = "";
+  /** Semana del mes para todas las citas ("" = sin semana). */
+  let semana = "";
   let desde = 1;
   let enviando = false;
   let error = "";
@@ -167,7 +169,7 @@
           anio,
           actividadId: a.id,
           estacionIds: st,
-          ...(sinMes ? { meses: [], sinMes: true } : { meses: [...meses].sort((x, y) => x - y) }),
+          ...(sinMes ? { meses: [], sinMes: true } : { meses: [...meses].sort((x, y) => x - y), ...(semana ? { semana: Number(semana) } : {}) }),
         });
         for (const k of Object.keys(total)) total[k] += r?.[k] ?? 0;
         hechas.push(a);
@@ -297,6 +299,14 @@
             disabled={cerrado} on:click={() => toggleMes(m)}>{l}</button>
         {/each}
       </div>
+      {#if !sinMes}
+        <label class="desde semana">Semana
+          <select bind:value={semana}>
+            <option value="">Sin semana fija</option>
+            {#each [1, 2, 3, 4] as s}<option value={String(s)}>Semana {s} ({s === 4 ? "22 a fin de mes" : `${s * 7 - 6} al ${s * 7}`})</option>{/each}
+          </select>
+        </label>
+      {/if}
       {#if !mesCerrado(anio, null, hoy)}
         <label class="sin-mes" class:on={sinMes} title={AYUDA_SIN_MES}>
           <input type="checkbox" checked={sinMes} on:change={toggleSinMes} />
@@ -736,4 +746,5 @@
     background: #a9c6ea;
     cursor: not-allowed;
   }
+  .semana { margin-top: 10px; }
 </style>

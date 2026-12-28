@@ -116,7 +116,61 @@ export function estadoCita(cita, anio, hoy) {
 
 export const esNueva = (c) => c.estado === 'BORRADOR';
 export const seQuita = (c) => !!c.pendienteRetiro;
-export const esCambio = (c) => esNueva(c) || seQuita(c);
+export const cambiaSemana = (c) => !!c.cambioSemana;
+export const esCambio = (c) => esNueva(c) || seQuita(c) || cambiaSemana(c);
+
+/** Semanas de un mes para acomodar las citas (V76); null = sin semana. La 4 va del 22 a fin de mes. */
+export const SEMANAS = [1, 2, 3, 4, null];
+
+/** «8 al 14». */
+export function rangoSemana(anio, mes, semana) {
+    const desde = (semana - 1) * 7 + 1;
+    return `${desde} al ${semana === 4 ? new Date(anio, mes, 0).getDate() : desde + 6}`;
+}
+
+/** Las citas del mes en sus 5 columnas: [{ semana, citas }]. Los cambios primero, como en la grilla. */
+export function citasPorSemana(citas, mes) {
+    const delMes = citas.filter((c) => c.mes === mes);
+    return SEMANAS.map((semana) => ({
+        semana, citas: delMes.filter((c) => (c.semana ?? null) === semana).sort(cambiosPrimero),
+    }));
+}
+
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+/** «3 citas nuevas · 1 quitada · 2 cambian de semana». */
+export function textoCambios({ altas = 0, bajas = 0, semanas = 0 } = {}) {
+    return [
+        altas ? plural(altas, 'cita nueva', 'citas nuevas') : null,
+        bajas ? plural(bajas, 'quitada', 'quitadas') : null,
+        semanas ? plural(semanas, 'cambia de semana', 'cambian de semana') : null,
+    ].filter(Boolean).join(' · ') || 'Sin cambios';
+}
+
+const SOLICITUD = {
+    PENDIENTE: ['Esperando aprobación', 'warn'],
+    RECHAZADA: ['No aprobada', 'bad'],
+    RETIRADA: ['Solicitud retirada', 'neu'],
+};
+
+/**
+ * Publicaciones y solicitudes del año en una sola línea de tiempo, lo más reciente primero. Una solicitud aprobada no
+ * sale aparte: es la publicación, que ya trae su comentario.
+ */
+export function historialDelAnio(publicaciones, solicitudes) {
+    return [
+        ...(publicaciones ?? []).map((p) => ({
+            clave: `p${p.id}`, fecha: p.publicadoEn, quien: p.usuario, altas: p.altas, bajas: p.bajas, semanas: p.semanas, comentario: p.comentario,
+            titulo: p.revertida ? 'Publicación deshecha' : 'Publicado', clase: p.revertida ? 'neu' : 'ok',
+            respuesta: p.revertida && p.revertidaPor ? `La deshizo ${p.revertidaPor} el ${fechaHora(p.revertidaEn)}` : null,
+        })),
+        ...(solicitudes ?? []).filter((s) => SOLICITUD[s.estado]).map((s) => ({
+            clave: `s${s.id}`, fecha: s.solicitadaEn, quien: s.solicitadaPor, altas: s.altas, bajas: s.bajas, semanas: s.semanas, comentario: s.comentario,
+            titulo: SOLICITUD[s.estado][0], clase: SOLICITUD[s.estado][1],
+            respuesta: s.respuesta ? `${s.respuesta}${s.respondidaPor ? ` (${s.respondidaPor})` : ''}` : null,
+        })),
+    ].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+}
 
 export function fechaCorta(iso) {
     if (!iso) return '';
@@ -164,6 +218,8 @@ export function chip(cita, { anio, hoy, actividad, disciplinaFiltrada }) {
     else if (anio === hoy.anioActual && cita.mes === hoy.mesActual) st = { bg: BADGE.warn.bg, c: BADGE.warn.c, g: '⧗', bd: '0', t: 'Pendiente (mes actual)' };
     else st = { bg: '#fff', c: '#52514e', g: '', bd: '1px solid rgba(11,11,11,0.14)', t: esSinMes(cita) ? 'Hasta el 31/12' : 'Programada' };
     if (esNueva(cita)) st = { ...st, bd: '1.5px solid #2a78d6', bg: '#dbe9fb', c: '#1f5fae', g: '+', t: 'Borrador · nueva' };
+    const cambio = cambiaSemana(cita) && !esNueva(cita) && !seQuita(cita);
+    if (cambio) st = { ...st, bd: '1.5px dashed #2a78d6', t: `${st.t} · Borrador: cambia de semana` };
     return {
         id: cita.id,
         estado: e,
@@ -174,7 +230,8 @@ export function chip(cita, { anio, hoy, actividad, disciplinaFiltrada }) {
         tachada: seQuita(cita),
         dTag: disciplinaFiltrada ? '' : disciplinaSigla(cita.disciplina),
         short: nombreChip(actividad),
-        title: `${actividad?.nombre ?? ''} · ${nombreMes(cita.mes)} · ${st.t}`,
+        semana: cita.semana ? `S${cita.semana}` : '',
+        title: `${actividad?.nombre ?? ''} · ${nombreMes(cita.mes)}${cita.semana ? `, semana ${cita.semana}` : ''} · ${st.t}`,
     };
 }
 

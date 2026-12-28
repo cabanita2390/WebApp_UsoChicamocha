@@ -229,7 +229,7 @@
               {#each c.chips as ch (ch.id)}
                 <span class="chip" class:tachada={ch.tachada} class:multi={c.lineas > 1} title={ch.title}
                   style="background:{ch.bg};border:{ch.bd}">
-                  <span class="g" style="color:{ch.c}">{ch.g}</span>{#if ch.dTag}<span class="dtag">{ch.dTag}</span>{/if}<span
+                  <span class="g" style="color:{ch.c}">{ch.g}</span>{#if ch.dTag}<span class="dtag">{ch.dTag}</span>{/if}{#if ch.semana}<span class="sem">{ch.semana}</span>{/if}<span
                     class="corto" style={c.lineas > 1 ? `-webkit-line-clamp:${c.lineas}` : ""}>{ch.short}</span>
                 </span>
               {/each}
@@ -272,6 +272,13 @@
 {/if}
 
 <style>
+  .sem {
+    flex: none;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #52514e;
+    margin-right: 3px;
+  }
   .marco {
     background: #fff;
     border: 1px solid rgba(11, 11, 11, 0.08);

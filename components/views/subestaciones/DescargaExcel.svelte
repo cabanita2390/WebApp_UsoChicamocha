@@ -7,12 +7,12 @@
   import BotonExcel from "../../shared/BotonExcel.svelte";
   import { disciplinaFiltro } from "../../../stores/subestacionesFilters.js";
 
-  /** Hoja con la que abre (EJECUCIONES, HALLAZGOS, ORDENES, AVANCE, ACTIVIDADES). */
+  /** Hoja con la que abre (EJECUCIONES, HALLAZGOS, ORDENES, AVANCE, ACTIVIDADES, CRONOGRAMA). */
   export let hoja = "EJECUCIONES";
   /** Filtros de la vista: { anio, mes, estacionId }. La disciplina sale del filtro de Estaciones. */
   export let filtros = {};
 
-  const HOJAS = ["ejecuciones", "hallazgos", "ordenes", "avance", "actividades"].map((h) => `estaciones-${h}`);
+  const HOJAS = ["ejecuciones", "hallazgos", "ordenes", "avance", "actividades", "cronograma"].map((h) => `estaciones-${h}`);
 </script>
 
 <BotonExcel claves={HOJAS} inicial={`estaciones-${hoja.toLowerCase()}`} clase="sub-btn boton-excel"

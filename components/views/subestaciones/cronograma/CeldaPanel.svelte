@@ -2,7 +2,7 @@
   import { atraparFoco } from "../../../../lib/atraparFoco.js";
   import { createEventDispatcher } from "svelte";
   import { MESES, MESES_LARGOS, disciplinaLabel } from "../../../../config/subestaciones.js";
-  import { BADGE, estadoCita, esNueva, seQuita, mesCerrado, fechaCorta, nombreMes, AYUDA_SIN_MES } from "../../../../utils/cronograma.js";
+  import { BADGE, estadoCita, esNueva, seQuita, mesCerrado, fechaCorta, nombreMes, rangoSemana, AYUDA_SIN_MES } from "../../../../utils/cronograma.js";
 
   /** { estacionId?, actividadId?, mes, x, y } */
   export let celda;
@@ -16,6 +16,8 @@
   /** Actividades activas (todas las disciplinas) para "Asignar actividad". */
   export let actividadesAsignables = [];
   export let ocupado = false;
+  /** Por qué no se puede editar. */
+  export let bloqueo = "Asignar o quitar actividades: administrador o supervisor";
 
   const dispatch = createEventDispatcher();
   const esPorActividad = celda.actividadId != null;
@@ -53,11 +55,14 @@
                 : { ...BADGE.neu, g: "○", l: "Programada" },
       borrador: esNueva(c) ? "Nueva · borrador" : seQuita(c) ? "Se quitará al publicar" : "",
       soloWeb: act && !act.capturaMovilHabilitada,
+      puedeSemana: esAdmin && c.mes != null && !c.tieneEjecucion && !seQuita(c) && !cerrado,
       puedeQuitar: esAdmin && !c.tieneEjecucion && !seQuita(c) && !cerrado,
       puedeRestaurar: esAdmin && seQuita(c),
       mesCerrado: !c.tieneEjecucion && cerrado,
     };
   });
+  /** Semana del mes para lo que se asigna ("" = sin semana). */
+  let semana = "";
   $: puedeAsignar = !!actividadId && (meses.length > 0 || sinMes) && !ocupado;
 
   function toggleMes(m) {
@@ -98,6 +103,14 @@
         <span class="nombre-col">
           <span class="nombre" class:tachada={seQuita(it.cita)}>{it.nombre}</span>
           {#if it.borrador}<span class="borrador">{it.borrador}</span>{/if}
+          {#if it.puedeSemana}
+            <select class="semana" aria-label="Semana de {it.nombre}" disabled={ocupado} value={String(it.cita.semana ?? "")}
+              on:change={(e) => dispatch("semana", { citaIds: [it.cita.id], semana: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">Sin semana</option>
+              {#each [1, 2, 3, 4] as s}<option value={String(s)}>Semana {s} · {rangoSemana(anio, it.cita.mes, s)}</option>{/each}
+            </select>
+          {:else if it.cita.semana}<span class="sem-txt">Semana {it.cita.semana}</span>{/if}
+          {#if it.cita.cambioSemana}<span class="borrador">Cambia de semana · borrador</span>{/if}
           {#if it.soloWeb}<span class="soloweb">Solo web · no se captura desde móvil</span>{/if}
         </span>
         <span class="badge" style="color:{it.b.c};background:{it.b.bg}">{it.b.g} {it.b.l}</span>
@@ -150,10 +163,18 @@
         <button class="mes sin-mes" class:on={sinMes} title={AYUDA_SIN_MES} aria-pressed={sinMes}
           disabled={mesCerrado(anio, null, hoy)} on:click={toggleSinMes}>Sin mes</button>
       </div>
+      {#if !sinMes}
+        <label class="repetir">Semana del mes <span class="gris">(opcional)</span>
+          <select class="sel" bind:value={semana}>
+            <option value="">Sin semana</option>
+            {#each [1, 2, 3, 4] as s}<option value={String(s)}>Semana {s}</option>{/each}
+          </select>
+        </label>
+      {/if}
       <button class="primario asignar" disabled={!puedeAsignar}
         on:click={() => dispatch("asignar", sinMes
           ? { actividadId: Number(actividadId), meses: [], sinMes: true }
-          : { actividadId: Number(actividadId), meses: [...meses].sort((a, b) => a - b) })}>
+          : { actividadId: Number(actividadId), meses: [...meses].sort((a, b) => a - b), ...(semana ? { semana: Number(semana) } : {}) })}>
         Asignar{sinMes ? " sin mes fijo" : meses.length > 1 ? ` en ${meses.length} meses` : ""}
       </button>
       <button class="enlace-varias" on:click={() => dispatch("masivaEstacionAqui")}>Asignar varias actividades…</button>
@@ -163,7 +184,7 @@
       <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <rect x="3" y="7" width="10" height="7" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 015 0v2"></path>
       </svg>
-      Asignar o quitar actividades: solo ADMIN
+      {bloqueo}
     </div>
   {/if}
 </div>
@@ -242,6 +263,25 @@
   .borrador {
     font-size: 11px;
     color: #1f5fae;
+  }
+  .semana {
+    margin-top: 3px;
+    max-width: 170px;
+    height: 26px;
+    border: 1px solid rgba(11, 11, 11, 0.16);
+    border-radius: 6px;
+    background: #fff;
+    font: inherit;
+    font-size: 12px;
+  }
+  .sem-txt {
+    font-size: 11.5px;
+    color: #52514e;
+  }
+  label.repetir {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .soloweb {
     font-size: 11px;

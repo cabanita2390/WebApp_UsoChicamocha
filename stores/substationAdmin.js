@@ -218,13 +218,27 @@ export const substationAdmin = {
         fetchWithAuth(`substation/cronograma?anio=${anio}${disciplina ? `&disciplina=${disciplina}` : ''}`),
     copiarAnio: (anioOrigen, anioDestino) =>
         fetchWithAuth('substation/cronograma/copiar', { method: 'POST', body: json({ anioOrigen, anioDestino }) }),
-    /** { anio, actividadId, estacionIds: [], meses: [1..12], sinMes? } (sinMes: true con meses vacíos) → { creadas, omitidasDuplicadas, omitidasMesCerrado, omitidasEstacionInactiva } */
+    /** { anio, actividadId, estacionIds: [], meses: [1..12], sinMes?, semana? } (sinMes: true con meses vacíos) → { creadas, omitidasDuplicadas, omitidasMesCerrado, omitidasEstacionInactiva } */
     asignar: (body) => fetchWithAuth('substation/cronograma/citas', { method: 'POST', body: json(body) }),
     quitar: (citaId) => fetchWithAuth(`substation/cronograma/citas/${citaId}`, { method: 'DELETE' }),
     restaurar: (citaId) => fetchWithAuth(`substation/cronograma/citas/${citaId}/restaurar`, { method: 'POST' }),
     descartarBorrador: (anio) => fetchWithAuth(`substation/cronograma/borrador?anio=${anio}`, { method: 'DELETE' }),
     resumenBorrador: (anio) => fetchWithAuth(`substation/cronograma/borrador/resumen?anio=${anio}`),
-    publicar: (anio) => fetchWithAuth(`substation/cronograma/publicar?anio=${anio}`, { method: 'POST' }),
+    /** El comentario (por qué) es opcional: el supervisor que modifica algo ya publicado usa solicitarPublicacion. */
+    publicar: (anio, comentario) => fetchWithAuth(`substation/cronograma/publicar?anio=${anio}`,
+        { method: 'POST', ...(comentario ? { body: json({ comentario }) } : {}) }),
+    publicaciones: (anio) => fetchWithAuth(`substation/cronograma/publicaciones?anio=${anio}`),
+    /** semana: 1..4 o null (sin semana). Todas o ninguna. */
+    cambiarSemana: (citaIds, semana) =>
+        fetchWithAuth('substation/cronograma/citas/semana', { method: 'PUT', body: json({ citaIds, semana }) }),
+    // Aprobación de cambios (V76): el supervisor la pide con el porqué; el administrador responde.
+    solicitarPublicacion: (anio, comentario) =>
+        fetchWithAuth('substation/cronograma/solicitudes', { method: 'POST', body: json({ anio, comentario }) }),
+    solicitudesCronograma: (anio) => fetchWithAuth(`substation/cronograma/solicitudes?anio=${anio}`),
+    solicitudesPendientes: () => fetchWithAuth('substation/cronograma/solicitudes/pendientes'),
+    /** accion: aprobar | rechazar (comentario obligatorio) | retirar */
+    responderSolicitud: (id, accion, comentario = null) =>
+        fetchWithAuth(`substation/cronograma/solicitudes/${id}/${accion}`, { method: 'POST', body: json({ comentario }) }),
     deshacerPublicacion: (anio) =>
         fetchWithAuth(`substation/cronograma/publicaciones/deshacer?anio=${anio}`, { method: 'POST' }),
 };

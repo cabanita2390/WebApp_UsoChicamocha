@@ -3,6 +3,7 @@ import {
     mesCerrado, estadoCita, estadoVisible, chip, filtrarCitas, filtrosVacios, filtrosActivos, recortarChips, capacidadCelda,
     altoParaChips, filasPorEstacion, filasPorActividad, totalesPorMes,
     mesesDePreset, paresAsignacion, fechaHora, aniosParaSelector, semaforoMes, porcentaje, nombreMes,
+    rangoSemana, citasPorSemana, textoCambios, historialDelAnio,
 } from '../../utils/cronograma.js';
 
 const hoy = { anioActual: 2026, mesActual: 9 };
@@ -231,5 +232,25 @@ describe('utils/cronograma', () => {
             const f = { ...filtrosVacios(), meses: [3] };
             expect(filtrarCitas([sinMes(1, 1, 10), cita(2, 1, 10, 3)], { anio: 2026, hoy, filtros: f }).map((c) => c.id)).toEqual([2]);
         });
+    });
+
+    it('semanas del mes: la cuarta llega a fin de mes y las citas sin semana van aparte', () => {
+        expect(rangoSemana(2026, 2, 1)).toBe('1 al 7');
+        expect(rangoSemana(2026, 2, 4)).toBe('22 al 28');
+        expect(rangoSemana(2026, 12, 4)).toBe('22 al 31');
+        const cols = citasPorSemana([cita(1, 1, 10, 3, { semana: 2 }), cita(2, 1, 11, 3), cita(3, 1, 10, 4, { semana: 2 })], 3);
+        expect(cols.map((c) => [c.semana, c.citas.map((x) => x.id)])).toEqual([[1, []], [2, [1]], [3, []], [4, []], [null, [2]]]);
+    });
+
+    it('textoCambios e historial del año', () => {
+        expect(textoCambios({ altas: 1, bajas: 2, semanas: 1 })).toBe('1 cita nueva · 2 quitadas · 1 cambia de semana');
+        expect(textoCambios({})).toBe('Sin cambios');
+        const h = historialDelAnio(
+            [{ id: 1, publicadoEn: '2026-01-02T08:00:00', usuario: 'Ana', altas: 3, bajas: 0 }],
+            [{ id: 5, estado: 'RECHAZADA', solicitadaEn: '2026-03-01T08:00:00', solicitadaPor: 'Luis', respuesta: 'Falta', respondidaPor: 'Ana' },
+             { id: 6, estado: 'APROBADA', solicitadaEn: '2026-03-02T08:00:00' }],
+        );
+        expect(h.map((x) => [x.clave, x.titulo])).toEqual([['s5', 'No aprobada'], ['p1', 'Publicado']]);
+        expect(h[0].respuesta).toBe('Falta (Ana)');
     });
 });

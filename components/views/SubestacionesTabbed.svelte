@@ -8,12 +8,22 @@
   import EsperaDisciplinas from "./subestaciones/EsperaDisciplinas.svelte";
   import { subestacionesActiveTab, pantallaAmpliada } from "../../stores/subestacionesFilters.js";
 
-  const tabs = [
+  import { auth } from "../../stores/auth.js";
+  import { substationAdmin } from "../../stores/substationAdmin.js";
+
+  // El administrador ve en la pestaña que un supervisor espera su aprobación; se vuelve a mirar al cambiar de pestaña.
+  let porAprobar = 0;
+  $: if ($auth?.currentUser?.role === "ADMIN" && $subestacionesActiveTab) contarPorAprobar();
+  function contarPorAprobar() {
+    Promise.resolve(substationAdmin.solicitudesPendientes?.()).then((s) => (porAprobar = s?.length ?? 0)).catch(() => {});
+  }
+
+  $: tabs = [
     { id: "dashboard", label: "Dashboard de Estaciones" },
     { id: "resumenActividad", label: "Resumen por Actividad" },
     { id: "ejecuciones", label: "Ejecuciones y Hallazgos" },
     { id: "ordenes", label: "Órdenes de trabajo" },
-    { id: "cronograma", label: "Cronograma Anual" },
+    { id: "cronograma", label: porAprobar ? `Cronograma Anual · ${porAprobar} por aprobar` : "Cronograma Anual" },
   ];
 
   function handleTabChange(event) {

@@ -20,6 +20,9 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     copiarAnio: vi.fn(),
     ejecucionDeCita: vi.fn(),
     aniosCronograma: vi.fn(),
+    responderSolicitud: vi.fn(),
+    solicitarPublicacion: vi.fn(),
+    cambiarSemana: vi.fn(),
   },
 }));
 
@@ -102,7 +105,7 @@ describe('CronogramaAnual', () => {
 
     expect(await screen.findByText('BORRADOR')).toBeTruthy();
     expect(screen.getByText('3 cambios sin publicar')).toBeTruthy();
-    expect(screen.getByText(/\(\+2 nuevas · −1 quitadas\)/)).toBeTruthy();
+    expect(screen.getByText(/\(2 citas nuevas · 1 quitada\)/)).toBeTruthy();
     expect(screen.getByText('Revisar y publicar a móvil')).toBeTruthy();
   });
 
@@ -138,16 +141,41 @@ describe('CronogramaAnual', () => {
     await waitFor(() => expect(substationAdmin.deshacerPublicacion).toHaveBeenCalledWith(2026));
   });
 
-  it('el Supervisor ve el candado y no las acciones de ADMIN', async () => {
+  it('el Supervisor arma cambios, pero pide aprobación en vez de publicar', async () => {
     authStore.set({ currentUser: { name: 'sup', role: 'SUPERVISOR_OPERATIVO' } });
-    substationAdmin.obtenerCronograma.mockResolvedValue(cronograma({ borrador: { altas: 1, bajas: 0 },
+    substationAdmin.obtenerCronograma.mockResolvedValue(cronograma({ borrador: { altas: 1, bajas: 0 }, necesitaAprobacion: true,
       citas: [cita(200, 1, 10, 11, { estado: 'BORRADOR' })] }));
     render(CronogramaAnual);
 
-    expect(await screen.findByText('Asignar · solo ADMIN')).toBeTruthy();
-    expect(screen.queryByText('Asignación masiva')).toBeNull();
+    expect(await screen.findByText('Pedir aprobación')).toBeTruthy();
+    expect(screen.getByText('Asignación masiva')).toBeTruthy();
     expect(screen.queryByText('Revisar y publicar a móvil')).toBeNull();
+  });
+
+  const SOLICITUD = { id: 7, solicitadaPor: 'Laura Méndez', solicitadaEn: '2026-09-22T09:00:00', altas: 1, bajas: 0, semanas: 0, comentario: 'Bomba en reparación', estado: 'PENDIENTE' };
+
+  it('con la solicitud pendiente el Supervisor no edita y puede retirarla', async () => {
+    authStore.set({ currentUser: { name: 'sup', role: 'SUPERVISOR_OPERATIVO' } });
+    substationAdmin.obtenerCronograma.mockResolvedValue(cronograma({ borrador: { altas: 1, bajas: 0 }, necesitaAprobacion: true, solicitudPendiente: SOLICITUD,
+      citas: [cita(200, 1, 10, 11, { estado: 'BORRADOR' })] }));
+    substationAdmin.responderSolicitud.mockResolvedValue({ ...SOLICITUD, estado: 'RETIRADA' });
+    render(CronogramaAnual);
+
+    expect(await screen.findByText('POR APROBAR')).toBeTruthy();
+    expect(screen.queryByText('Asignación masiva')).toBeNull();
     expect(screen.queryByText('Descartar')).toBeNull();
+    await fireEvent.click(screen.getByText('Retirar solicitud'));
+    await waitFor(() => expect(substationAdmin.responderSolicitud.mock.calls[0].slice(0, 2)).toEqual([7, 'retirar']));
+  });
+
+  it('el administrador ve quién pide los cambios y por qué', async () => {
+    substationAdmin.obtenerCronograma.mockResolvedValue(cronograma({ borrador: { altas: 1, bajas: 0 }, solicitudPendiente: SOLICITUD,
+      citas: [cita(200, 1, 10, 11, { estado: 'BORRADOR' })] }));
+    render(CronogramaAnual);
+    expect(await screen.findByText('Laura Méndez pide aprobar cambios')).toBeTruthy();
+    expect(screen.getByText(/Por qué: Bomba en reparación/)).toBeTruthy();
+    expect(screen.getByText('Revisar y responder')).toBeTruthy();
+    expect(screen.queryByText('Retirar solicitud')).toBeNull();
   });
 
   it('panel Filtros: "No ejecutada" deja solo las filas atrasadas; el chip del filtro lo quita', async () => {
