@@ -373,7 +373,7 @@
         </label>
         <label class="field field--checkbox" for="esFull">
           <input id="esFull" type="checkbox" bind:checked={form.esFull} disabled={isSubmitting} />
-          <span class="field-lab">¿Tanque lleno?</span>
+          <span class="field-lab">¿Tanque lleno? El rendimiento se mide de un tanque lleno al siguiente</span>
         </label>
       </div>
       {#if form.lugar === "BOMBA"}

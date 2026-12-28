@@ -277,7 +277,7 @@ export const createFuelPerformanceColumns = (fuelTypesById = {}, showActions = f
             meta: { isMultilineHeader: true },
         },
         {
-            header: 'Total tanqueado, último registro (F)',
+            header: 'Total tanqueado desde el último tanque lleno (F)',
             accessorFn: (row) => `${formatCantidad(row.galonesReal)} ${row.unidadLabel}`,
             id: 'perf_real',
             size: 130,

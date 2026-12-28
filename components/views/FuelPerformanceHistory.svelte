@@ -326,7 +326,7 @@
         <span class="summary-value">{filasVisibles.length}</span>
       </div>
       <div class="summary-card">
-        <span class="summary-label">Último tanqueo</span>
+        <span class="summary-label">Último tanque lleno</span>
         <span class="summary-value">{formatFecha(ultimaFecha)}</span>
       </div>
       <div class="summary-card">
@@ -345,9 +345,9 @@
       <Loader />
     </div>
   {:else if filas.length === 0}
-    <p class="no-data">Sin historial de rendimiento para este activo (falta línea base o consumo estándar configurado).</p>
+    <p class="no-data">Sin historial de rendimiento para este activo todavía: se mide de un tanque lleno al siguiente y necesita el consumo estándar configurado.</p>
   {:else if filasVisibles.length === 0}
-    <p class="no-data">Sin tanqueos en el rango seleccionado ({RANGOS.find((r) => r.key === rangoSeleccionado)?.label}). Prueba con "Todo".</p>
+    <p class="no-data">Sin mediciones en el rango seleccionado ({RANGOS.find((r) => r.key === rangoSeleccionado)?.label}). Prueba con "Todo".</p>
   {:else}
     <div class="ph-chart">
       <FuelTrendChart

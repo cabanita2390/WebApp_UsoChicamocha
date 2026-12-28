@@ -71,7 +71,7 @@
       <label class="field" for="mdMonto">
         <span class="field-lab">Monto del descuento</span>
         <input id="mdMonto" type="number" step="0.01" min="0.01" bind:value={form.monto} required disabled={isSubmitting} />
-        <span class="field-hint">El total que informó el proveedor para ese periodo, no un estimado</span>
+        <span class="field-hint">El total que informó el proveedor para ese periodo, no un estimado. Si cruza de mes, se reparte por días</span>
       </label>
       <div class="create-actions">
         <button type="button" class="btn-cancel" on:click={closeModal} disabled={isSubmitting}>Cancelar</button>
