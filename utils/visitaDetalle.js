@@ -29,12 +29,17 @@ export function tarjetasDeVisita(e) {
         tarjeta(id != null ? `e${id}` : `n${nombre}`, { titulo: nombre, subtitulo: conjuntoNombre && conjuntoNombre !== nombre ? conjuntoNombre : null });
 
     for (const c of conjuntos) {
-        const suyos = elementos.filter((m) => m.conjuntoId === c.id);
-        if (!suyos.length) tarjeta(`c${c.id}`, { titulo: c.nombre, subtitulo: null });
+        const { sueltos: suyos, delPar } = separarDelPar(elementos.filter((m) => m.conjuntoId === c.id));
+        if (!suyos.length && !delPar.length) tarjeta(`c${c.id}`, { titulo: c.nombre, subtitulo: null });
         for (const m of suyos) {
             const t = m.equipoId != null || m.equipoNombre ? delEquipo(m.equipoId, m.equipoNombre ?? c.nombre, c.nombre)
                 : tarjeta(`c${c.id}`, { titulo: c.nombre, subtitulo: null });
             t.filas.push(fila(m));
+        }
+        for (const marcas of delPar) {
+            tarjeta(`p${c.id}-${marcas[0].subsistemaId ?? ''}`, {
+                titulo: marcas.map((m) => m.equipoNombre).filter(Boolean).join(' y '), subtitulo: c.nombre,
+            }).filas.push(fila(marcas[0]));
         }
     }
     if (e.conjuntoOtro) tarjeta('otro', { titulo: `Otro: ${e.conjuntoOtro}`, subtitulo: null });
@@ -77,6 +82,21 @@ export function tarjetasDeVisita(e) {
             vacia: !filas.length && !t.horas,
         };
     });
+}
+
+/**
+ * Lo que se midió en el par motor-bomba (la alineación) se guarda en los dos equipos, pero es una sola medición: sale
+ * una vez, en el grupo «Motor 1 y Bomba 1», como en el formulario. Lo demás sigue en el grupo de su equipo.
+ */
+function separarDelPar(marcas) {
+    const grupos = new Map();
+    for (const m of marcas) {
+        if (!m.esPar || m.intervenido === false || !m.medidas?.length) continue;
+        const clave = `${m.id}|${m.subsistemaId ?? ''}|${medidasTexto(m.medidas)}`;
+        grupos.set(clave, [...(grupos.get(clave) ?? []), m]);
+    }
+    const delPar = [...grupos.values()].filter((g) => g.length > 1);
+    return { delPar, sueltos: marcas.filter((m) => !delPar.some((g) => g.includes(m))) };
 }
 
 function fila(m) {
