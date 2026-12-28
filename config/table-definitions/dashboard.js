@@ -21,7 +21,7 @@ export const dashboardColumns = [
 
     },
     {
-        accessorFn: (row) => `${row.machine.name} ${row.machine.model} ${row.machine.numInterIdentification}`,
+        accessorFn: (row) => [row.machine.name, row.machine.model, row.machine.numInterIdentification].filter(Boolean).join(' '),
         id: "maquina",
         header: "MÁQUINA",
 

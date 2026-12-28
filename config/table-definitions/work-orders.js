@@ -77,7 +77,7 @@ export const workOrderColumns = [
         size: 95,
     },
     {
-        accessorFn: (row) => (row.machine ? `${row.machine.name} - ${row.machine.model} - ${row.machine.numInterIdentification}` : "N/A"),
+        accessorFn: (row) => (row.machine ? [row.machine.name, row.machine.model, row.machine.numInterIdentification].filter(Boolean).join(' - ') : "N/A"),
         id: "maquina",
         header: "Máquina",
         size: 200,
