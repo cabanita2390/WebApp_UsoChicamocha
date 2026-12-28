@@ -207,6 +207,28 @@ export function repuestosDeComponentes(componentes) {
 /** Otra persona guardó el tipo mientras se editaba (409 por versión). */
 export const esChoqueDeTipo = (error) => error?.status === 409 && String(error.message ?? "").startsWith("Otra persona guardó");
 
+/**
+ * De dónde se pueden copiar referencias ya escritas (rodamientos que sirven en varias máquinas): los demás componentes
+ * de este tipo, los de los otros tipos y las listas compartidas. [{ value, label, grupo, repuestos }], sin los vacíos.
+ */
+export function fuentesDeRepuestos(uid, componentes, otrosTipos = [], listas = []) {
+    const utiles = (lista) => (lista ?? []).filter((r) => texto(r.nombre) && !r.provisional);
+    const fuente = (value, nombre, grupo, lista) => ({ value, label: `${nombre} (${utiles(lista).length})`, grupo, repuestos: utiles(lista) });
+    return [
+        ...componentes.filter((c) => c.uid !== uid).map((c) => fuente(`c-${c.uid}`, texto(c.descripcion) ?? "Componente", "De este tipo", c.repuestos)),
+        ...otrosTipos.flatMap((t) => (t.componentes ?? []).map((c) => fuente(`t-${t.id}-${c.id}`, c.descripcion, t.nombre, componentesDe({ componentes: [c] })[0].repuestos))),
+        ...listas.map((l) => fuente(`l-${l.id}`, l.nombre, "Listas compartidas", (l.repuestos ?? []).map((r) => ({ ...r, vida: vidaUtilAValor(r) })))),
+    ].filter((f) => f.repuestos.length);
+}
+
+/** Los repuestos con los de la fuente al final, como copias propias; los que ya están (por nombre) no se repiten. */
+export function conReferenciasDe(repuestos, fuente) {
+    const clave = (r) => String(r.nombre).trim().toLowerCase();
+    const ya = new Set((repuestos ?? []).map(clave));
+    return [...(repuestos ?? []), ...fuente.repuestos.filter((r) => !ya.has(clave(r)))
+        .map((r) => ({ id: null, nombre: String(r.nombre).trim(), unidad: r.unidad ?? "unidad", vida: r.vida ?? "", provisional: false }))];
+}
+
 // ---- Asistente «Pasar a tipo» ----
 
 /** ¿Alguno de los conjuntos elegidos es por par motor-bomba? (entonces hay que decir el rol). */

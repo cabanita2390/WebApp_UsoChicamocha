@@ -22,10 +22,11 @@
   import {
     ROLES, rolDe, clonar, componentesDe, preventivoDe, componenteVacio, preventivoVacio, cuerpoComponentes, cuerpoPreventivo,
     problemaComponentes, problemaPreventivo, repuestosConVida, repuestosDeComponentes, gruposPeriodicidad, avisoQuitarDisciplina, seCambia, conDisciplina, cuantasMedidas,
-    textoUsadoEn, esChoqueDeTipo, cambiosDeFuente,
+    textoUsadoEn, esChoqueDeTipo, cambiosDeFuente, fuentesDeRepuestos, conReferenciasDe,
   } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
+  import SelectBuscable from "../../../shared/SelectBuscable.svelte";
   import PanelRepuestos from "./PanelRepuestos.svelte";
   import PanelMedidas from "./PanelMedidas.svelte";
 
@@ -51,6 +52,9 @@
   let preventivoBase = [];
   let equipos = [];
   let repuestos = [];
+  /** Los demás tipos y las listas compartidas: de ahí se copian referencias ya escritas. */
+  let otrosTipos = [];
+  let listasCompartidas = [];
   let seccion = "componentes";
   let guardando = "";
   let errores = { componentes: "", preventivo: "" };
@@ -98,11 +102,13 @@
     try {
       const conRepuestos = $disciplinas.filter((d) => d.usaRepuestos).map((d) => d.codigo);
       const [tipos, eqs, listas] = await Promise.all([
-        esNuevo ? Promise.resolve([]) : substationAdmin.listarTiposEquipo(),
+        substationAdmin.listarTiposEquipo(),
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
         Promise.all(conRepuestos.map((d) => substationAdmin.listarListasRepuestos(d).catch(() => []))),
       ]);
-      repuestos = repuestosConVida(listas.flat().filter((l) => l.activa));
+      listasCompartidas = listas.flat().filter((l) => l.activa);
+      repuestos = repuestosConVida(listasCompartidas);
+      otrosTipos = (tipos ?? []).filter((x) => x.activo !== false && String(x.id) !== String(params.id));
       if (esNuevo) {
         aplicar(null);
         componentes = [componenteVacio(codigosEq)];
@@ -216,6 +222,16 @@
     } catch (e) {
       flash(e.message, { error: true });
     }
+  }
+
+  /** Copia al componente las referencias de otro; quedan como las demás, por guardar. */
+  function copiarReferencias(i, fuentes, valor) {
+    const f = fuentes.find((x) => x.value === valor);
+    if (!f) return;
+    const antes = componentes[i].repuestos.length;
+    componentes[i].repuestos = conReferenciasDe(componentes[i].repuestos, f);
+    const n = componentes[i].repuestos.length - antes;
+    flash(n ? `${n} ${n === 1 ? "referencia copiada" : "referencias copiadas"}: falta guardar` : "Ya tenía todas esas referencias");
   }
 
   async function cambiarEstado() {
@@ -362,6 +378,15 @@
                     {/if}
                     <span class="mini-t">Repuestos y cambio total</span>
                     <PanelRepuestos bind:elemento={componentes[i]} nombre={c.descripcion} on:unir={(e) => unirRepuesto(i, e.detail.j, e.detail.destinoId)} />
+                    {#each [fuentesDeRepuestos(c.uid, componentes, otrosTipos, listasCompartidas)] as fuentes}
+                      {#if fuentes.length}
+                        <div class="copiar">
+                          <span>Copiar referencias de</span>
+                          <SelectBuscable value="" opciones={fuentes} todas="Elija un componente o una lista" ariaLabel="Copiar referencias a {c.descripcion || `componente ${i + 1}`}"
+                            buscarPlaceholder="Buscar rodamiento, sello…" on:change={(e) => copiarReferencias(i, fuentes, e.detail)} />
+                        </div>
+                      {/if}
+                    {/each}
                     {#each conEquipos.filter((d) => c.disciplinas.includes(d.codigo)) as d (d.codigo)}
                       {#if c.medidasPor[d.codigo]}
                         <span class="mini-t">Lo que se mide en {d.nombre}</span>
@@ -676,5 +701,12 @@
     .prev {
       grid-template-columns: 1fr;
     }
+  }
+  .copiar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 520px;
+    font-size: 13px;
   }
 </style>
