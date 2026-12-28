@@ -29,6 +29,7 @@
   import VerDetalleActionCell from "./data-grid-cells/VerDetalleActionCell.svelte";
   import TirePressureDetailModal from "./TirePressureDetailModal.svelte";
   import { resumenCeldaPresion } from "../../lib/presionLlantas.js";
+  import { fechaDeCelda } from "../../utils/fechaDeCelda.js";
 
   export let columns = [];
   export let data = [];
@@ -44,6 +45,8 @@
   export let rowClass = null;
   /** Si es false, se oculta el pie de paginación (listas cargadas de una vez). */
   export let showPagination = true;
+  /** Lista cargada de una vez (sin totalPages): ya se ven todas las filas, el paginador diría «Página 0 de 0». */
+  $: sinPaginar = !totalPages && data?.length > 0;
   /** Controla si se muestran los botones de eliminación en las acciones */
   export let showDeleteButton = true;
   /**
@@ -143,14 +146,7 @@
   }
 
   function formatMonitoringDateCell(v) {
-    const s = normalizeDateForClass(v);
-    if (!s) return "N/A";
-    const d = new Date(s);
-    if (Number.isNaN(d.getTime())) return String(v);
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    return `${day}/${month}/${year}`;
+    return fechaDeCelda(normalizeDateForClass(v));
   }
 
   /** Misma regla que el backend de documentos: >30 verde, 0–30 amarillo, <0 rojo. */
@@ -228,7 +224,8 @@
         const month = parseInt(parts[1], 10);
         expirationDate = new Date(year, month, 0);
       } else if (parts.length === 3) {
-        expirationDate = new Date(dateString);
+        // Solo la fecha, en hora local: new Date("2027-03-05") es medianoche UTC (el día anterior aquí).
+        expirationDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
       } else {
         return 'status-unknown';
       }
@@ -557,7 +554,7 @@
     <span class="record-count">
       Mostrando {$table.getRowModel().rows.length} de {totalMostrado} registros
     </span>
-    {#if showPagination}
+    {#if showPagination && !sinPaginar}
     <div class="pagination-controls">
       <select on:change={handleSizeChange} value={pageSize}>
         {#each [10, 20, 30, 50, 100, 250] as size}

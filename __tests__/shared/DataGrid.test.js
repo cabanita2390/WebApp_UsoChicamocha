@@ -289,6 +289,13 @@ describe('DataGrid', () => {
     expect(screen.getByText('Mostrando 2 de 100 registros')).toBeTruthy();
   });
 
+  it('sin totalPages (lista cargada de una vez) no muestra «Página 0 de 0»', async () => {
+    render(DataGrid, { props: { columns: mockColumns, data: mockData } });
+    await tick();
+    expect(document.querySelector('.pagination-controls')).toBeNull();
+    expect(screen.getByText('Mostrando 2 de 2 registros')).toBeTruthy();
+  });
+
   /**
     * @test Despacha evento pageChange al hacer clic en botones de navegación.
     * Verifica que se despache el evento pageChange al hacer clic en botones de navegación.
