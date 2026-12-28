@@ -348,7 +348,8 @@ export const createFuelPerformanceColumns = (fuelTypesById = {}, showActions = f
             // no con el comportamiento normal de ESE activo en particular. Aun sin el
             // asterisco (ya en modo "rango aprendido"), una desviación por encima del
             // techo absoluto (app.fuel.rendimiento-desviacion-tolerancia-maxima-porcentaje,
-            // 13% por defecto) siempre alerta, sin importar qué tan normal sea para el activo.
+            // 13% por defecto) siempre alerta, sin importar qué tan normal sea para el activo; y por
+            // debajo del mínimo (app.fuel.rendimiento-desviacion-minima-porcentaje, 4%) nunca.
             accessorFn: (row) => `${yn(row.alerta)}${row.usaRangoAprendido === false ? ' *' : ''}`,
             id: 'perf_alerta',
             size: 90,
