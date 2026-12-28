@@ -383,7 +383,7 @@
       <span class="sub-field-hint">La cantidad es texto, como en el papel: «5 vueltas de ½" × 28 cm». Las casillas dicen en qué disciplinas el operario ve el componente; sin casillas solo sale en el F18. Si no debe salir en el F18, desmárcalo en su «Detalle».</span>
       {#if errores.componentes}<div class="sub-field-error" role="alert">{errores.componentes}</div>{/if}
       {#if !esNuevo}
-        <p class="uso">{#if nEquipos}Lo usan {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"}{#if usadoEn.length}{" "}en: {textoUsadoEn(usadoEn, disciplinaLabel)}{/if}.{:else}Ningún equipo lo usa todavía.{/if}</p>
+        <p class="uso">{#if nEquipos}{nEquipos === 1 ? "Lo usa" : "Lo usan"} {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"}{#if usadoEn.length}{" "}en: {textoUsadoEn(usadoEn, disciplinaLabel)}{/if}.{:else}Ningún equipo lo usa todavía.{/if}</p>
         {#if confirmando}
           <div class="confirma" role="alert">Este cambio se verá en {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"} en su próxima sincronización.
             {#each fuente.pasanAlTipo as d (d)}

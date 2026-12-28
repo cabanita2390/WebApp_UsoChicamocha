@@ -372,6 +372,10 @@
   .blanco {
     background: #fff;
   }
+  /* Al desplazar a la derecha, los meses pasan por debajo del título «Estación» (sus asas llevan z-index 5). */
+  .cabecera .fija {
+    z-index: 6;
+  }
   .trimestres {
     font-size: 11px;
     font-weight: 600;
