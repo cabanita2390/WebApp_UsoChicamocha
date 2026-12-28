@@ -12,7 +12,7 @@ const ADMIN_ITEM_TITLES = [
   'Panel principal — inspecciones pre-operativas',
   'Usuarios del sistema',
   'Inventario: Maquinaria · Vehículos · Motos',
-  'Órdenes de trabajo: Maquinaria · Vehículos · Motos',
+  'Órdenes de trabajo: Pendientes · Maquinaria · Vehículos · Motos · Estaciones',
   'Consolidado de aceites y estado: Maquinaria · Vehículos · Motos',
   'Marcas de aceite del catálogo compartido',
   'Tanqueo, suministro, dashboard financiero, almacén, rendimiento y distribución',
