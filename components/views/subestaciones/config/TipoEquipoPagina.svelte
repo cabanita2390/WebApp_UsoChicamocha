@@ -82,7 +82,7 @@
   $: nEquipos = tipo?.equipos ?? 0;
   $: usadoEn = tipo?.usadoEn ?? [];
   $: fuente = cambiosDeFuente(componentesBase, componentes, usadoEn);
-  $: columnas = 5 + conEquipos.length + 1;
+  $: columnas = 7 + conEquipos.length;
 
   function aplicar(t) {
     tipo = t;
@@ -708,5 +708,8 @@
     gap: 10px;
     max-width: 520px;
     font-size: 13px;
+  }
+  .copiar > span {
+    white-space: nowrap;
   }
 </style>

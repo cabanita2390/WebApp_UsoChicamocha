@@ -331,7 +331,7 @@
       {/if}
       <div class="nota">
         {#if anio === hoy.anioActual}Meses anteriores a {MESES_LARGOS[hoy.mesActual - 1]} están cerrados. {/if}Se agregan como
-        borrador. Llegan a la app móvil cuando se pulse “Publicar a móvil”.
+        borrador. Llegan a la app móvil cuando se publique el borrador.
       </div>
       {#if error}<div class="error" role="alert">{error}</div>{/if}
     </div>

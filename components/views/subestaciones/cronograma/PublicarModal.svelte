@@ -242,7 +242,8 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-    padding: 12px 22px 0;
+    flex-shrink: 0;
+    padding: 12px 22px 14px;
     font-size: 13px;
     font-weight: 600;
   }

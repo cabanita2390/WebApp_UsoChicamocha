@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy } from "svelte";
+  import { onDestroy, createEventDispatcher } from "svelte";
   import { get } from "svelte/store";
   import { auth } from "../../../../stores/auth.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -42,6 +42,9 @@
   import DescargaExcel from "../DescargaExcel.svelte";
   import FiltrosCronograma from "./FiltrosCronograma.svelte";
   import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
+
+  /** solicitudes: se respondió una (la pestaña vuelve a contar las que esperan aprobación). */
+  const dispatch = createEventDispatcher();
 
   $: esAdmin = $auth?.currentUser?.role === "ADMIN";
   // Un año pasado se consulta, no se edita (el backend tampoco deja programarlo).
@@ -287,6 +290,7 @@
   async function rechazado() {
     publicarAbierto = false;
     await recargar();
+    dispatch("solicitudes");
     flash("No se aprobó · el supervisor verá el motivo y puede corregir el borrador");
   }
 
@@ -387,6 +391,7 @@
   async function publicado(e) {
     publicarAbierto = false;
     await recargar();
+    dispatch("solicitudes");
     const r = e.detail;
     flash(
       r.noAplicadas?.length

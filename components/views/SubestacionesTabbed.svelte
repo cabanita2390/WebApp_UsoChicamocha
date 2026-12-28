@@ -43,7 +43,7 @@
     {:else if $subestacionesActiveTab === "ordenes"}
       <OrdenesTrabajo />
     {:else if $subestacionesActiveTab === "cronograma"}
-      <CronogramaAnual />
+      <CronogramaAnual on:solicitudes={contarPorAprobar} />
     {/if}
     </EsperaDisciplinas>
   </TabPanel>
