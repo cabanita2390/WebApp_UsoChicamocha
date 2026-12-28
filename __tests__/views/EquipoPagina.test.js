@@ -40,7 +40,7 @@ const ESTACIONES = [{ id: 1, nombre: 'Surba', activa: true }, { id: 2, nombre: '
 const CONJUNTOS = [
   { id: 21, nombre: 'Motores', disciplina: 'ELECTRICO', activa: true },
   { id: 22, nombre: 'Gabinetes', disciplina: 'ELECTRICO', activa: true },
-  { id: 23, nombre: 'Motor-Bomba', disciplina: 'ELECTROMECANICO', activa: true },
+  { id: 23, nombre: 'Motor-Bomba', disciplina: 'ELECTROMECANICO', activa: true, esPar: true },
 ];
 const LINEAS = [{ id: 5, estacionId: 1, nombre: 'Línea 1', orden: 1, activo: true }];
 const TIPOS = [
@@ -77,13 +77,13 @@ describe('Página de un equipo', () => {
     substationAdmin.actualizarEquipo.mockImplementation(async (id, b) => ({ ...MOTOR, ...b, id }));
   });
 
-  it('encabezado: dónde está, «Compartido» y las migas hasta su estación', async () => {
+  it('encabezado: dónde está, «Compartido» y las migas hasta sus líneas', async () => {
     const { container } = abrir('70');
     expect(await screen.findByText('Surba · Línea 1 · Motor')).toBeTruthy();
     expect(screen.getByText('Compartido')).toBeTruthy();
     expect(container.querySelector('.migas').textContent.replace(/\s+/g, ' ').trim())
-      .toBe('Configuración › Estaciones › Surba › Motor 1');
-    expect(screen.getByText('← Surba')).toBeTruthy();
+      .toBe('Configuración › Electromecánico · Surba › Motor 1');
+    expect(screen.getByText('← Electromecánico · Surba')).toBeTruthy();
   });
 
   it('Ficha: la línea que ya tiene se ve en el selector aunque las líneas lleguen después', async () => {
@@ -238,11 +238,11 @@ describe('Página de un equipo', () => {
   it('salir con cambios pregunta antes', async () => {
     abrir('70');
     await fireEvent.input(await screen.findByLabelText('Marca'), { target: { value: 'ABB' } });
-    await fireEvent.click(screen.getByText('← Surba'));
+    await fireEvent.click(screen.getByText('← Electromecánico · Surba'));
     expect(push).not.toHaveBeenCalled();
     expect(screen.getByRole('alertdialog').textContent).toContain('Ficha');
     await fireEvent.click(screen.getByText('Salir sin guardar'));
-    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/estacion/1?seccion=lineas');
+    expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/disciplina/ELECTROMECANICO?seccion=lineas&estacion=1');
   });
 
   it('nuevo: con la estación, el conjunto y el nombre de la dirección; crea y pasa a su tipo', async () => {

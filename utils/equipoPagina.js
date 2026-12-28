@@ -1,5 +1,5 @@
 /**
- * Página de un equipo (Configuración › Estaciones › Surba › Bomba 1): su ficha F18, su tipo de equipo y en qué
+ * Página de un equipo (Configuración › Electromecánico · Surba › Bomba 1): su ficha F18, su tipo de equipo y en qué
  * conjunto de cada disciplina lo revisan. El equipo se edita solo aquí; la estación y el conjunto lo muestran y
  * llevan a esta página. Funciones puras para probarlas sin la pantalla.
  */

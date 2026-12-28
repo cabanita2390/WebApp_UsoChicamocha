@@ -1,20 +1,23 @@
 <script>
   /**
    * Página de una disciplina (Configuración › Disciplinas › Eléctrico): qué revisa el operario.
-   * 1 Conjuntos (si la disciplina los usa) · 2 Actividades. Cómo se registra la disciplina no se
+   * Conjuntos (si la disciplina los usa) · Líneas y equipos (si revisa por par motor-bomba) · Actividades. Cómo se registra la disciplina no se
    * cambia desde aquí (decisión del 14/12/2026).
    */
+  import { tick } from "svelte";
   import { push, querystring } from "svelte-spa-router";
   import { auth } from "../../../../stores/auth.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
   import { disciplinas, usaConjuntos, usaEquipos } from "../../../../stores/disciplinas.js";
+  import { opcionesEstaciones } from "../../../../utils/opcionesFiltro.js";
   import { rutaConjunto } from "../../../../utils/conjuntoPagina.js";
-  import { RUTA_CONFIGURACION, rutaEquipo, sinConjuntosActivos, AVISO_SIN_CONJUNTOS } from "../../../../utils/configuracion.js";
+  import { RUTA_CONFIGURACION, rutaEquipo, conLineas, sinConjuntosActivos, AVISO_SIN_CONJUNTOS } from "../../../../utils/configuracion.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
   import ItemsCatalogoTabla from "./ItemsCatalogoTabla.svelte";
+  import LineasEquipos from "./LineasEquipos.svelte";
   import ActividadesTabla from "./ActividadesTabla.svelte";
   import CatalogoModal from "./CatalogoModal.svelte";
 
@@ -32,14 +35,20 @@
   let conjuntos = [];
   let actividades = [];
   let equipos = [];
+  let estaciones = [];
+  /** La estación de «Líneas y equipos». */
+  let estacionId = "";
   let anioActual = null;
   /** { registro } | null: alta o edición de una actividad. */
   let modal = null;
 
+  $: porLineas = conConjuntos && conEquipos && conLineas(codigo, conjuntos);
+
   let seccion = "";
   $: SECCIONES = [
     ...(conConjuntos ? [{ id: "conjuntos", n: 1, label: "Conjuntos", cuenta: conjuntosDisc.filter((c) => c.activa).length }] : []),
-    { id: "actividades", n: conConjuntos ? 2 : 1, label: "Actividades", cuenta: actividadesDisc.filter((a) => a.activa).length },
+    ...(porLineas ? [{ id: "lineas", n: 2, label: "Líneas y equipos", cuenta: equipos.filter((e) => e.activo && (e.disciplinas ?? []).includes(codigo)).length }] : []),
+    { id: "actividades", n: 1 + (conConjuntos ? 1 : 0) + (porLineas ? 1 : 0), label: "Actividades", cuenta: actividadesDisc.filter((a) => a.activa).length },
   ];
   $: conjuntosDisc = conjuntos.filter((c) => c.disciplina === codigo);
   $: sinConjuntos = !cargando && sinConjuntosActivos(disciplina, conjuntosDisc.filter((c) => c.activa).length);
@@ -66,7 +75,17 @@
       ]);
       // El año de la columna «Citas» lo dice el servidor; si no llega, la columna va sin año.
       substationAdmin.aniosCronograma?.().then((r) => (anioActual = r?.anioActual ?? null)).catch(() => {});
-      const pedida = new URLSearchParams($querystring ?? "").get("seccion");
+      const q = new URLSearchParams($querystring ?? "");
+      if (conLineas(codigo, conjuntos)) {
+        estaciones = await substationAdmin.listarEstaciones();
+        const conEquipo = new Set(equipos.filter((e) => e.activo && (e.disciplinas ?? []).includes(codigo)).map((e) => e.estacionId));
+        const activas = opcionesEstaciones(estaciones.filter((s) => s.activa));
+        // Sin estación en la dirección: la primera que ya tiene equipos de esta disciplina.
+        const pedidaEst = estaciones.find((s) => String(s.id) === q.get("estacion"));
+        estacionId = pedidaEst?.id ?? (activas.find((o) => conEquipo.has(o.value)) ?? activas[0])?.value ?? "";
+      }
+      await tick(); // las secciones dependen de lo recién cargado
+      const pedida = q.get("seccion");
       seccion = SECCIONES.some((s) => s.id === pedida) ? pedida : SECCIONES[0].id;
     } catch (e) {
       errorCarga = e.message;
@@ -124,7 +143,14 @@
     </section>
   {/if}
 
-  <!-- 2 · Actividades -->
+  <!-- Líneas y equipos, entre Conjuntos y Actividades (reunión del 28/12) -->
+  {#if porLineas}
+    <section class="sub-card seccion" hidden={seccion !== "lineas"} aria-label="Líneas y equipos">
+      <LineasEquipos disciplina={codigo} {estaciones} {conjuntos} bind:estacionId />
+    </section>
+  {/if}
+
+  <!-- Actividades -->
   <section class="seccion" hidden={seccion !== "actividades"} aria-label="Actividades">
     <ActividadesTabla actividades={actividadesDisc} {anioActual} conDisciplina={false}
       on:nueva={() => (modal = { registro: null })}

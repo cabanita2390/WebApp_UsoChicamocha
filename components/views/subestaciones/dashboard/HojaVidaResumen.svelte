@@ -142,7 +142,7 @@
   <div class="leyenda">
     <span>Lo que necesita atención va primero. Clic en una estación para ver su hoja de vida, equipo por equipo.</span>
     <span><strong>Necesitan atención:</strong> equipos con un hallazgo abierto, un repuesto que ya pasó su fecha de cambio o la última alineación fuera de tolerancia. <strong>Sin visitas:</strong> nadie ha revisado sus equipos este año.</span>
-    <span><strong>Sin equipos cargados:</strong> los de uno por estación (Transformador, Subestación…) aparecen con la primera visita; los motores y gabinetes se cargan en Configuración › Estaciones.</span>
+    <span><strong>Sin equipos cargados:</strong> los de uno por estación (Transformador, Subestación…) aparecen con la primera visita; los motores y gabinetes se cargan en Configuración › Disciplinas.</span>
   </div>
 </div>
 

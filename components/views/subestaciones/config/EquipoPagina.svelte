@@ -1,7 +1,7 @@
 <script>
   import AyudaTermino from "../../../shared/AyudaTermino.svelte";
   /**
-   * Página de un equipo (Configuración › Estaciones › Surba › Bomba 1). Es el único lugar donde se edita un
+   * Página de un equipo (Configuración › Electromecánico · Surba › Bomba 1). Es el único lugar donde se edita un
    * equipo: la estación y el conjunto lo muestran y traen aquí. Tres secciones, cada una se guarda por su lado:
    *   1 Ficha (F18): los datos de la placa, la línea, el lugar en el par y el manual.
    *   2 Piezas y mantenimiento: «¿De qué tipo es?»; sus componentes y su preventivo salen del tipo.
@@ -14,7 +14,7 @@
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
   import { disciplinas, disciplinaLabel } from "../../../../stores/disciplinas.js";
-  import { RUTA_CONFIGURACION, rutaEstacion, rutaEquipo, rutaTipoEquipo } from "../../../../utils/configuracion.js";
+  import { RUTA_CONFIGURACION, rutaEquiposDe, conLineas, rutaEquipo, rutaTipoEquipo } from "../../../../utils/configuracion.js";
   import { anioInvalido, cambio, sigueElPatron } from "../../../../utils/conjuntoPagina.js";
   import {
     lugaresPara, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
@@ -270,8 +270,12 @@
     errores = { ...errores, [que]: "" };
   }
 
-  // Volver: a la estación del equipo (o a la lista de estaciones si no hay).
-  $: rutaVolver = ficha.estacionId ? rutaEstacion(ficha.estacionId, { seccion: "lineas" }) : RUTA_CONFIGURACION;
+  // Volver: a su línea en la disciplina que trabaja por líneas; si no, a los conjuntos de su disciplina.
+  $: susDisciplinas = equipo?.disciplinas ?? conjuntos.filter((c) => String(c.id) === String(ficha.conjuntoId)).map((c) => c.disciplina);
+  $: disciplinaVolver = susDisciplinas.find((d) => conLineas(d, conjuntos)) ?? susDisciplinas[0] ?? null;
+  $: rutaVolver = disciplinaVolver ? rutaEquiposDe(disciplinaVolver, conjuntos, ficha.estacionId) : RUTA_CONFIGURACION;
+  $: textoVolver = !disciplinaVolver ? "Estaciones"
+    : disciplinaLabel(disciplinaVolver) + (estacion && conLineas(disciplinaVolver, conjuntos) ? ` · ${estacion.nombre}` : "");
   function irA(ruta) {
     if (hayCambios) {
       destinoSalida = ruta;
@@ -295,14 +299,13 @@
 
   $: migas = [
     { label: "Configuración", ruta: RUTA_CONFIGURACION },
-    { label: "Estaciones", ruta: RUTA_CONFIGURACION },
-    ...(estacion ? [{ label: estacion.nombre, ruta: rutaEstacion(estacion.id, { seccion: "lineas" }) }] : []),
+    { label: textoVolver, ruta: rutaVolver },
     { label: titulo },
   ];
 </script>
 
 <EsperaDisciplinas recargar>
-<PaginaConfig {migas} volverTexto={estacion ? `← ${estacion.nombre}` : "← Estaciones"} {titulo} {subtitulo}
+<PaginaConfig {migas} volverTexto={`← ${textoVolver}`} {titulo} {subtitulo}
   activo={equipo ? equipo.activo : null} secciones={SECCIONES} bind:seccion {cargando} {errorCarga} que="el equipo"
   on:volver={() => irA(rutaVolver)} on:ir={(e) => irA(e.detail)} on:reintentar={() => { cargando = true; cargar(); }}>
   <svelte:fragment slot="sub">
