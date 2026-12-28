@@ -101,6 +101,10 @@ export const createRefuelingColumns = (fuelTypesById = {}, unidadMedidaById = {}
                 if (row.fullInconsistente) {
                     motivos.push(`Full declarado pero cantidad insuficiente (se esperaban ~${row.cantidadEsperadaLlenoGal} ${unidad})`);
                 }
+                // No es un error que haya que pintar de rojo, pero sin lectura no se puede medir el rendimiento.
+                if (Number(row.horometroKm) === 0) {
+                    motivos.push('Sin lectura de horómetro/km');
+                }
                 return motivos.length ? motivos.join(' · ') : 'NO';
             },
             id: 'ref_discrepancia',

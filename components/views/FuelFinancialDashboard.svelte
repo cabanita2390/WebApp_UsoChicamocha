@@ -33,14 +33,13 @@
   $: galonesPorTipo = [...(dashboard?.galonesPorTipo ?? [])].sort((a, b) => a.fuelTypeId - b.fuelTypeId);
 
   $: gastoPorTipo = [...(dashboard?.gastoPorTipo ?? [])].sort((a, b) => a.fuelTypeId - b.fuelTypeId);
-  $: galonesBombaPorTipo = dashboard?.galonesBombaPorTipo ?? [];
-
+  // Lo pagado ÷ la cantidad pagada, ya calculado en el servidor (compras de almacén + bomba).
+  $: precioPorTipo = dashboard?.precioPorTipo ?? [];
 
   $: combustibleRows = (() => {
     const ids = [...new Set([...galonesPorTipo.map((g) => g.fuelTypeId), ...gastoPorTipo.map((g) => g.fuelTypeId)])].sort((a, b) => a - b);
     return ids.map((id, i) => {
       const cantidad = Number(galonesPorTipo.find((g) => g.fuelTypeId === id)?.cantidad) || 0;
-      const cantidadBomba = Number(galonesBombaPorTipo.find((g) => g.fuelTypeId === id)?.cantidad) || 0;
       const monto = Number(gastoPorTipo.find((g) => g.fuelTypeId === id)?.monto) || 0;
       const unidad = unidadMedidaById[id] === "M3" ? "m³" : "gal";
       return {
@@ -50,7 +49,7 @@
         monto,
         unidad,
         color: colorFor(i),
-        precioUnidadTexto: formatPrecioUnidad(monto, cantidadBomba, unidad),
+        precioUnidadTexto: formatPrecioUnidad(precioPorTipo.find((p) => p.fuelTypeId === id)?.precio, unidad),
       };
     });
   })();
@@ -59,7 +58,11 @@
   $: trend = $data.fuelTrend ?? [];
   $: trendMonthLabels = trend.map((t) => formatMesCorto(t.mes));
   $: trendGalones = trend.map((t) => Number(t.galonesTotal) || 0);
+  // El gas va en m³: tiene su propia gráfica y solo aparece si se usó.
+  $: trendM3 = trend.map((t) => Number(t.m3Total) || 0);
+  $: usaM3 = trendM3.some((v) => v > 0);
   $: trendGastoNeto = trend.map((t) => Number(t.gastoNeto) || 0);
+  // Con la hora, porque «2026-12-01» solo se lee en UTC y en Colombia caía en el 30 de noviembre.
   // t.mes es un LocalDate serializado (backend: "YYYY-MM-DD", día 1 de cada
   // mes) — se usa directo para que el eje X de FuelTrendChart quede proporcional
   // al tiempo real (mismo mecanismo que Historial de Rendimiento) en vez de
@@ -67,7 +70,7 @@
   // nota, pero si el backend alguna vez devuelve un mes salteado (sin datos ese
   // mes), el hueco real queda reflejado en el gráfico en vez de verse desfasado
   // como si fuera continuo.
-  $: trendTimestamps = trend.map((t) => new Date(t.mes).getTime());
+  $: trendTimestamps = trend.map((t) => new Date(`${t.mes}T00:00:00`).getTime());
 
   $: proyeccion = $data.fuelBudgetProjection ?? [];
 
@@ -122,20 +125,11 @@
     }).format(value);
   }
 
-  function formatPrecioUnidad(monto, cantidad, unidad) {
-    if (!cantidad) return "—";
-    const precio = monto / cantidad;
-    const formateado = new Intl.NumberFormat("es-CO", {
-      style: "currency",
-      currency: "COP",
-      maximumFractionDigits: 0,
-    }).format(precio);
-    return `${formateado}/${unidad}`;
+  function formatPrecioUnidad(precio, unidad) {
+    return precio == null ? "—" : `${formatCOP(precio)}/${unidad}`;
   }
 
   // El gas natural vehicular se mide en m³, no en galones (fuel_types.unidad_medida).
-  // La tendencia mensual sigue sumando todo como un solo total en "gal" — mezclar
-  // unidades físicas ahí es un pendiente documentado, no corregido en este cambio.
   function formatCantidad(value, unidad = "gal") {
     if (value == null) return "—";
     return `${new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 }).format(value)} ${unidad}`;
@@ -308,6 +302,16 @@
           color={ACCENT_BLUE}
           formatValue={formatCantidad}
         />
+        {#if usaM3}
+          <FuelTrendChart
+            label="Consumo mensual de gas (m³)"
+            months={trendMonthLabels}
+            values={trendM3}
+            timestamps={trendTimestamps}
+            color={ACCENT_BLUE}
+            formatValue={(v) => formatCantidad(v, "m³")}
+          />
+        {/if}
         <FuelTrendChart
           label="Gasto neto mensual"
           months={trendMonthLabels}
