@@ -61,6 +61,12 @@ export const substationAdmin = {
     actualizarEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoEquipo: (id, activa) =>
         fetchWithAuth(`substation/equipos/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+    // Piezas solo de un equipo (V78): lo que él tiene y los demás de su tipo no. Cada una como un componente de tipo.
+    listarPiezasEquipo: (id) => fetchWithAuth(`substation/equipos/${id}/piezas`),
+    crearPiezaEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}/piezas`, { method: 'POST', body: json(body) }),
+    actualizarPiezaEquipo: (id, piezaId, body) =>
+        fetchWithAuth(`substation/equipos/${id}/piezas/${piezaId}`, { method: 'PUT', body: json(body) }),
+    quitarPiezaEquipo: (id, piezaId) => fetchWithAuth(`substation/equipos/${id}/piezas/${piezaId}`, { method: 'DELETE' }),
     // Subsistemas: líneas de bombeo de una estación (V59, D12)
     /** [{ id, estacionId, estacionNombre, nombre, orden, activo, equipos }], también los quitados. */
     listarSubsistemas: (estacionId) => fetchWithAuth(`substation/subsistemas${query({ estacionId })}`),

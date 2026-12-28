@@ -25,6 +25,10 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     actualizarEquipo: vi.fn(),
     cambiarEstadoEquipo: vi.fn(),
     crearSubsistema: vi.fn(),
+    listarPiezasEquipo: vi.fn(),
+    crearPiezaEquipo: vi.fn(),
+    actualizarPiezaEquipo: vi.fn(),
+    quitarPiezaEquipo: vi.fn(),
   },
 }));
 
@@ -74,6 +78,7 @@ describe('Página de un equipo', () => {
     substationAdmin.listarSubsistemas.mockResolvedValue(LINEAS);
     substationAdmin.listarTiposEquipo.mockResolvedValue(TIPOS);
     substationAdmin.listarEquipos.mockResolvedValue([MOTOR]);
+    substationAdmin.listarPiezasEquipo.mockResolvedValue([]);
     substationAdmin.actualizarEquipo.mockImplementation(async (id, b) => ({ ...MOTOR, ...b, id }));
   });
 
@@ -209,6 +214,64 @@ describe('Página de un equipo', () => {
     await fireEvent.click(screen.getByText('Guardar ficha'));
     await waitFor(() => expect(substationAdmin.actualizarEquipo).toHaveBeenCalled());
     expect(substationAdmin.actualizarEquipo.mock.calls[0][1]).toMatchObject({ componentesQuitados: [2] });
+  });
+
+  const VARIADOR = { id: 90, codigo: 'X-1', descripcion: 'Variador', cantidad: '1', disciplinas: ['ELECTRICO'], saleEnF18: true,
+    repuestos: [{ id: 7, nombre: 'Tarjeta ACS580', unidad: 'unidad' }], medidas: [] };
+
+  it('V78: «+ Pieza solo de este equipo» la guarda aparte del tipo y sale en el mismo listado', async () => {
+    substationAdmin.crearPiezaEquipo.mockResolvedValue(VARIADOR);
+    abrir('70', 'seccion=tipo');
+    await fireEvent.click(await screen.findByText('+ Pieza solo de este equipo'));
+    const editor = within(screen.getByRole('group', { name: 'Pieza solo de este equipo' }));
+    // Empieza marcada donde lo revisan; sin nombre no se guarda.
+    expect(editor.getByLabelText('Celular · Eléctrico').checked).toBe(true);
+    expect(editor.getByText('Guardar pieza').disabled).toBe(true);
+    await fireEvent.input(editor.getByLabelText('Pieza'), { target: { value: ' Variador ' } });
+    await fireEvent.click(editor.getByLabelText('Celular · Electromecánico'));
+    await fireEvent.click(editor.getByText('Guardar pieza'));
+    await waitFor(() => expect(substationAdmin.crearPiezaEquipo).toHaveBeenCalled());
+    expect(substationAdmin.crearPiezaEquipo.mock.calls[0]).toMatchObject([70,
+      { id: null, descripcion: 'Variador', disciplinas: ['ELECTRICO'], saleEnF18: true, repuestos: [], medidas: [] }]);
+    const fila = (await screen.findByText('Variador')).closest('tr').textContent;
+    expect(fila).toContain('Solo este equipo');
+    expect(fila).toContain('Eléctrico, F18');
+    expect(fila).toContain('Tarjeta ACS580');
+    expect(substationAdmin.actualizarEquipo).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Lo tiene: Rodamiento')).toBeTruthy();
+  });
+
+  it('V78: una pieza propia se edita y se quita; quitarla pide confirmación', async () => {
+    substationAdmin.listarPiezasEquipo.mockResolvedValue([VARIADOR]);
+    substationAdmin.actualizarPiezaEquipo.mockImplementation(async (_, id, b) => ({ ...VARIADOR, ...b, id }));
+    substationAdmin.quitarPiezaEquipo.mockResolvedValue(null);
+    abrir('70', 'seccion=tipo');
+    await fireEvent.click(await screen.findByLabelText('Editar Variador'));
+    const editor = within(screen.getByRole('group', { name: 'Editar Variador' }));
+    expect(editor.getByText('Guardar pieza').disabled).toBe(true);
+    await fireEvent.input(editor.getByLabelText('Cantidad'), { target: { value: '2' } });
+    await fireEvent.click(editor.getByText('Guardar pieza'));
+    await waitFor(() => expect(substationAdmin.actualizarPiezaEquipo).toHaveBeenCalledWith(70, 90,
+      expect.objectContaining({ cantidad: '2', repuestos: [expect.objectContaining({ id: 7 })] })));
+
+    await fireEvent.click(await screen.findByLabelText('Quitar Variador'));
+    expect(substationAdmin.quitarPiezaEquipo).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByText('Sí, quitar'));
+    await waitFor(() => expect(screen.queryByText('Variador')).toBeNull());
+    expect(substationAdmin.quitarPiezaEquipo).toHaveBeenCalledWith(70, 90);
+  });
+
+  it('V78: si ya la tiene, se ve por qué y no se pierde lo escrito; salir con la pieza a medias pregunta', async () => {
+    substationAdmin.crearPiezaEquipo.mockRejectedValue(new Error('«Rodamiento»: Motor 1 ya la recibe de su tipo.'));
+    abrir('70', 'seccion=tipo');
+    await fireEvent.click(await screen.findByText('+ Pieza solo de este equipo'));
+    await fireEvent.input(screen.getByLabelText('Pieza'), { target: { value: 'Rodamiento' } });
+    await fireEvent.click(screen.getByText('Guardar pieza'));
+    expect(await screen.findByText(/ya la recibe de su tipo/)).toBeTruthy();
+    expect(screen.getByLabelText('Pieza').value).toBe('Rodamiento');
+    await fireEvent.click(screen.getByText('← Electromecánico · Surba'));
+    expect(screen.getByRole('alertdialog').textContent).toContain('Piezas y mantenimiento');
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('«Editar el tipo» lleva a la página del tipo', async () => {

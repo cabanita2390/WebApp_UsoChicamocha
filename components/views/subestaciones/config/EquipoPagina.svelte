@@ -4,7 +4,8 @@
    * Página de un equipo (Configuración › Electromecánico · Surba › Bomba 1). Es el único lugar donde se edita un
    * equipo: la estación y el conjunto lo muestran y traen aquí. Tres secciones, cada una se guarda por su lado:
    *   1 Ficha (F18): los datos de la placa, la línea, el lugar en el par y el manual.
-   *   2 Piezas y mantenimiento: «¿De qué tipo es?»; sus componentes y su preventivo salen del tipo.
+   *   2 Piezas y mantenimiento: «¿De qué tipo es?»; sus componentes y su preventivo salen del tipo, más las piezas solo de
+   *     este equipo (V78), que se guardan una por una.
    *   3 Dónde aparece: en qué conjunto lo revisan en cada disciplina (D10), y darlo de baja.
    * «nuevo» crea uno con la estación, el conjunto, la línea y el nombre que vengan en la dirección.
    */
@@ -23,6 +24,7 @@
   import { hayPar } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
+  import PiezaPropiaEditor from "./PiezaPropiaEditor.svelte";
   import HojaVidaEquipoModal from "../hojaVida/HojaVidaEquipoModal.svelte";
 
   /** { id }: el id del equipo o «nuevo». */
@@ -47,6 +49,12 @@
   /** V74: los componentes del tipo que este equipo no tiene (ids). */
   let quitados = [];
   let quitadosBase = [];
+  /** V78: las piezas que solo tiene este equipo. */
+  let propias = [];
+  /** El editor abierto: null, "nueva" o el id de la pieza. */
+  let editando = null;
+  let piezaSucia = false;
+  let porQuitar = null;
   let donde = {};
   let dondeBase = {};
 
@@ -99,15 +107,17 @@
   $: tipoSucio = tipo !== tipoBase || cambio(quitados, quitadosBase);
   /** Sus conjuntos guardados y todas sus piezas en un solo listado: las del tipo y las del conjunto que también le tocan. */
   $: susConjuntos = conjuntos.filter((c) => Object.values(dondeBase).includes(String(c.id)));
-  $: piezas = piezasDelEquipo(tipoElegido, conEquipos, susConjuntos, fichaBase?.rolPar || null);
+  $: piezas = piezasDelEquipo(tipoElegido, conEquipos, susConjuntos, fichaBase?.rolPar || null, propias);
+  $: disciplinasDelEquipo = conEquipos.filter((d) => susConjuntos.some((c) => c.disciplina === d.codigo));
+  $: if (editando == null) piezaSucia = false;
   $: dondeSucio = cambio(donde, dondeBase);
-  $: hayCambios = fichaSucia || tipoSucio || dondeSucio;
+  $: hayCambios = fichaSucia || tipoSucio || dondeSucio || piezaSucia;
   $: fichaInvalida = !ficha.nombre.trim() || !ficha.estacionId || anioInvalido(ficha.anioAdquisicion)
     || (esNuevo && !ficha.conjuntoId);
 
   $: SECCIONES = [
     { id: "ficha", n: 1, label: "Ficha (F18)", sucio: fichaSucia },
-    { id: "tipo", n: 2, label: "Piezas y mantenimiento", sucio: tipoSucio, activa: !esNuevo },
+    { id: "tipo", n: 2, label: "Piezas y mantenimiento", sucio: tipoSucio || piezaSucia, activa: !esNuevo },
     { id: "donde", n: 3, label: "Dónde aparece", sucio: dondeSucio, activa: !esNuevo,
       cuenta: equipo ? conjuntosElegidos(dondeBase).length : null },
   ];
@@ -145,16 +155,19 @@
     const mia = ++carga;
     errorCarga = "";
     try {
-      const [ests, conjs, tps, eqs] = await Promise.all([
+      const [ests, conjs, tps, eqs, pzs] = await Promise.all([
         substationAdmin.listarEstaciones(),
         substationAdmin.listarConjuntos(),
         substationAdmin.listarTiposEquipo().catch(() => []),
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
+        esNuevo ? Promise.resolve([]) : substationAdmin.listarPiezasEquipo(params.id),
       ]);
       if (mia !== carga) return;
       estaciones = ests;
       conjuntos = conjs;
       tipos = tps ?? [];
+      propias = pzs ?? [];
+      editando = porQuitar = null;
       const q = new URLSearchParams($querystring ?? "");
       if (esNuevo) {
         // Todo de cero: al venir de otro equipo sin salir de la página (atrás/adelante) quedaban su tipo y sus
@@ -247,6 +260,24 @@
     }
   }
 
+  function piezaGuardada(p) {
+    propias = propias.some((x) => x.id === p.id) ? propias.map((x) => (x.id === p.id ? p : x)) : [...propias, p];
+    editando = null;
+  }
+
+  async function quitarPieza(p) {
+    try {
+      await substationAdmin.quitarPiezaEquipo(equipo.id, p.id);
+      propias = propias.filter((x) => x.id !== p.id);
+      if (editando === p.id) editando = null;
+      flash(`«${p.descripcion}» quitada de ${equipo.nombre}`);
+    } catch (e) {
+      flash(e.message, { error: true });
+    } finally {
+      porQuitar = null;
+    }
+  }
+
   let creandoLinea = false;
   async function nuevaLinea() {
     creandoLinea = true;
@@ -293,6 +324,7 @@
     tipo = tipoBase;
     quitados = quitadosBase;
     donde = dondeBase;
+    editando = null;
     if (r === RUTA_CONFIGURACION) configuracionTab.set("est");
     push(r);
   }
@@ -410,7 +442,7 @@
           <span class="sec-titulo">Piezas y mantenimiento</span>
           <span class="se-ve">Se ve en: <span class="se-ve-chip">Celular · elementos</span><span class="se-ve-chip">F18 · Componentes y preventivo</span></span>
         </div>
-        <span class="sec-ayuda">Las piezas y el preventivo son los de su tipo de equipo. Un equipo distinto (por ejemplo, con impulsor en bronce) usa otro tipo: aquí no se agregan piezas sueltas.</span>
+        <span class="sec-ayuda">Las piezas y el preventivo son los de su tipo de equipo. Si esta máquina tiene además algo que las otras de su tipo no, agrégalo abajo con «+ Pieza solo de este equipo».</span>
         <div class="dos">
           <label class="sub-field">¿De qué tipo es?
             <select class="sub-select" bind:value={tipo} on:change={() => (quitados = tipo === tipoBase ? [...quitadosBase] : [])}>
@@ -437,12 +469,12 @@
         <div>
           <span class="mini-t">Piezas de este equipo</span>
           <span class="sub-field-hint">{tipoElegido
-            ? "Las de su tipo y, al final, las que se le preguntan del conjunto donde lo revisan. Desmarca «Lo tiene» en lo que este equipo no tiene: el celular no se lo preguntará."
-            : "Sin tipo, se le pregunta lo del conjunto donde lo revisan."}</span>
+            ? "Las de su tipo, las que se le preguntan del conjunto donde lo revisan y las que solo tiene él. Desmarca «Lo tiene» en lo que este equipo no tiene: el celular no se lo preguntará."
+            : "Sin tipo, se le pregunta lo del conjunto donde lo revisan y las piezas que solo tiene él."}</span>
           {#if piezas.length}
             <div class="scroll-x">
               <table class="tabla piezas" aria-label="Piezas de este equipo">
-                <thead><tr><th>Lo tiene</th><th>Pieza</th><th>Cantidad</th><th>Viene de</th><th>Se ve en</th><th>Se mide</th><th>Repuestos</th></tr></thead>
+                <thead><tr><th>Lo tiene</th><th>Pieza</th><th>Cantidad</th><th>Viene de</th><th>Se ve en</th><th>Se mide</th><th>Repuestos</th><th><span class="sr">Acciones</span></th></tr></thead>
                 <tbody>
                   {#each piezas as x (x.key)}
                     <tr class:no-tiene={quitados.includes(x.componenteId)}>
@@ -450,16 +482,33 @@
                         aria-label="Lo tiene: {x.nombre}" on:change={(e) => (quitados = conQuitado(quitados, x.componenteId, e.currentTarget.checked))} />{:else}<span class="gris">—</span>{/if}</td>
                       <td><strong>{x.nombre}</strong>{#if x.codigo}<span class="gris"> · {x.codigo}</span>{/if}</td>
                       <td>{x.cantidad || "—"}</td>
-                      <td>{x.componenteId != null ? "Su tipo" : `«${x.conjunto}»`}</td>
+                      <td>{#if x.propia}<span class="sub-badge ok">Solo este equipo</span>{:else}{x.componenteId != null ? "Su tipo" : `«${x.conjunto}»`}{/if}</td>
                       <td>{x.donde.join(", ") || "—"}</td>
                       <td>{x.medidas.join(", ") || "—"}</td>
                       <td>{x.repuestos.join(", ") || "—"}</td>
+                      <td class="c-acc">{#if x.propia}
+                        {#if porQuitar === x.propia.id}
+                          <button type="button" class="enlace rojo" on:click={() => quitarPieza(x.propia)}>Sí, quitar</button>
+                          <button type="button" class="enlace" on:click={() => (porQuitar = null)}>No</button>
+                        {:else}
+                          <button type="button" class="enlace" aria-label="Editar {x.nombre}" disabled={editando != null} on:click={() => (editando = x.propia.id)}>Editar</button>
+                          <button type="button" class="enlace rojo" aria-label="Quitar {x.nombre}" on:click={() => (porQuitar = x.propia.id)}>Quitar</button>
+                        {/if}
+                      {/if}</td>
                     </tr>
                   {/each}
                 </tbody>
               </table>
             </div>
           {:else}<p class="gris">Sin piezas todavía.</p>{/if}
+          {#if editando != null}
+            {#key editando}
+              <PiezaPropiaEditor {equipo} pieza={propias.find((p) => p.id === editando) ?? null} disciplinas={disciplinasDelEquipo}
+                bind:sucia={piezaSucia} on:guardada={(e) => piezaGuardada(e.detail)} on:cerrar={() => (editando = null)} />
+            {/key}
+          {:else if equipo.activo}
+            <button type="button" class="sub-btn agregar" on:click={() => (editando = "nueva")}>+ Pieza solo de este equipo</button>
+          {/if}
         </div>
         {#if tipoElegido}
           <div>
@@ -531,7 +580,7 @@
       <div class="sub-modal salir" role="alertdialog" aria-modal="true" aria-label="¿Salir sin guardar?">
         <div class="sub-modal-body">
           <strong class="salir-t">¿Salir sin guardar?</strong>
-          <span>Tienes cambios sin guardar en {[fichaSucia && "Ficha", tipoSucio && "Piezas y mantenimiento", dondeSucio && "Dónde aparece"].filter(Boolean).join(", ")}. Si sales ahora, se pierden.</span>
+          <span>Tienes cambios sin guardar en {[fichaSucia && "Ficha", (tipoSucio || piezaSucia) && "Piezas y mantenimiento", dondeSucio && "Dónde aparece"].filter(Boolean).join(", ")}. Si sales ahora, se pierden.</span>
           <div class="salir-acciones">
             <button class="sub-btn-danger-outline" on:click={salirSinGuardar}>Salir sin guardar</button>
             <button class="sub-btn-primary" on:click={() => ((preguntaSalir = false), (destinoSalida = null))}>Quedarme</button>
@@ -612,6 +661,27 @@
   .c-tiene {
     width: 70px;
     text-align: center;
+  }
+  .c-acc {
+    white-space: nowrap;
+    text-align: right;
+  }
+  .rojo {
+    color: #b42318;
+  }
+  .enlace:disabled {
+    color: #898781;
+    cursor: default;
+  }
+  .agregar {
+    margin-top: 10px;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
   .no-tiene td {
     color: #898781;

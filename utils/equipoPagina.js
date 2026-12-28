@@ -277,28 +277,39 @@ function loQueSePregunta(tipo, codigo, conjunto, rolPar) {
 }
 
 /**
- * Las piezas de un equipo en un solo listado (28/12): primero los componentes de su tipo y después lo que se le pregunta
- * del conjunto donde lo revisan. `suyos` son los conjuntos del equipo.
- * [{ key, componenteId (null = del conjunto), nombre, codigo, cantidad, donde: [«Eléctrico», «F18»], medidas, repuestos, conjunto }]
+ * Las piezas de un equipo en un solo listado (28/12): primero los componentes de su tipo, después lo que se le pregunta
+ * del conjunto donde lo revisan y al final las piezas solo suyas (V78). `suyos` son los conjuntos del equipo y `propias`,
+ * sus piezas; si el tipo o el conjunto traen una con el mismo nombre que una suya, vale la suya (como en el servidor).
+ * [{ key, componenteId (null = no es del tipo), propia (la pieza solo suya o null), nombre, codigo, cantidad, donde: [«Eléctrico», «F18»], medidas, repuestos, conjunto }]
  */
-export function piezasDelEquipo(tipo, disciplinas, suyos = [], rolPar = null) {
+export function piezasDelEquipo(tipo, disciplinas, suyos = [], rolPar = null, propias = []) {
+    const suyas = new Set((propias ?? []).map((p) => claveSinRol(p.descripcion)));
     const nombres = (lista) => [...new Set((lista ?? []).map((x) => x.nombre).filter(Boolean))];
-    const delTipo = (tipo?.componentes ?? []).map((c) => {
+    const delTipo = (tipo?.componentes ?? []).filter((c) => !suyas.has(claveSinRol(c.descripcion))).map((c) => {
         const en = (disciplinas ?? []).filter((d) => (c.disciplinas ?? []).includes(d.codigo)).map((d) => d.nombre);
         return {
-            key: `t${c.id}`, componenteId: c.id, nombre: c.descripcion, codigo: c.codigo ?? "", cantidad: c.cantidad ?? "",
+            key: `t${c.id}`, componenteId: c.id, propia: null, nombre: c.descripcion, codigo: c.codigo ?? "", cantidad: c.cantidad ?? "",
             sePregunta: en.length > 0, donde: [...en, ...(c.saleEnF18 !== false ? ["F18"] : [])],
             medidas: nombres(c.medidas), repuestos: nombres(c.repuestos), conjunto: "",
         };
     });
     const delConjunto = (disciplinas ?? []).flatMap((d) => {
         const conjunto = suyos.find((c) => c.disciplina === d.codigo);
-        return propiosQueValen(componentesEn(tipo, d.codigo).map((c) => c.descripcion), conjunto, rolPar).map((e) => ({
-            key: `c${conjunto.id}-${e.id}`, componenteId: null, nombre: e.nombre, codigo: "", cantidad: "",
+        return propiosQueValen(componentesEn(tipo, d.codigo).map((c) => c.descripcion), conjunto, rolPar).filter((e) => !suyas.has(claveSinRol(e.nombre))).map((e) => ({
+            key: `c${conjunto.id}-${e.id}`, componenteId: null, propia: null, nombre: e.nombre, codigo: "", cantidad: "",
             sePregunta: true, donde: [d.nombre], medidas: nombres(e.medidas), repuestos: nombres(e.repuestos), conjunto: conjunto.nombre,
         }));
     });
-    return [...delTipo, ...delConjunto];
+    const soloSuyas = (propias ?? []).map((c) => {
+        const en = (disciplinas ?? []).filter((d) => (c.disciplinas ?? []).includes(d.codigo) && suyos.some((x) => x.disciplina === d.codigo))
+            .map((d) => d.nombre);
+        return {
+            key: `p${c.id}`, componenteId: null, propia: c, nombre: c.descripcion, codigo: c.codigo ?? "", cantidad: c.cantidad ?? "",
+            sePregunta: en.length > 0, donde: [...en, ...(c.saleEnF18 !== false ? ["F18"] : [])],
+            medidas: nombres(c.medidas), repuestos: nombres(c.repuestos), conjunto: "",
+        };
+    });
+    return [...delTipo, ...delConjunto, ...soloSuyas];
 }
 
 /**

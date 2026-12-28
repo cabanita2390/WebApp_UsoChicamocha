@@ -220,3 +220,20 @@ describe('lo del conjunto y lo del tipo, en un solo listado (28/12)', () => {
       .toEqual(['Rodamientos del motor', 'Guardas']);
   });
 });
+
+describe('Piezas solo de un equipo (V78)', () => {
+  const D = [{ codigo: 'ELECTRICO', nombre: 'Eléctrico' }, { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }];
+  const tipo = { componentes: [{ id: 1, descripcion: 'Rodamientos', disciplinas: ['ELECTRICO'] }, { id: 2, descripcion: 'Variador', disciplinas: ['ELECTRICO'] }] };
+  const conjunto = { id: 6, nombre: 'Motores', disciplina: 'ELECTRICO', elementos: [{ id: 50, nombre: 'Borneras' }] };
+  const propia = { id: 9, descripcion: 'variador', disciplinas: ['ELECTRICO', 'ELECTROMECANICO'], saleEnF18: false };
+
+  it('van al final, solo donde lo revisan, y no se repite la del tipo con el mismo nombre', () => {
+    const r = piezasDelEquipo(tipo, D, [conjunto], null, [propia]);
+    expect(r.map((x) => x.key)).toEqual(['t1', 'p9']);
+    expect(r[1]).toMatchObject({ propia, componenteId: null, donde: ['Eléctrico'] });
+  });
+
+  it('no cambian de dónde sale lo demás: sin tipo sigue lo del conjunto', () => {
+    expect(piezasDelEquipo(null, D, [conjunto], null, [propia]).map((x) => x.nombre)).toEqual(['Borneras', 'variador']);
+  });
+});
