@@ -39,12 +39,13 @@ vi.mock('../../config/table-definitions.js', () => ({
 }));
 
 vi.mock('../../stores/substationAdmin.js', () => ({
-  substationAdmin: { obtenerEjecucion: vi.fn(), listarOrdenes: vi.fn(), listarEstaciones: vi.fn(() => Promise.resolve([])) },
+  substationAdmin: { obtenerEjecucion: vi.fn(), listarOrdenes: vi.fn(), listarEstaciones: vi.fn(() => Promise.resolve([])), obtenerOrden: vi.fn(() => new Promise(() => {})) },
 }));
 
 import { data } from '../../stores/data.js';
 import { ui } from '../../stores/ui.js';
 import { substationAdmin } from '../../stores/substationAdmin.js';
+import { ordenDetalleId } from '../../stores/subestacionesFilters.js';
 import { ordenFlotaCambio, inspeccionFlotaCambio } from '../../stores/flotaEventos.js';
 import { ejecucionCambio, ordenCambio } from '../../stores/subestacionesEventos.js';
 
@@ -59,6 +60,17 @@ describe('WorkOrdersTabbed', () => {
     vi.clearAllMocks();
     uiStore.set({});
     data.fetchPendientesOrden.mockResolvedValue(PENDIENTES);
+  });
+
+  it('desde un hallazgo abre directo esa orden en Estaciones, y de ahí se puede pasar a otra pestaña', async () => {
+    ordenDetalleId.set(5);
+    render(WorkOrdersTabbed);
+
+    expect(screen.getByRole('tab', { name: 'Estaciones' }).getAttribute('aria-selected')).toBe('true');
+    expect(substationAdmin.obtenerOrden).toHaveBeenCalledWith(5);
+    await fireEvent.click(screen.getByRole('tab', { name: 'Motos' }));
+    expect(screen.getByRole('tab', { name: 'Motos' }).getAttribute('aria-selected')).toBe('true');
+    ordenDetalleId.set(null);
   });
 
   it('al entrar a la pestaña Vehículos pide soloMotos=false (excluye motos)', async () => {

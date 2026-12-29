@@ -8,7 +8,7 @@
 //   6. El Excel de la hoja de vida (F18) se descarga.
 // La orden queda ASIGNADA a electrico1 para ejecutarla desde el móvil; 02-… la cierra.
 import { test, expect } from "@playwright/test";
-import { API, loginWeb, token, apiGet, irAEstaciones } from "./helpers.js";
+import { API, loginWeb, token, apiGet, irAEstaciones, irAOrdenes } from "./helpers.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -96,11 +96,23 @@ test("la web muestra la visita con equipo, hallazgo y foto, y crea la orden", as
   await page.screenshot({ path: "e2e/subestaciones/screenshots/02-crear-orden.png" });
   await modal.getByRole("button", { name: "Crear orden" }).click();
   await expect(modal).toBeHidden({ timeout: 10000 });
+  // Queda abierta en Órdenes de Trabajo › Estaciones, su único sitio.
+  await expect(page).toHaveURL(/#\/work-orders$/);
+  await expect(page.getByRole("tab", { name: "Estaciones" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(`${MARCA}: cambiar empaque del buje y completar aceite`).first()).toBeVisible();
+  await page.getByRole("button", { name: "← Órdenes de trabajo" }).click();
+  // Desde el hallazgo, «Ver orden» lleva al mismo sitio; en Seguimiento ya no hay pestaña de órdenes.
+  await irAEstaciones(page, "Ejecuciones y Hallazgos");
+  await expect(page.getByRole("tab", { name: "Órdenes de trabajo" })).toHaveCount(0);
+  await fila.getByRole("cell", { name: "Monquira" }).click();
+  await detalle.getByRole("button", { name: "Ver orden →" }).click();
+  await expect(page).toHaveURL(/#\/work-orders$/);
+  await expect(page.getByRole("button", { name: "← Órdenes de trabajo" })).toBeVisible();
 });
 
 test("la orden aparece asignada en Órdenes de trabajo", async ({ page }) => {
   await loginWeb(page);
-  await irAEstaciones(page, "Órdenes de trabajo");
+  await irAOrdenes(page);
   const fila = page.locator("tr, [role=row]").filter({ hasText: "Monquira" }).first();
   await expect(fila).toBeVisible({ timeout: 15000 });
   await expect(fila).toContainText(/Asignada/i);

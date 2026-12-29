@@ -13,9 +13,12 @@ vi.mock('../../stores/substationAdmin.js', () => ({
   },
 }));
 
+vi.mock('svelte-spa-router', () => ({ push: vi.fn() }));
+
+import { push } from 'svelte-spa-router';
 import SeguimientoHallazgo from '../../components/views/subestaciones/ordenes/SeguimientoHallazgo.svelte';
 import { substationAdmin } from '../../stores/substationAdmin.js';
-import { ordenDetalleId, subestacionesActiveTab } from '../../stores/subestacionesFilters.js';
+import { ordenDetalleId } from '../../stores/subestacionesFilters.js';
 
 const hallazgo = (seguimiento) => ({
   id: 7, fecha: '2026-10-12', estacionId: 11, estacionNombre: 'Duitama', disciplina: 'CIVIL', actividadId: null,
@@ -27,7 +30,6 @@ describe('SeguimientoHallazgo', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     ordenDetalleId.set(null);
-    subestacionesActiveTab.set('ejecuciones');
     substationAdmin.operarios.mockResolvedValue([{ id: 3, nombre: 'Orlando Operario', username: 'op.ot' }]);
     substationAdmin.listarActividades.mockResolvedValue([
       { id: 1, nombre: 'Corrección hallazgos civiles', disciplina: 'CIVIL', activa: true },
@@ -44,8 +46,8 @@ describe('SeguimientoHallazgo', () => {
   it('crear orden: sugiere prioridad alta, el único operario y una actividad de la misma disciplina', async () => {
     substationAdmin.crearOrden.mockResolvedValue({ id: 5, consecutivo: 'OT-EB-00005' });
     const { component } = render(SeguimientoHallazgo, { ejecucion: hallazgo({ estado: 'ABIERTO' }) });
-    const cambio = vi.fn();
-    component.$on('cambio', cambio);
+    const verOrden = vi.fn();
+    component.$on('verOrden', verOrden);
 
     await fireEvent.click(screen.getByText('Crear orden de trabajo'));
     await screen.findByRole('option', { name: 'Orlando Operario' });
@@ -58,7 +60,10 @@ describe('SeguimientoHallazgo', () => {
     await waitFor(() => expect(substationAdmin.crearOrden).toHaveBeenCalledWith(expect.objectContaining({
       ejecucionOrigenId: 7, prioridad: 'ALTA', asignadoAId: 3, paraCualquiera: false, actividadId: 1, instrucciones: 'Sellar la fisura',
     })));
-    await waitFor(() => expect(cambio).toHaveBeenCalled());
+    // La orden recién creada se abre en Órdenes de Trabajo › Estaciones.
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/work-orders'));
+    expect(get(ordenDetalleId)).toBe(5);
+    expect(verOrden).toHaveBeenCalled();
   });
 
   it('resolver sin orden: en la misma visita', async () => {
@@ -76,14 +81,14 @@ describe('SeguimientoHallazgo', () => {
     }));
   });
 
-  it('con orden en curso no ofrece crear otra; "Ver orden" abre la pestaña de órdenes', async () => {
+  it('con orden en curso no ofrece crear otra; "Ver orden" la abre en Órdenes de Trabajo', async () => {
     render(SeguimientoHallazgo, { ejecucion: hallazgo({ estado: 'EN_PROCESO', orden: { id: 5, consecutivo: 'OT-EB-00005', estado: 'ASIGNADA' } }) });
 
     expect(screen.getByText('OT-EB-00005')).toBeTruthy();
     expect(screen.queryByText('Crear orden de trabajo')).toBeNull();
     await fireEvent.click(screen.getByText('Ver orden →'));
     expect(get(ordenDetalleId)).toBe(5);
-    expect(get(subestacionesActiveTab)).toBe('ordenes');
+    expect(push).toHaveBeenCalledWith('/work-orders');
   });
 
   it('resuelto: quién, cuándo y dónde', () => {

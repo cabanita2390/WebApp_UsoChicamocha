@@ -238,7 +238,7 @@ describe('DashboardEstaciones', () => {
     expect(screen.getByText('Septiembre (mes en curso)')).toBeTruthy();
     expect(screen.getByText('0 de 2')).toBeTruthy();
     expect(screen.getByText('▼ 0% · Va por debajo del ritmo')).toBeTruthy();
-    // Sin KPI de hallazgos abiertos en el detalle: lo pendiente se ve en la pestaña Órdenes de trabajo.
+    // Sin KPI de hallazgos abiertos en el detalle: lo pendiente se ve en Órdenes de Trabajo › Estaciones.
     expect(screen.queryByText('Hallazgos abiertos')).toBeNull();
 
     // Cita por cita: 4 publicadas (sin la del borrador ni la de otra estación)

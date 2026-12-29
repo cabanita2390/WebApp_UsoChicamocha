@@ -4,8 +4,9 @@
    * si sigue abierto, "Crear orden de trabajo" o "Resolver sin orden".
    */
   import { createEventDispatcher } from "svelte";
+  import { push } from "svelte-spa-router";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
-  import { subestacionesActiveTab, ordenDetalleId } from "../../../../stores/subestacionesFilters.js";
+  import { ordenDetalleId } from "../../../../stores/subestacionesFilters.js";
   import { SEGUIMIENTO, fechaCorta, fechaHora } from "../../../../utils/cronograma.js";
   import { ORDEN_ESTADO } from "../../../../utils/ordenes.js";
   import CrearOrdenModal from "./CrearOrdenModal.svelte";
@@ -64,15 +65,12 @@
     }
   }
 
-  async function ordenCreada() {
+  /** Las órdenes viven en un solo sitio: Órdenes de Trabajo › Estaciones. Ahí se abre la recién creada o la que ya tenía. */
+  function verOrden(id) {
     creando = false;
-    await recargar();
-  }
-
-  function verOrden() {
-    ordenDetalleId.set(orden.id);
-    subestacionesActiveTab.set("ordenes");
-    dispatch("verOrden", orden.id);
+    ordenDetalleId.set(id);
+    dispatch("verOrden", id);
+    push("/work-orders");
   }
 </script>
 
@@ -88,7 +86,7 @@
       <div class="orden">
         <span><strong>{orden.consecutivo}</strong> <span class="badge" style="color:{oe.c};background:{oe.bg}">{oe.g} {oe.l}</span></span>
         <span class="gris">{oe.ayuda}</span>
-        <button class="link" on:click={verOrden}>Ver orden →</button>
+        <button class="link" on:click={() => verOrden(orden.id)}>Ver orden →</button>
       </div>
     {/if}
 
@@ -139,7 +137,7 @@
 {/if}
 
 {#if creando}
-  <CrearOrdenModal hallazgo={ejecucion} on:close={() => (creando = false)} on:creada={ordenCreada} />
+  <CrearOrdenModal hallazgo={ejecucion} on:close={() => (creando = false)} on:creada={(e) => verOrden(e.detail.id)} />
 {/if}
 
 <style>

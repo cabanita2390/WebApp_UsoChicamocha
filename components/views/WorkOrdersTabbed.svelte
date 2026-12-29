@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import { alCambiarPendientes } from '../../stores/flotaEventos.js';
   import { data } from '../../stores/data.js';
+  import { ordenDetalleId } from '../../stores/subestacionesFilters.js';
   import TabPanel from '../shared/TabPanel.svelte';
   import WorkOrderManagement from './WorkOrderManagement.svelte';
   import VehicleOrderManagement from './VehicleOrderManagement.svelte';
@@ -17,6 +18,8 @@
     { id: 'estaciones', label: 'Estaciones'  },
   ];
   let activeTab = 'pendientes';
+  // Se llegó desde un hallazgo («Ver orden» o al crearla): abre esa orden en Estaciones.
+  $: if ($ordenDetalleId) activeTab = 'estaciones';
 
   // En otra pestaña, el número de «Pendientes» también se pone al día (en la suya lo hace la propia lista).
   onDestroy(alCambiarPendientes(async () => {

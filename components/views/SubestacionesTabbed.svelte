@@ -4,7 +4,6 @@
   import ResumenActividad from "./subestaciones/resumen/ResumenActividad.svelte";
   import SubestacionesEjecuciones from "./SubestacionesEjecuciones.svelte";
   import CronogramaAnual from "./subestaciones/cronograma/CronogramaAnual.svelte";
-  import OrdenesTrabajo from "./subestaciones/ordenes/OrdenesTrabajo.svelte";
   import EsperaDisciplinas from "./subestaciones/EsperaDisciplinas.svelte";
   import { subestacionesActiveTab, pantallaAmpliada } from "../../stores/subestacionesFilters.js";
 
@@ -22,7 +21,6 @@
     { id: "dashboard", label: "Dashboard de Estaciones" },
     { id: "resumenActividad", label: "Resumen por Actividad" },
     { id: "ejecuciones", label: "Ejecuciones y Hallazgos" },
-    { id: "ordenes", label: "Órdenes de trabajo" },
     { id: "cronograma", label: porAprobar ? `Cronograma Anual · ${porAprobar} por aprobar` : "Cronograma Anual" },
   ];
 
@@ -40,8 +38,6 @@
       <ResumenActividad />
     {:else if $subestacionesActiveTab === "ejecuciones"}
       <SubestacionesEjecuciones />
-    {:else if $subestacionesActiveTab === "ordenes"}
-      <OrdenesTrabajo />
     {:else if $subestacionesActiveTab === "cronograma"}
       <CronogramaAnual on:solicitudes={contarPorAprobar} />
     {/if}

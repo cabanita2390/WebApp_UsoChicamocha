@@ -1,7 +1,7 @@
 <script>
   import DescargaExcel from "../DescargaExcel.svelte";
   /**
-   * Pestaña Órdenes de trabajo (OT-EB): las órdenes que corrigen hallazgos. Por defecto, las
+   * Órdenes de Trabajo › Estaciones (OT-EB): las órdenes que corrigen hallazgos. Por defecto, las
    * pendientes (asignadas o por verificar), con las vencidas resaltadas. Click → detalle.
    */
   import { onDestroy } from "svelte";
@@ -124,7 +124,7 @@
 
   function irAHallazgos() {
     subestacionesActiveTab.set("ejecuciones");
-    push("/subestaciones"); // esta lista también está en el módulo general de Órdenes de trabajo
+    push("/subestaciones");
   }
 
   $: filas = resultado?.content ?? [];
