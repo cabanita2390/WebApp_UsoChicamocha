@@ -1,4 +1,5 @@
 <script>
+  import { masRecientePrimero } from "../../utils/fecha.js";
   import FechaInput from "../shared/FechaInput.svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
@@ -88,7 +89,7 @@
   $: resumenPorActivo = Object.values(
     rows.reduce((acc, row) => {
       const key = claveActivo(row);
-      if (!acc[key] || new Date(row.fechaRegistro) > new Date(acc[key].fechaRegistro)) {
+      if (!acc[key] || masRecientePrimero(row, acc[key]) < 0) {
         acc[key] = row;
       }
       return acc;

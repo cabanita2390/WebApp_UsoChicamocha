@@ -1,4 +1,5 @@
 <script>
+  import { masRecientePrimero } from "../../utils/fecha.js";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
   import { push, pop } from "svelte-spa-router";
@@ -103,7 +104,7 @@
       unidadConsumo: unidadConsumoDe(row),
       tanqueCapacidadGal: tanqueCapacidadDe(row),
     }))
-    .sort((a, b) => new Date(b.fechaRegistro) - new Date(a.fechaRegistro));
+    .sort(masRecientePrimero);
 
   $: activoLabel = filas[0]?.identificacionActivo
     ?? (tipoElemento === "MAQUINARIA" ? `Máquina #${activoId}` : `Vehículo #${activoId}`);
