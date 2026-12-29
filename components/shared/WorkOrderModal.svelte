@@ -91,10 +91,15 @@
   let showConfirmation = false;
 
   // --- FUNCTIONS ---
+  let faltaAsignado = false;
   function handleSubmit(event) {
     event.preventDefault();
-    showConfirmation = true;
+    faltaAsignado = !workOrderForm.asignadoA.trim();
+    showConfirmation = !faltaAsignado;
   }
+
+  /** La orden guarda sus datos unidos con «|»: si alguien lo escribe, se correrían de campo. */
+  const sinBarra = (texto) => texto.replace(/\|/g, '/').trim();
 
   function confirmCreate() {
     if (assetType === 'vehicle') {
@@ -102,8 +107,8 @@
         'Inspección',
         cleanColumnHeader,
         currentStatus,
-        workOrderForm.detalles,
-        workOrderForm.asignadoA,
+        sinBarra(workOrderForm.detalles),
+        sinBarra(workOrderForm.asignadoA),
       ].join('|');
 
       dispatch('createVehicleOrder', {
@@ -119,8 +124,8 @@
         inspectionType,
         cleanColumnHeader,
         currentStatus,
-        workOrderForm.detalles,
-        workOrderForm.asignadoA
+        sinBarra(workOrderForm.detalles),
+        sinBarra(workOrderForm.asignadoA)
       ].join('|');
 
       dispatch('createWorkOrder', {
@@ -197,14 +202,16 @@
 
         <div class="form-group full-width">
           <label for="detalles">Detalles de la Orden de Trabajo:</label>
-          <textarea bind:value={workOrderForm.detalles} id="detalles" rows="6"
+          <textarea bind:value={workOrderForm.detalles} id="detalles" rows="6" maxlength="2000"
                     placeholder={detallesPlaceholder}></textarea>
         </div>
         
         <div class="form-row">
           <div class="form-group">
             <label for="asignadoA">Asignar Tarea A:</label>
-            <input type="text" bind:value={workOrderForm.asignadoA} id="asignadoA" placeholder="Nombre del técnico o equipo" required />
+            <input type="text" bind:value={workOrderForm.asignadoA} id="asignadoA" placeholder="Nombre del técnico o equipo" maxlength="150" required
+                   aria-invalid={faltaAsignado} on:input={() => (faltaAsignado = false)} />
+            {#if faltaAsignado}<span class="falta" role="alert">Escribe a quién se le asigna.</span>{/if}
           </div>
         </div>
       </form>
@@ -239,3 +246,7 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .falta { font-size: 12px; color: #b42318; }
+</style>
