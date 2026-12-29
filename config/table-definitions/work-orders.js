@@ -1,3 +1,5 @@
+import { formatLocalDate } from './helpers.js';
+
 /**
  * Descripción con pipes: Origen|Sector|Condición|Detalle|Tarea (5+ segmentos).
  * Texto libre: intenta partir por " — " / raya (títulos tipo seed); si no, el resumen va en Origen
@@ -55,232 +57,73 @@ export function parseWorkOrderDescription(description) {
     };
 }
 
+const CONDICION_COLOR = { malo: 'red', regular: 'yellow', 'óptimo': 'green', optimo: 'green' };
+const ESPECIALIDAD = { MECANICO: 'Mecánico', ELECTRICO: 'Eléctrico', ESTRUCTURAL: 'Estructural' };
+const CATEGORIA = { PREVENTIVO: 'Preventivo', CORRECTIVO: 'Correctivo' };
 
-export const workOrderColumns = [
-    {
-        accessorFn: (row) => row.order.consecutive ?? '—',
-        id: "consecutive",
-        header: "Consecutivo",
-        size: 130,
-    },
-    {
-        accessorFn: (row) => {
-            if (!row.order.date) return "N/A";
-            const d = new Date(row.order.date);
-            const day = String(d.getDate()).padStart(2, '0');
-            const month = String(d.getMonth() + 1).padStart(2, '0');
-            const year = d.getFullYear();
-            return `${day}/${month}/${year}`;
+const oRaya = (v) => (v == null || v === '' || v === 'N/A' ? '—' : v);
+
+function estadoOrden(status) {
+    const s = String(status ?? '').toLowerCase();
+    if (s === 'done' || s === 'completada') return { label: 'Completada', color: 'green' };
+    return s === '' || s === 'pending' || s === 'pendiente' ? { label: 'Por ejecutar', color: 'yellow' } : { label: status, color: 'gray' };
+}
+
+function tiempoEmpleado(orden) {
+    if (orden?.timeSpent) return orden.timeSpent;
+    const h = orden?.hoursSpent ?? 0;
+    const m = orden?.minutesSpent ?? 0;
+    return [h && `${h}h`, m && `${m}m`].filter(Boolean).join(' ') || '—';
+}
+
+/**
+ * Columnas de una lista de órdenes de flota, en el orden de la de Estaciones: qué orden, de qué activo, qué hay que hacer,
+ * a quién y en qué va; los datos de registro al final. `id` es el prefijo de las columnas y `activo` la del equipo.
+ */
+const columnasOrden = (id, activo) => {
+    const descripcion = (campo) => (row) => oRaya(parseWorkOrderDescription(row.order?.description)[campo]);
+    return [
+        { accessorFn: (row) => row.order?.consecutive ?? '—', id: `${id}consecutive`, header: 'Orden', size: 130 },
+        { ...activo, id: `${id}activo`, size: 200 },
+        { accessorFn: descripcion('sector'), id: `${id}sector`, header: 'Qué revisar', size: 130 },
+        {
+            accessorFn: descripcion('condicion'), id: `${id}condicion`, header: 'Condición', size: 90,
+            meta: {
+                isTextBadge: true,
+                getBadge: (row) => {
+                    const c = parseWorkOrderDescription(row.order?.description).condicion;
+                    const color = CONDICION_COLOR[String(c).toLowerCase()];
+                    return color ? { label: c, color } : null;
+                },
+            },
         },
-        id: "fecha",
-        header: "Fecha",
-        size: 95,
-    },
-    {
-        accessorFn: (row) => (row.machine ? [row.machine.name, row.machine.model, row.machine.numInterIdentification].filter(Boolean).join(' - ') : "N/A"),
-        id: "maquina",
-        header: "Máquina",
-        size: 200,
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).origen,
-        id: 'origen',
-        header: 'Origen',
-        size: 95,
-        meta: { isOrigin: true },
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).sector,
-        id: 'sector',
-        header: 'Sector',
-        size: 110,
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).condicion,
-        id: 'condicion',
-        header: 'Condición',
-        size: 90,
-        meta: { isCondition: true },
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).detalle,
-        id: 'detalle',
-        header: 'Detalle',
-        size: 220,
-        meta: { isMultiline: true },
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).tareaAsignada,
-        id: 'tarea_asignada_a',
-        header: 'Tarea Asignada a',
-        size: 150,
-    },
-    {
-        accessorFn: (row) => row.order.status,
-        id: "status",
-        header: "Estado",
-        size: 110,
-        meta: { isOrderStatus: true },
-    },
-    {
-        accessorFn: (row) => (row.order.assignerUser ? row.order.assignerUser.fullName : "N/A"),
-        id: "asignado_por",
-        header: "Asignado por",
-        size: 140,
-    },
-    {
-        accessorFn: (row) => {
-            const specialty = row.order?.maintenanceType;
-            if (!specialty) return '—';
-            const specialtyMap = {
-                'MECANICO': 'Mecánico',
-                'ELECTRICO': 'Eléctrico',
-                'ESTRUCTURAL': 'Estructural'
-            };
-            return specialtyMap[specialty] || specialty;
+        { accessorFn: descripcion('detalle'), id: `${id}detalle`, header: 'Trabajo pedido', size: 220, meta: { isMultiline: true } },
+        { accessorFn: descripcion('tareaAsignada'), id: `${id}asignado_a`, header: 'Asignada a', size: 150 },
+        {
+            accessorFn: (row) => estadoOrden(row.order?.status).label, id: `${id}status`, header: 'Estado', size: 110,
+            meta: { isTextBadge: true, getBadge: (row) => estadoOrden(row.order?.status) },
         },
-        id: 'especialidad_tecnica',
-        header: 'Especialidad Técnica',
-        size: 130,
-    },
-    {
-        accessorFn: (row) => {
-            const category = row.order?.maintenanceCategory;
-            if (!category) return '—';
-            const categoryMap = {
-                'PREVENTIVO': 'Preventivo',
-                'CORRECTIVO': 'Correctivo'
-            };
-            return categoryMap[category] || category;
+        {
+            accessorFn: (row) => (row.order?.date ? formatLocalDate(String(row.order.date).slice(0, 10)) : '—'), id: `${id}fecha`, header: 'Creada', size: 95,
+            // Por la fecha real: el texto dd/mm/aaaa ordenaría por el día del mes.
+            sortingFn: (a, b) => String(a.original.order?.date ?? '').localeCompare(String(b.original.order?.date ?? '')),
         },
-        id: 'mantenimiento_categoria',
-        header: 'Tipo de Mantenimiento',
-        size: 130,
-    },
-    {
-        accessorFn: (row) => {
-            if (row.order?.timeSpent) return row.order.timeSpent;
-            const hours = row.order?.hoursSpent;
-            const minutes = row.order?.minutesSpent;
-            if (hours == null && minutes == null) return "—";
-            const h = hours ?? 0;
-            const m = minutes ?? 0;
-            if (h === 0 && m === 0) return "—";
-            if (h === 0) return `${m}m`;
-            if (m === 0) return `${h}h`;
-            return `${h}h ${m}m`;
-        },
-        id: "tiempo_empleado",
-        header: "Tiempo",
-        size: 100,
-    },
-    {
-        id: "execute",
-        header: "Ejecutar Orden",
-        size: 120,
-        meta: { isExecuteAction: true, cellClass: 'col-fija' },
-    },
-];
+        { accessorFn: (row) => tiempoEmpleado(row.order), id: `${id}tiempo`, header: 'Tiempo', size: 90 },
+        { accessorFn: descripcion('origen'), id: `${id}origen`, header: 'Origen', size: 95 },
+        { accessorFn: (row) => oRaya(ESPECIALIDAD[row.order?.maintenanceType] ?? row.order?.maintenanceType), id: `${id}especialidad`, header: 'Especialidad', size: 110 },
+        { accessorFn: (row) => oRaya(CATEGORIA[row.order?.maintenanceCategory] ?? row.order?.maintenanceCategory), id: `${id}mantenimiento`, header: 'Mantenimiento', size: 110 },
+        { accessorFn: (row) => oRaya(row.order?.assignerUser?.fullName), id: `${id}asignado_por`, header: 'Asignada por', size: 140 },
+        { id: `${id}execute`, header: '', size: 110, meta: { isExecuteAction: true, cellClass: 'col-fija' } },
+    ];
+};
+
+export const workOrderColumns = columnasOrden('mo_', {
+    header: 'Máquina',
+    accessorFn: (row) => [row.machine?.name, row.machine?.model, row.machine?.numInterIdentification].filter(Boolean).join(' - ') || '—',
+});
 
 /** Órdenes de trabajo vinculadas a inspecciones pre-operativas de vehículos. DTO: OrderWithVehicleDTO. */
-export const vehicleWorkOrderColumns = [
-    {
-        accessorFn: (row) => row.order?.consecutive ?? '—',
-        id: 'vo_consecutive', header: 'Consecutivo', size: 130,
-    },
-    {
-        accessorFn: (row) => {
-            if (!row.order?.date) return 'N/A';
-            const d = new Date(row.order.date);
-            const day = String(d.getDate()).padStart(2, '0');
-            const month = String(d.getMonth() + 1).padStart(2, '0');
-            const year = d.getFullYear();
-            return `${day}/${month}/${year}`;
-        },
-        id: 'vo_fecha', header: 'Fecha', size: 95,
-    },
-    {
-        accessorFn: (row) => {
-            const v = row.vehicle;
-            if (!v) return 'N/A';
-            return [v.placa, v.marca, v.tipoVehiculo].filter(Boolean).join(' - ') || 'N/A';
-        },
-        id: 'vo_vehiculo', header: 'Vehículo', size: 200,
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).origen,
-        id: 'vo_origen', header: 'Origen', size: 95, meta: { isOrigin: true },
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).sector,
-        id: 'vo_sector', header: 'Sector', size: 110,
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).condicion,
-        id: 'vo_condicion', header: 'Condición', size: 90, meta: { isCondition: true },
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).detalle,
-        id: 'vo_detalle', header: 'Detalle', size: 220, meta: { isMultiline: true },
-    },
-    {
-        accessorFn: (row) => parseWorkOrderDescription(row.order?.description).tareaAsignada,
-        id: 'vo_asignado_a', header: 'Tarea Asignada a', size: 150,
-    },
-    {
-        accessorFn: (row) => row.order?.status,
-        id: 'vo_status', header: 'Estado', size: 110,
-        meta: { isOrderStatus: true },
-    },
-    {
-        accessorFn: (row) => row.order?.assignerUser ? row.order.assignerUser.fullName : 'N/A',
-        id: 'vo_asignado_por', header: 'Asignado por', size: 140,
-    },
-    {
-        accessorFn: (row) => {
-            const specialty = row.order?.maintenanceType;
-            if (!specialty) return '—';
-            const specialtyMap = {
-                'MECANICO': 'Mecánico',
-                'ELECTRICO': 'Eléctrico',
-                'ESTRUCTURAL': 'Estructural'
-            };
-            return specialtyMap[specialty] || specialty;
-        },
-        id: 'vo_especialidad_tecnica', header: 'Especialidad Técnica', size: 130,
-    },
-    {
-        accessorFn: (row) => {
-            const category = row.order?.maintenanceCategory;
-            if (!category) return '—';
-            const categoryMap = {
-                'PREVENTIVO': 'Preventivo',
-                'CORRECTIVO': 'Correctivo'
-            };
-            return categoryMap[category] || category;
-        },
-        id: 'vo_mantenimiento_categoria', header: 'Tipo de Mantenimiento', size: 130,
-    },
-    {
-        accessorFn: (row) => {
-            if (row.order?.timeSpent) return row.order.timeSpent;
-            const hours = row.order?.hoursSpent;
-            const minutes = row.order?.minutesSpent;
-            if (hours == null && minutes == null) return "—";
-            const h = hours ?? 0;
-            const m = minutes ?? 0;
-            if (h === 0 && m === 0) return "—";
-            if (h === 0) return `${m}m`;
-            if (m === 0) return `${h}h`;
-            return `${h}h ${m}m`;
-        },
-        id: 'vo_tiempo_empleado', header: 'Tiempo', size: 100,
-    },
-    {
-        id: 'vo_execute',
-        header: 'Ejecutar Orden',
-        size: 120,
-        meta: { isExecuteAction: true, cellClass: 'col-fija' },
-    },
-];
-
+export const vehicleWorkOrderColumns = columnasOrden('vo_', {
+    header: 'Vehículo',
+    accessorFn: (row) => [row.vehicle?.placa, row.vehicle?.marca, row.vehicle?.tipoVehiculo].filter(Boolean).join(' - ') || '—',
+});

@@ -1,7 +1,5 @@
 <script>
-  import BotonExcel from "../shared/BotonExcel.svelte";
-  import DataGrid from '../shared/DataGrid.svelte';
-  import Loader from '../shared/Loader.svelte';
+  import ListaOrdenesFlota from './ListaOrdenesFlota.svelte';
   import ExecuteOrderModal from '../shared/ExecuteOrderModal.svelte';
   import { vehicleWorkOrderColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
@@ -16,12 +14,8 @@
   let selectedWorkOrder = null;
   let isExecuting = false;
 
-  function handlePageChange(event) {
-    data.fetchVehicleWorkOrders(event.detail, workOrderInfo.pageSize, soloMotos);
-  }
-
-  function handleSizeChange(event) {
-    data.fetchVehicleWorkOrders(0, event.detail, soloMotos);
+  function pedir({ detail: { pagina = 0, tam = 20 } }) {
+    data.fetchVehicleWorkOrders(pagina, tam, soloMotos);
   }
 
   function handleAction(event) {
@@ -50,42 +44,9 @@
 
 </script>
 
-<div class="sub-mod">
-  <div class="sub-head">
-    <div class="sub-head-text">
-      <h1 class="sub-title">Órdenes de {soloMotos ? "motos" : "vehículos"}</h1>
-      <p class="sub-subtitle">Se crean desde Pendientes. Al terminar el trabajo, «Ejecutar» guarda el tiempo, la mano de obra y los repuestos.</p>
-    </div>
-    {#if !isLoading}
-      <button type="button" class="sub-btn" on:click={() => data.fetchVehicleWorkOrders(0, 20, soloMotos)}>Refrescar</button>
-      <BotonExcel claves={soloMotos ? "ordenes-motos" : "ordenes-vehiculos"} clase="sub-btn boton-excel">
-        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-          <path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        Descargar Excel
-      </BotonExcel>
-    {/if}
-  </div>
-  {#if isLoading}
-    <div class="centro"><Loader /></div>
-  {:else}
-    <div class="sub-card tarjeta">
-      <DataGrid mensajeVacio="No hay órdenes de trabajo para mostrar."
-        columns={vehicleWorkOrderColumns}
-        data={workOrderInfo.data}
-        totalElements={workOrderInfo.totalElements}
-        totalPages={workOrderInfo.totalPages}
-        currentPage={workOrderInfo.currentPage}
-        pageSize={workOrderInfo.pageSize}
-        fixedLayout={false}
-        variant="modern"
-        on:pageChange={handlePageChange}
-        on:sizeChange={handleSizeChange}
-        on:action={handleAction}
-      />
-    </div>
-  {/if}
-</div>
+<ListaOrdenesFlota titulo={soloMotos ? "Órdenes de motos" : "Órdenes de vehículos"} clave={soloMotos ? "motoWorkOrders" : "vehicleWorkOrders"}
+  modulo={soloMotos ? "MOTO" : "VEHICULO"} excel={soloMotos ? "ordenes-motos" : "ordenes-vehiculos"}
+  columns={vehicleWorkOrderColumns} info={workOrderInfo} cargando={isLoading} on:pedir={pedir} on:action={handleAction} />
 
 {#if selectedWorkOrder}
   <ExecuteOrderModal
@@ -95,8 +56,3 @@
     on:cancel={handleCancelExecute}
   />
 {/if}
-
-<style>
-  .centro { display: flex; justify-content: center; padding: 48px; }
-  .tarjeta { padding: 18px 20px; min-width: 0; }
-</style>

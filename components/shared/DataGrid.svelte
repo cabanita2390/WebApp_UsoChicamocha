@@ -1088,39 +1088,21 @@
     right: 0;
     box-shadow: -1px 0 0 #eee;
   }
-  .data-grid-wrapper.modern .order-status {
-    padding: 3px 10px;
-    border: 0;
-    border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 600;
-    background: #f0f0ee;
-    color: #52514e;
-  }
-  .data-grid-wrapper.modern .order-status--done {
-    background: #e8f1e8;
-    color: #006300;
-  }
-  .data-grid-wrapper.modern .order-status--pending {
-    background: #faf1de;
-    color: #8a5b00;
-  }
   .data-grid-wrapper.modern :global(.btn-execute) {
     padding: 6px 14px;
-    border: 0;
+    border: 1px solid rgba(42, 120, 214, 0.3);
     border-radius: 999px;
-    background: #2a78d6;
-    color: #fff;
-    font-size: 12px;
-    font-weight: 600;
+    background: #eef4fc;
+    color: #2a78d6;
+    font-size: 11px;
+    font-weight: 700;
   }
   .data-grid-wrapper.modern :global(.btn-execute:hover) {
-    background: #1f5fae;
+    background: #e0edfb;
   }
+  /* La columna Estado ya dice «Completada». */
   .data-grid-wrapper.modern :global(.executed) {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: #006300;
+    display: none;
   }
 
   :global(th.motor-oil-cell),
