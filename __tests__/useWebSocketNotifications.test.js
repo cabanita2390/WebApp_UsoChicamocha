@@ -80,3 +80,27 @@ describe('useWebSocketNotifications: reconexión', () => {
     expect(clientes).toHaveLength(2);
   });
 });
+
+describe('useWebSocketNotifications: avisos de flota', () => {
+  it('una orden y una inspección de flota avisan a Órdenes de trabajo; otro aviso no', async () => {
+    const { ordenFlotaCambio, inspeccionFlotaCambio } = await import('../stores/flotaEventos.js');
+    ordenFlotaCambio.set(null);
+    inspeccionFlotaCambio.set(null);
+    disconnectFromWebSocket();
+    clientes.length = 0;
+    localStorage.setItem('accessToken', 'token-1');
+    initializeWebSocketNotifications();
+    const c = clientes[0];
+    c.connected = true;
+    c.onConnect({ headers: {} });
+    const recibir = c.subscribe.mock.calls.find(([t]) => t === '/topic/notifications/data-update')[1];
+
+    recibir({ body: 'users-updated' });
+    expect(get(ordenFlotaCambio)).toBeNull();
+    expect(get(inspeccionFlotaCambio)).toBeNull();
+    recibir({ body: 'orders-updated' });
+    expect(get(ordenFlotaCambio).tipo).toBe('orders-updated');
+    recibir({ body: 'moto-inspections-updated' });
+    expect(get(inspeccionFlotaCambio).tipo).toBe('moto-inspections-updated');
+  });
+});

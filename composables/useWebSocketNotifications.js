@@ -3,6 +3,7 @@ import { auth } from '../stores/auth.js';
 import { data } from '../stores/data.js';
 import { ui, addNotification, addPreventiveAlert } from '../stores/ui.js';
 import { ejecucionCambio, ordenCambio } from '../stores/subestacionesEventos.js';
+import { ordenFlotaCambio, inspeccionFlotaCambio } from '../stores/flotaEventos.js';
 import { log, warn } from '@/lib/logger.js';
 import { sonidoYaActivado, recordarSonido } from '../utils/preferencias.js';
 
@@ -175,6 +176,8 @@ function connectSockJS(token) {
         // Lo que pasó mientras no había conexión no llegó: las vistas abiertas recargan una vez.
         ejecucionCambio.set({ tipo: 'RECONEXION', recibido: Date.now() });
         ordenCambio.set({ tipo: 'RECONEXION', recibido: Date.now() });
+        ordenFlotaCambio.set({ tipo: 'RECONEXION', recibido: Date.now() });
+        inspeccionFlotaCambio.set({ tipo: 'RECONEXION', recibido: Date.now() });
       }
       conectadoAntes = true;
     },
@@ -598,6 +601,12 @@ function handleConnectionError() {
 function handleDataUpdate(currentView, message) {
   const dataState = get(data);
 
+  // Órdenes de trabajo escucha estos avisos por su cuenta, sin importar la pestaña.
+  if (message === 'orders-updated') ordenFlotaCambio.set({ tipo: message, recibido: Date.now() });
+  if (typeof message === 'string' && message.endsWith('inspections-updated')) {
+    inspeccionFlotaCambio.set({ tipo: message, recibido: Date.now() });
+  }
+
   switch (message) {
     case 'inspections-updated':
       if (currentView === 'dashboard') {
@@ -612,11 +621,6 @@ function handleDataUpdate(currentView, message) {
     case 'users-updated':
       if (currentView === 'users') {
         data.fetchUsers();
-      }
-      break;
-    case 'orders-updated':
-      if (currentView === 'work-orders') {
-        data.fetchWorkOrders(dataState.workOrders.currentPage, dataState.workOrders.pageSize);
       }
       break;
     case 'oil-changes-updated':

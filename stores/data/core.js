@@ -200,17 +200,27 @@ export function createCore({ update, get, subscribe, fetchWithAuth }) {
         }
     }
 
-    async function fetchPaginated(key, endpoint, page, size, { extraQuery = '', loadingKey = 'isLoading', errorKey = 'error' } = {}) {
-        setLoading(true, loadingKey);
+    /** Último pedido de cada lista: una respuesta vieja que llega tarde no pisa la de la vista elegida después. */
+    const pedidos = {};
+
+    /** `silencioso`: recarga por un aviso del servidor, sin spinner; si falla queda lo que ya se veía. */
+    async function fetchPaginated(key, endpoint, page, size, { extraQuery = '', loadingKey = 'isLoading', errorKey = 'error', silencioso = false } = {}) {
+        const pedido = (pedidos[key] = (pedidos[key] ?? 0) + 1);
+        if (!silencioso) setLoading(true, loadingKey);
         try {
             const result = await fetchWithAuth(`${endpoint}?page=${page}&size=${size}${extraQuery}`);
             const paginatedData = {
                 data: result.content, totalPages: result.totalPages, totalElements: result.totalElements,
                 currentPage: result.number, pageSize: result.size
             };
+            if (pedido !== pedidos[key]) return paginatedData;
             update(s => ({ ...s, [key]: paginatedData, [loadingKey]: false, [errorKey]: null }));
             return paginatedData;
         } catch (err) {
+            if (silencioso) {
+                if (pedido === pedidos[key]) setLoading(false, loadingKey);
+                return null;
+            }
             setError(err.message, { loadingKey, errorKey });
             throw err;
         }

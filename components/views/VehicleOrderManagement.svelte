@@ -14,8 +14,9 @@
   let selectedWorkOrder = null;
   let isExecuting = false;
 
-  function pedir({ detail: { pagina = 0, tam = 20 } }) {
-    data.fetchVehicleWorkOrders(pagina, tam, soloMotos);
+  function pedir({ detail: { pagina = 0, tam = 20, silencioso } }) {
+    if (silencioso) data.fetchVehicleWorkOrders(pagina, tam, soloMotos, true);
+    else data.fetchVehicleWorkOrders(pagina, tam, soloMotos);
   }
 
   function handleAction(event) {

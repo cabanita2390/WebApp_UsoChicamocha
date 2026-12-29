@@ -45,6 +45,8 @@ vi.mock('../../stores/substationAdmin.js', () => ({
 import { data } from '../../stores/data.js';
 import { ui } from '../../stores/ui.js';
 import { substationAdmin } from '../../stores/substationAdmin.js';
+import { ordenFlotaCambio, inspeccionFlotaCambio } from '../../stores/flotaEventos.js';
+import { ejecucionCambio, ordenCambio } from '../../stores/subestacionesEventos.js';
 
 const PENDIENTES = [
   { clave: 'M1', modulo: 'MAQUINARIA', activo: 'Retro 1', detalle: '012 · CAT', area: 'Sistema Frenos', estado: 'Malo', nivel: 'MALO', fecha: '2026-12-20T08:00:00', inspeccionId: 5, imprevisto: true },
@@ -98,6 +100,25 @@ describe('WorkOrdersTabbed', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Vehículos 1' }));
     expect(screen.getByText('ABC123')).toBeTruthy();
     expect(screen.queryByText('Retro 1')).toBeNull();
+  });
+
+  it('una inspección, una orden o un hallazgo nuevos actualizan Pendientes sin recargar, una vez por ráfaga', async () => {
+    render(WorkOrdersTabbed);
+    await screen.findByText('Retro 1');
+    data.fetchPendientesOrden.mockResolvedValue(PENDIENTES.slice(1));
+    [ordenFlotaCambio, inspeccionFlotaCambio, ejecucionCambio, ordenCambio].forEach((s) => s.set({ tipo: 'X' }));
+    await waitFor(() => expect(screen.queryByText('Retro 1')).toBeNull(), { timeout: 2500 });
+    expect(data.fetchPendientesOrden).toHaveBeenCalledTimes(2);
+  });
+
+  it('en otra pestaña se actualizan la lista abierta y el número de Pendientes', async () => {
+    render(WorkOrdersTabbed);
+    await screen.findByText('Retro 1');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Motos' }));
+    data.fetchPendientesOrden.mockResolvedValue(PENDIENTES.slice(1));
+    ordenFlotaCambio.set({ tipo: 'orders-updated' });
+    expect(await screen.findByRole('tab', { name: 'Pendientes (2)' }, { timeout: 2500 })).toBeTruthy();
+    await waitFor(() => expect(data.fetchVehicleWorkOrders).toHaveBeenLastCalledWith(0, 20, true, true));
   });
 
   it('crear orden abre el formulario de su módulo con la inspección, y al cerrarse recarga la lista', async () => {

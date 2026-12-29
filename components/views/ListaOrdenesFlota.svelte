@@ -1,12 +1,13 @@
 <script>
   /** Lista de órdenes de maquinaria, vehículos o motos: misma estructura que la de Estaciones (OrdenesTrabajo.svelte). */
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, onDestroy } from "svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import OrdenFlotaDetalle from "./OrdenFlotaDetalle.svelte";
   import { datosExtraOrden } from "../../config/table-definitions/work-orders.js";
   import DataGrid from "../shared/DataGrid.svelte";
   import Loader from "../shared/Loader.svelte";
   import { data } from "../../stores/data.js";
+  import { alCambiarOrdenesFlota } from "../../stores/flotaEventos.js";
   import { ordenesVista } from "../../stores/ordenesVista.js";
 
   export let titulo;
@@ -19,7 +20,7 @@
   export let info;
   export let cargando = false;
 
-  /** pedir: { pagina, tam } vacío = volver a pedir la primera página · action: la del DataGrid */
+  /** pedir: { pagina, tam, silencioso } vacío = volver a pedir la primera página · action: la del DataGrid */
   const dispatch = createEventDispatcher();
 
   const VISTAS = [
@@ -43,6 +44,15 @@
     Promise.resolve(data.fetchConteosOrdenes?.())
       .then((r) => (conteo = r?.find((c) => c.modulo === modulo) ?? {}))
       .catch(() => {});
+  }
+
+  // Se creó o se ejecutó una orden (aquí, en otra pestaña o en otro computador): la misma página, sin spinner.
+  onDestroy(alCambiarOrdenesFlota(() =>
+    dispatch("pedir", { pagina: info?.currentPage ?? 0, tam: info?.pageSize ?? 20, silencioso: true })));
+
+  // Al ejecutar la única orden de la última página, esa página ya no existe: se pasa a la que quedó de última.
+  $: if (info && !info.data?.length && info.totalPages > 0 && info.currentPage >= info.totalPages) {
+    dispatch("pedir", { pagina: info.totalPages - 1, tam: info.pageSize, silencioso: true });
   }
 
   function elegir(id) {

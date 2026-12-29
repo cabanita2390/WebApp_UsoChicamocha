@@ -13,8 +13,9 @@
   let isExecuting = false;
 
 
-  function pedir({ detail: { pagina, tam } }) {
+  function pedir({ detail: { pagina, tam, silencioso } }) {
     if (pagina == null) data.fetchWorkOrders();
+    else if (silencioso) data.fetchWorkOrders(pagina, tam, true);
     else data.fetchWorkOrders(pagina, tam);
   }
 

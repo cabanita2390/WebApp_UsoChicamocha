@@ -6,6 +6,7 @@
   import { onDestroy, createEventDispatcher } from "svelte";
   import { data } from "../../stores/data.js";
   import { ui } from "../../stores/ui.js";
+  import { alCambiarPendientes } from "../../stores/flotaEventos.js";
   import { substationAdmin } from "../../stores/substationAdmin.js";
   import { MODULOS, filtrarPendientes, contarPorModulo, filaParaOrden } from "../../utils/pendientesOrden.js";
   import { fechaHora } from "../../utils/cronograma.js";
@@ -26,16 +27,22 @@
   let hallazgo = null;
   let abriendo = "";
 
+  let pedido = 0;
   async function cargar() {
+    const mio = ++pedido;
     error = "";
     try {
-      pendientes = await data.fetchPendientesOrden();
+      const lista = await data.fetchPendientesOrden();
+      if (mio !== pedido) return;
+      pendientes = lista;
       dispatch("total", pendientes.length);
     } catch (e) {
-      error = e.message;
+      if (mio === pedido) error = e.message;
     }
   }
   cargar();
+  // Una inspección, un hallazgo o una orden nuevos (de cualquier usuario o del móvil): la lista se pone al día sola.
+  onDestroy(alCambiarPendientes(cargar));
 
   $: base = filtrarPendientes(pendientes ?? [], { soloMalo, buscar });
   $: conteos = contarPorModulo(base);
