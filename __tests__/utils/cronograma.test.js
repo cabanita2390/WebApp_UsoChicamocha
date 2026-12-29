@@ -3,7 +3,7 @@ import {
     mesCerrado, estadoCita, estadoVisible, chip, filtrarCitas, filtrosVacios, filtrosActivos, recortarChips, capacidadCelda,
     altoParaChips, filasPorEstacion, filasPorActividad, totalesPorMes,
     mesesDePreset, paresAsignacion, fechaHora, aniosParaSelector, semaforoMes, porcentaje, nombreMes,
-    rangoSemana, citasPorSemana, textoCambios, historialDelAnio,
+    rangoSemana, citasPorSemana, textoCambios, historialDelAnio, detalleCambios,
 } from '../../utils/cronograma.js';
 
 const hoy = { anioActual: 2026, mesActual: 9 };
@@ -253,6 +253,23 @@ describe('utils/cronograma', () => {
         expect(h.map((x) => [x.clave, x.titulo])).toEqual([['s5', 'No aprobada'], ['p1', 'Publicado']]);
         expect(h[0].respuesta).toBe('Falta (Ana)');
         expect(h[1].aprobacion).toBeNull();
+    });
+
+    it('detalle del historial: de dónde estaba a dónde pasó, agregada o quitada', () => {
+        const c = (tipo, mes, extra = {}) => ({ tipo, mes, estacionId: 1, estacionNombre: 'Ayalas', actividadId: 10, actividadNombre: 'Pintura', ...extra });
+        const textos = (lista) => detalleCambios(lista).map((d) => d.texto);
+        expect(textos([c('BAJA', 3, { semanaAntes: 2 }), c('ALTA', 4, { semana: 1 })])).toEqual(['pasó de marzo (semana 2) a abril (semana 1)']);
+        expect(textos([c('SEMANA', 5, { semanaAntes: null, semana: 3 })])).toEqual(['pasó de mayo (sin semana) a mayo (semana 3)']);
+        expect(textoCambios({ altas: 1, bajas: 2, detalle: detalleCambios([c('BAJA', 3), c('ALTA', 4), c('BAJA', 5, { estacionId: 2 })]) })).toBe('1 pasa a otro mes · 1 quitada');
+        // Otra estación u otra actividad no es la misma cita.
+        expect(textos([c('BAJA', 3), c('ALTA', 4, { estacionId: 2 })])).toEqual(['se quitó de marzo (sin semana)', 'se agregó en abril (sin semana)']);
+        // Con varias no se sabe cuál pasó a cuál.
+        expect(textos([c('BAJA', 3), c('ALTA', 4), c('ALTA', null)])).toEqual(['se quitó de marzo (sin semana)', 'se agregó en abril (sin semana)', 'se agregó en «Sin mes»']);
+        const h = historialDelAnio([{ id: 1, publicadoEn: '2026-01-02T08:00:00' }], [{ id: 1, estado: 'RECHAZADA', solicitadaEn: '2026-01-03T08:00:00' }],
+            [c('ALTA', 4, { publicacionId: 1 }), c('BAJA', 6, { solicitudId: 1 })]);
+        const p = (id) => ({ id, publicadoEn: `2026-01-0${id}T08:00:00` });
+        expect(historialDelAnio([p(2), p(1)], []).map((x) => x.sinMotivo)).toEqual([true, false]);
+        expect(h.map((x) => x.detalle.map((d) => d.tipo))).toEqual([['BAJA'], ['ALTA']]);
     });
 
     it('historial: la publicación que salió de una solicitud dice quién la pidió y quién la aprobó', () => {

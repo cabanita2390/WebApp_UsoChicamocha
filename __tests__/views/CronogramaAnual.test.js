@@ -25,6 +25,7 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     cambiarSemana: vi.fn(),
     publicaciones: vi.fn(),
     solicitudesCronograma: vi.fn(),
+    cambiosCronograma: vi.fn(),
   },
 }));
 
@@ -184,10 +185,12 @@ describe('CronogramaAnual', () => {
     substationAdmin.obtenerCronograma.mockResolvedValue(cronograma({ borrador: { altas: 1, bajas: 0 }, solicitudPendiente: SOLICITUD }));
     substationAdmin.publicaciones.mockResolvedValue([{ id: 9, publicadoEn: '2026-03-02T09:10:00', usuario: 'Ana', altas: 1, bajas: 0, comentario: 'Bomba 2' }]);
     substationAdmin.solicitudesCronograma.mockResolvedValue([{ id: 6, estado: 'APROBADA', solicitadaPor: 'Luis', solicitadaEn: '2026-03-02T08:00:00', respondidaPor: 'Ana', respondidaEn: '2026-03-02T09:10:00', publicacionId: 9 }]);
+    substationAdmin.cambiosCronograma.mockResolvedValue([{ publicacionId: 9, tipo: 'SEMANA', estacionId: 1, estacionNombre: 'Ayalas', actividadId: 10, actividadNombre: 'Pintura puertas', mes: 3, semanaAntes: 1, semana: 2 }]);
     render(CronogramaAnual);
     await fireEvent.click(await screen.findByRole('button', { name: 'Ver historial' }));
     expect(await screen.findByText(/Lo pidió Luis .* Lo aprobó Ana/)).toBeTruthy();
     expect(screen.getByText('Por qué: Bomba 2')).toBeTruthy();
+    expect(screen.getByText(/pasó de marzo \(semana 1\) a marzo \(semana 2\)/)).toBeTruthy();
   });
 
   it('«Ver historial» sale una sola vez, también con todo publicado y para el Supervisor', async () => {

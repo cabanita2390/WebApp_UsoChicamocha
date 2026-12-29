@@ -241,6 +241,8 @@ export const substationAdmin = {
     solicitarPublicacion: (anio, comentario) =>
         fetchWithAuth('substation/cronograma/solicitudes', { method: 'POST', body: json({ anio, comentario }) }),
     solicitudesCronograma: (anio) => fetchWithAuth(`substation/cronograma/solicitudes?anio=${anio}`),
+    /** Cada cambio de cada publicación o solicitud del año (V79). */
+    cambiosCronograma: (anio) => fetchWithAuth(`substation/cronograma/historial/cambios?anio=${anio}`),
     solicitudesPendientes: () => fetchWithAuth('substation/cronograma/solicitudes/pendientes'),
     /** accion: aprobar | rechazar (comentario obligatorio) | retirar */
     responderSolicitud: (id, accion, comentario = null) =>

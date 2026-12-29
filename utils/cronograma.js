@@ -139,12 +139,46 @@ export function citasPorSemana(citas, mes) {
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 /** «3 citas nuevas · 1 quitada · 2 cambian de semana». */
-export function textoCambios({ altas = 0, bajas = 0, semanas = 0 } = {}) {
+export function textoCambios({ altas = 0, bajas = 0, semanas = 0, detalle = [] } = {}) {
+    // Un traslado de mes viene contado como una nueva y una quitada: se dice como lo que es.
+    const meses = detalle.filter((d) => d.tipo === 'MES').length;
+    altas -= meses;
+    bajas -= meses;
     return [
+        meses && `${meses} ${meses === 1 ? 'pasa' : 'pasan'} a otro mes`,
         altas ? plural(altas, 'cita nueva', 'citas nuevas') : null,
         bajas ? plural(bajas, 'quitada', 'quitadas') : null,
         semanas ? plural(semanas, 'cambia de semana', 'cambian de semana') : null,
     ].filter(Boolean).join(' · ') || 'Sin cambios';
+}
+
+const enMes = (mes, semana) => (mes == null ? '«Sin mes»'
+    : `${MESES_LARGOS[mes - 1].toLowerCase()} (${semana ? `semana ${semana}` : 'sin semana'})`);
+
+/**
+ * Los cambios de una entrada del historial, uno por renglón: { estacion, actividad, tipo, texto }.
+ * Pasar una cita de mes se guarda como una quitada y una agregada de la misma actividad en la misma estación: cuando hay
+ * justo una de cada una se cuenta como el paso que fue; si hay varias no se sabe cuál es cuál y van por separado.
+ */
+export function detalleCambios(cambios) {
+    const grupos = new Map();
+    for (const c of cambios ?? []) {
+        const k = `${c.estacionId}-${c.actividadId}`;
+        grupos.set(k, [...(grupos.get(k) ?? []), c]);
+    }
+    return [...grupos.values()].flatMap((g) => {
+        const fila = (tipo, texto) => ({ estacion: g[0].estacionNombre, actividad: g[0].actividadNombre, tipo, texto });
+        const altas = g.filter((c) => c.tipo === 'ALTA');
+        const bajas = g.filter((c) => c.tipo === 'BAJA');
+        const paso = altas.length === 1 && bajas.length === 1;
+        return [
+            ...(paso ? [fila('MES', `pasó de ${enMes(bajas[0].mes, bajas[0].semanaAntes)} a ${enMes(altas[0].mes, altas[0].semana)}`)] : [
+                ...bajas.map((c) => fila('BAJA', `se quitó de ${enMes(c.mes, c.semanaAntes)}`)),
+                ...altas.map((c) => fila('ALTA', `se agregó en ${enMes(c.mes, c.semana)}`)),
+            ]),
+            ...g.filter((c) => c.tipo === 'SEMANA').map((c) => fila('PASO', `pasó de ${enMes(c.mes, c.semanaAntes)} a ${enMes(c.mes, c.semana)}`)),
+        ];
+    });
 }
 
 /** «Lo pidió Luis el 02/03/2026 08:00 · Lo aprobó Ana el 02/03/2026 09:10»; null si se publicó sin solicitud. */
@@ -163,17 +197,21 @@ const SOLICITUD = {
  * Publicaciones y solicitudes del año en una sola línea de tiempo, lo más reciente primero. Una solicitud aprobada no
  * sale aparte: es la publicación, que ya trae su comentario.
  */
-export function historialDelAnio(publicaciones, solicitudes) {
+export function historialDelAnio(publicaciones, solicitudes, cambios = []) {
+    const detalle = (campo, id) => detalleCambios((cambios ?? []).filter((c) => c[campo] === id));
     const aprobadas = new Map((solicitudes ?? []).filter((s) => s.estado === 'APROBADA' && s.publicacionId != null).map((s) => [s.publicacionId, s]));
     return [
-        ...(publicaciones ?? []).map((p) => ({
+        ...(publicaciones ?? []).map((p, i, todas) => ({
             clave: `p${p.id}`, fecha: p.publicadoEn, quien: p.usuario, altas: p.altas, bajas: p.bajas, semanas: p.semanas, comentario: p.comentario,
-            aprobacion: textoAprobacion(aprobadas.get(p.id)),
+            aprobacion: textoAprobacion(aprobadas.get(p.id)), detalle: detalle('publicacionId', p.id),
+            // La primera publicación del año no necesita motivo; vienen de la más reciente a la más vieja.
+            sinMotivo: !p.comentario && i < todas.length - 1,
             titulo: p.revertida ? 'Publicación deshecha' : 'Publicado', clase: p.revertida ? 'neu' : 'ok',
             respuesta: p.revertida && p.revertidaPor ? `La deshizo ${p.revertidaPor} el ${fechaHora(p.revertidaEn)}` : null,
         })),
         ...(solicitudes ?? []).filter((s) => SOLICITUD[s.estado]).map((s) => ({
             clave: `s${s.id}`, fecha: s.solicitadaEn, quien: s.solicitadaPor, altas: s.altas, bajas: s.bajas, semanas: s.semanas, comentario: s.comentario,
+            detalle: detalle('solicitudId', s.id),
             titulo: SOLICITUD[s.estado][0], clase: SOLICITUD[s.estado][1],
             respuesta: s.respuesta ? `${s.respuesta}${s.respondidaPor ? ` (${s.respondidaPor})` : ''}` : null,
         })),
