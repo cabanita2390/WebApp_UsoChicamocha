@@ -719,4 +719,10 @@ describe('DataGrid', () => {
       expect(container.querySelector('.fila-vacia')).toBeNull();
     });
   });
+
+  it('un estado sin dato se ve con raya, no como «null»', () => {
+    render(DataGrid, { props: { columns: mockColumns, data: [{ id: 1, name: 'Item 1', status: null }] } });
+    expect(screen.getByRole('button', { name: '—' })).toBeTruthy();
+    expect(screen.queryByText('null')).toBeNull();
+  });
 });

@@ -519,7 +519,7 @@
                     on:click={() =>
                       handleStatusClick(row.original, cell.column.columnDef)}
                   >
-                    {cellValue}
+                    {cellValue ?? "—"}
                   </button>
                 {:else if cell.column.columnDef.meta?.isTextBadge}
                   {@const badge = cell.column.columnDef.meta.getBadge(row.original)}
