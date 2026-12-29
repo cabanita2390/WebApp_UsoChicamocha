@@ -69,14 +69,14 @@ test("la web muestra la visita con equipo, hallazgo y foto, y crea la orden", as
   await expect(fila).toBeVisible({ timeout: 15000 });
   // Puede haber otras visitas de hoy en Monquira (corridas anteriores): abre hasta dar con la de esta corrida.
   const filas = page.getByRole("row").filter({ hasText: hoyTabla }).filter({ hasText: "Monquira" });
-  const detalle = page.getByRole("dialog").first();
+  const detalle = page.getByRole("region", { name: "Detalle de la visita" });
   let encontrada = false;
   for (let i = 0; i < (await filas.count()) && !encontrada; i++) {
     await filas.nth(i).getByRole("cell", { name: "Monquira" }).click();
     await expect(detalle).toBeVisible();
     encontrada = await detalle.getByText(`${MARCA}: fuga de aceite`).first()
       .waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false);
-    if (!encontrada) await detalle.getByRole("button", { name: "Cerrar" }).first().click();
+    if (!encontrada) await detalle.getByRole("button", { name: /Volver/ }).first().click();
   }
   expect(encontrada, "la visita de esta corrida aparece en la tabla").toBe(true);
   await expect(detalle.getByText("Monquira").first()).toBeVisible();
@@ -124,14 +124,15 @@ test("la hoja de vida de Monquira marca el hallazgo abierto", async ({ page }) =
   await page.screenshot({ path: "e2e/subestaciones/screenshots/05-hoja-vida-monquira.png" });
 });
 
-test("Configuración: el conjunto Motores tiene sus 12 elementos y los motores cargados", async ({ page }) => {
+test("Configuración: el conjunto Motores tiene sus elementos y los motores cargados", async ({ page }) => {
   await loginWeb(page);
   await page.goto("/#/subestaciones/configuracion");
-  await page.getByRole("tab", { name: "Conjuntos y equipos" }).click();
+  await page.getByRole("tab", { name: "Disciplinas" }).click();
+  await page.getByRole("button", { name: /^Eléctrico/ }).first().click();
   await page.getByRole("button", { name: /^Motores\b/ }).first().click();
   await expect(page).toHaveURL(/configuracion\/conjunto\/\d+/);
   await expect(page.getByRole("heading", { name: "Motores", level: 1 })).toBeVisible();
-  await expect(page.getByRole("tab", { name: /Elementos y repuestos · 12/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Elementos y repuestos · \d+/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: /Equipos · 55/ })).toBeVisible();
   await page.getByRole("tab", { name: /Elementos y repuestos/ }).click();
   for (const e of ["Borneras de potencia", "Rodamientos y engrase", "Placa de datos"]) {

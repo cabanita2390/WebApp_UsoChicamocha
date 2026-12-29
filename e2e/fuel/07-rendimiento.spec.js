@@ -19,7 +19,7 @@ test.describe("Combustibles — Rendimiento", () => {
     await loginAndGoToFuel(page, QA_USERS.admin.username);
     await goToFuelTab(page, "Rendimiento");
 
-    await expect(page.locator(".fuel-chart-head", { hasText: "Rendimiento Operativo" })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: "Configurar consumo estándar" })).toBeVisible({ timeout: 10000 });
 
     // Pestaña "Vehículos" para buscar QAT001.
     await page.getByRole("button", { name: /^Vehículos/ }).click();
