@@ -44,44 +44,47 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
+    background: #f7f7f6;
+    border: 1px solid rgba(11, 11, 11, 0.08);
+    border-radius: 12px;
   }
 
   .tab-bar {
     display: flex;
-    align-items: flex-end;
-    gap: 2px;
-    padding: 4px 8px 0 8px;
-    background: linear-gradient(to bottom, #d0d0d0 0%, #c0c0c0 100%);
-    border-bottom: 2px inset #c0c0c0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 12px;
+    background: #fff;
+    border-bottom: 1px solid rgba(11, 11, 11, 0.08);
     flex-shrink: 0;
   }
 
   .tab-btn {
-    padding: 4px 14px 5px;
-    background: linear-gradient(to bottom, #d8d8d8 0%, #c0c0c0 100%);
-    border: 1px solid #888;
-    border-bottom: none;
+    padding: 8px 16px;
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
     cursor: pointer;
-    font-family: 'MS Sans Serif', 'Tahoma', sans-serif;
-    font-size: 11px;
-    font-weight: bold;
-    color: #404040;
-    position: relative;
-    bottom: -1px;
-    outline: none;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 13px;
+    color: #33322f;
+    white-space: nowrap;
   }
 
   .tab-btn:hover:not(.active) {
-    background: linear-gradient(to bottom, #ececec 0%, #d4d4d4 100%);
-    color: #000;
+    background: #f5f5f4;
   }
 
   .tab-btn.active {
-    background: linear-gradient(to bottom, #f0f0f0 0%, #e8e8e8 100%);
-    border-color: #808080;
-    border-bottom: 2px solid #e8e8e8;
-    color: #000;
-    z-index: 1;
+    background: #e8f1fb;
+    color: #1f5fae;
+    font-weight: 650;
+  }
+
+  .tab-btn:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: -2px;
   }
 
   .tab-content {
@@ -90,6 +93,5 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background-color: #e8e8e8;
   }
 </style>

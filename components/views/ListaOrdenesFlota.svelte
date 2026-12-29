@@ -2,6 +2,8 @@
   /** Lista de órdenes de maquinaria, vehículos o motos: misma estructura que la de Estaciones (OrdenesTrabajo.svelte). */
   import { createEventDispatcher } from "svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
+  import OrdenFlotaDetalle from "./OrdenFlotaDetalle.svelte";
+  import { datosExtraOrden } from "../../config/table-definitions/work-orders.js";
   import DataGrid from "../shared/DataGrid.svelte";
   import Loader from "../shared/Loader.svelte";
   import { data } from "../../stores/data.js";
@@ -32,6 +34,7 @@
   };
 
   $: vista = $ordenesVista[clave] ?? "";
+  let detalle = null;
   let conteo = {};
   // Cada vez que llega la lista (también después de ejecutar una orden) se vuelven a contar.
   $: contar(info);
@@ -88,7 +91,8 @@
           variant="modern"
           on:pageChange={(e) => dispatch("pedir", { pagina: e.detail, tam: info.pageSize })}
           on:sizeChange={(e) => dispatch("pedir", { pagina: 0, tam: e.detail })}
-          on:action
+          on:action={(e) => (e.detail.type === "verDetalle" ? (detalle = e.detail.data) : dispatch("action", e.detail))}
+          filaAccion="verDetalle"
         />
       {:else}
         <p class="no-data">{VACIO[vista]}</p>
@@ -96,6 +100,11 @@
     </div>
   {/if}
 </div>
+
+{#if detalle}
+  <OrdenFlotaDetalle orden={detalle} {columns} extra={datosExtraOrden} on:close={() => (detalle = null)}
+    on:ejecutar={() => { const data = detalle; detalle = null; dispatch("action", { type: "execute", data }); }} />
+{/if}
 
 <style>
   .barra { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }

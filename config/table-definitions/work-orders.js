@@ -76,12 +76,22 @@ function tiempoEmpleado(orden) {
     return [h && `${h}h`, m && `${m}m`].filter(Boolean).join(' ') || '—';
 }
 
+const descripcion = (campo) => (row) => oRaya(parseWorkOrderDescription(row.order?.description)[campo]);
+
+/** Lo que no cabe en la lista y se lee en el detalle de la orden. */
+export const datosExtraOrden = [
+    { accessorFn: (row) => tiempoEmpleado(row.order), header: 'Tiempo' },
+    { accessorFn: descripcion('origen'), header: 'Origen' },
+    { accessorFn: (row) => oRaya(ESPECIALIDAD[row.order?.maintenanceType] ?? row.order?.maintenanceType), header: 'Especialidad' },
+    { accessorFn: (row) => oRaya(CATEGORIA[row.order?.maintenanceCategory] ?? row.order?.maintenanceCategory), header: 'Mantenimiento' },
+    { accessorFn: (row) => oRaya(row.order?.assignerUser?.fullName), header: 'Asignada por' },
+];
+
 /**
  * Columnas de una lista de órdenes de flota, en el orden de la de Estaciones: qué orden, de qué activo, qué hay que hacer,
- * a quién y en qué va; los datos de registro al final. `id` es el prefijo de las columnas y `activo` la del equipo.
+ * a quién y en qué va. Lo demás se lee en el detalle (`datosExtraOrden`). `id` es el prefijo de las columnas y `activo` la del equipo.
  */
 const columnasOrden = (id, activo) => {
-    const descripcion = (campo) => (row) => oRaya(parseWorkOrderDescription(row.order?.description)[campo]);
     return [
         { accessorFn: (row) => row.order?.consecutive ?? '—', id: `${id}consecutive`, header: 'Orden', size: 130 },
         { ...activo, id: `${id}activo`, size: 200 },
@@ -108,11 +118,7 @@ const columnasOrden = (id, activo) => {
             // Por la fecha real: el texto dd/mm/aaaa ordenaría por el día del mes.
             sortingFn: (a, b) => String(a.original.order?.date ?? '').localeCompare(String(b.original.order?.date ?? '')),
         },
-        { accessorFn: (row) => tiempoEmpleado(row.order), id: `${id}tiempo`, header: 'Tiempo', size: 90 },
-        { accessorFn: descripcion('origen'), id: `${id}origen`, header: 'Origen', size: 95 },
-        { accessorFn: (row) => oRaya(ESPECIALIDAD[row.order?.maintenanceType] ?? row.order?.maintenanceType), id: `${id}especialidad`, header: 'Especialidad', size: 110 },
-        { accessorFn: (row) => oRaya(CATEGORIA[row.order?.maintenanceCategory] ?? row.order?.maintenanceCategory), id: `${id}mantenimiento`, header: 'Mantenimiento', size: 110 },
-        { accessorFn: (row) => oRaya(row.order?.assignerUser?.fullName), id: `${id}asignado_por`, header: 'Asignada por', size: 140 },
+        { id: `${id}ver`, header: '', size: 110, meta: { isVerDetalleAction: true } },
         { id: `${id}execute`, header: '', size: 110, meta: { isExecuteAction: true, cellClass: 'col-fija' } },
     ];
 };

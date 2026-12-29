@@ -174,7 +174,18 @@ describe('WorkOrderManagement', () => {
     const col = (id) => workOrderColumns.find((c) => c.id === `mo_${id}`);
     expect(col('status').meta.getBadge(fila)).toEqual({ label: 'Por ejecutar', color: 'yellow' });
     expect(col('condicion').meta.getBadge(fila)).toEqual({ label: 'Malo', color: 'red' });
-    expect(['activo', 'sector', 'detalle', 'asignado_a', 'fecha', 'tiempo'].map((c) => col(c).accessorFn(fila)))
-      .toEqual(['Retro', 'Frenos', 'Cambiar pastas', 'Taller', '28/12/2026', '2h 5m']);
+    expect(['activo', 'sector', 'detalle', 'asignado_a', 'fecha'].map((c) => col(c).accessorFn(fila)))
+      .toEqual(['Retro', 'Frenos', 'Cambiar pastas', 'Taller', '28/12/2026']);
+  });
+
+  it('el detalle trae lo que no cabe en la lista y desde ahí se ejecuta', async () => {
+    mockDataStore.workOrders.data = [{ ...ORDEN, order: { ...ORDEN.order, assignerUser: { fullName: 'Ana Ruiz' }, maintenanceType: 'MECANICO' } }];
+    render(WorkOrderManagement);
+    expect(screen.queryByText('Ana Ruiz')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Ver detalle' }));
+    expect(screen.getByRole('dialog', { name: 'Detalle de la orden' }).textContent).toMatch(/OT-0007.*Mecánico.*Ana Ruiz/s);
+    await fireEvent.click(screen.getByRole('button', { name: 'Ejecutar esta orden' }));
+    expect(screen.queryByRole('dialog', { name: 'Detalle de la orden' })).toBeNull();
+    expect(screen.getByText('Ejecutar Orden de Trabajo')).toBeTruthy();
   });
 });
