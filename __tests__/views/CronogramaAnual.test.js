@@ -23,6 +23,8 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     responderSolicitud: vi.fn(),
     solicitarPublicacion: vi.fn(),
     cambiarSemana: vi.fn(),
+    publicaciones: vi.fn(),
+    solicitudesCronograma: vi.fn(),
   },
 }));
 
@@ -176,6 +178,26 @@ describe('CronogramaAnual', () => {
     expect(screen.getByText(/Por qué: Bomba en reparación/)).toBeTruthy();
     expect(screen.getByText('Revisar y responder')).toBeTruthy();
     expect(screen.queryByText('Retirar solicitud')).toBeNull();
+  });
+
+  it('«Ver historial»: el administrador lo tiene aunque haya cambios o una solicitud pendientes, y dice quién aprobó', async () => {
+    substationAdmin.obtenerCronograma.mockResolvedValue(cronograma({ borrador: { altas: 1, bajas: 0 }, solicitudPendiente: SOLICITUD }));
+    substationAdmin.publicaciones.mockResolvedValue([{ id: 9, publicadoEn: '2026-03-02T09:10:00', usuario: 'Ana', altas: 1, bajas: 0, comentario: 'Bomba 2' }]);
+    substationAdmin.solicitudesCronograma.mockResolvedValue([{ id: 6, estado: 'APROBADA', solicitadaPor: 'Luis', solicitadaEn: '2026-03-02T08:00:00', respondidaPor: 'Ana', respondidaEn: '2026-03-02T09:10:00', publicacionId: 9 }]);
+    render(CronogramaAnual);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Ver historial' }));
+    expect(await screen.findByText(/Lo pidió Luis .* Lo aprobó Ana/)).toBeTruthy();
+    expect(screen.getByText('Por qué: Bomba 2')).toBeTruthy();
+  });
+
+  it('«Ver historial» sale una sola vez, también con todo publicado y para el Supervisor', async () => {
+    substationAdmin.obtenerCronograma.mockResolvedValue(cronograma());
+    const { unmount } = render(CronogramaAnual);
+    expect(await screen.findAllByRole('button', { name: 'Ver historial' })).toHaveLength(1);
+    unmount();
+    authStore.set({ currentUser: { name: 'sup', role: 'SUPERVISOR_OPERATIVO' } });
+    render(CronogramaAnual);
+    expect(await screen.findAllByRole('button', { name: 'Ver historial' })).toHaveLength(1);
   });
 
   it('panel Filtros: "No ejecutada" deja solo las filas atrasadas; el chip del filtro lo quita', async () => {

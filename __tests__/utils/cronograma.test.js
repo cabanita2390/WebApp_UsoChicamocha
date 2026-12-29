@@ -252,5 +252,15 @@ describe('utils/cronograma', () => {
         );
         expect(h.map((x) => [x.clave, x.titulo])).toEqual([['s5', 'No aprobada'], ['p1', 'Publicado']]);
         expect(h[0].respuesta).toBe('Falta (Ana)');
+        expect(h[1].aprobacion).toBeNull();
+    });
+
+    it('historial: la publicación que salió de una solicitud dice quién la pidió y quién la aprobó', () => {
+        const [p] = historialDelAnio(
+            [{ id: 9, publicadoEn: '2026-03-02T09:10:00', usuario: 'Ana', altas: 1, bajas: 0, comentario: 'Bomba 2 en reparación' }],
+            [{ id: 6, estado: 'APROBADA', solicitadaPor: 'Luis', solicitadaEn: '2026-03-02T08:00:00', respondidaPor: 'Ana', respondidaEn: '2026-03-02T09:10:00', publicacionId: 9 }],
+        );
+        expect(p.aprobacion).toBe('Lo pidió Luis el 02/03/2026 08:00 · Lo aprobó Ana el 02/03/2026 09:10');
+        expect(p.comentario).toBe('Bomba 2 en reparación');
     });
 });

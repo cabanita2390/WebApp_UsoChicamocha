@@ -29,6 +29,7 @@
           <article>
             <div class="l1"><span class="sub-badge {f.clase}">{f.titulo}</span><span class="gris">{fechaHora(f.fecha)} · {f.quien}</span></div>
             <div>{textoCambios(f)}</div>
+            {#if f.aprobacion}<div><strong>{f.aprobacion}</strong></div>{/if}
             {#if f.comentario}<div class="porque">Por qué: {f.comentario}</div>{/if}
             {#if f.respuesta}<div class="porque">Respuesta: {f.respuesta}</div>{/if}
           </article>

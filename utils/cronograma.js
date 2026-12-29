@@ -147,6 +147,12 @@ export function textoCambios({ altas = 0, bajas = 0, semanas = 0 } = {}) {
     ].filter(Boolean).join(' · ') || 'Sin cambios';
 }
 
+/** «Lo pidió Luis el 02/03/2026 08:00 · Lo aprobó Ana el 02/03/2026 09:10»; null si se publicó sin solicitud. */
+function textoAprobacion(s) {
+    if (!s) return null;
+    return `Lo pidió ${s.solicitadaPor} el ${fechaHora(s.solicitadaEn)} · Lo aprobó ${s.respondidaPor ?? 'un administrador'} el ${fechaHora(s.respondidaEn)}`;
+}
+
 const SOLICITUD = {
     PENDIENTE: ['Esperando aprobación', 'warn'],
     RECHAZADA: ['No aprobada', 'bad'],
@@ -158,9 +164,11 @@ const SOLICITUD = {
  * sale aparte: es la publicación, que ya trae su comentario.
  */
 export function historialDelAnio(publicaciones, solicitudes) {
+    const aprobadas = new Map((solicitudes ?? []).filter((s) => s.estado === 'APROBADA' && s.publicacionId != null).map((s) => [s.publicacionId, s]));
     return [
         ...(publicaciones ?? []).map((p) => ({
             clave: `p${p.id}`, fecha: p.publicadoEn, quien: p.usuario, altas: p.altas, bajas: p.bajas, semanas: p.semanas, comentario: p.comentario,
+            aprobacion: textoAprobacion(aprobadas.get(p.id)),
             titulo: p.revertida ? 'Publicación deshecha' : 'Publicado', clase: p.revertida ? 'neu' : 'ok',
             respuesta: p.revertida && p.revertidaPor ? `La deshizo ${p.revertidaPor} el ${fechaHora(p.revertidaEn)}` : null,
         })),

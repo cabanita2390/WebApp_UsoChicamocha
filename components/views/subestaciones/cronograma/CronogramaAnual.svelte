@@ -483,6 +483,8 @@
         <span class="tag-borrador" title="Cambios sin publicar a móvil">BORRADOR · {nCambios} {nCambios === 1 ? "cambio" : "cambios"}</span>
       {/if}
       <span class="espacio"></span>
+      <!-- El administrador lo tiene siempre a la mano, también con cambios o una solicitud pendientes. -->
+      {#if esAdmin && !$pantallaAmpliada}<button class="sub-btn chico-btn" on:click={() => (historialAbierto = true)}>Ver historial</button>{/if}
       {#if !$pantallaAmpliada}<DescargaExcel hoja="CRONOGRAMA" filtros={{ anio }} />{/if}
       {#if editable && !$pantallaAmpliada}
         {#if por !== "sem"}<button class="modo" class:on={modoEdicion} on:click={() => (modoEdicion = !modoEdicion)}>
@@ -565,7 +567,7 @@
       <div class="publicado">
         <span class="punto"></span>
         <span>Publicado a móvil · {fechaHora(ultima.publicadoEn)} · sin cambios pendientes</span>
-        <button class="historial" on:click={() => (historialAbierto = true)}>Ver historial</button>
+        {#if !esAdmin}<button class="historial" on:click={() => (historialAbierto = true)}>Ver historial</button>{/if}
         {#if cron.puedeDeshacer && esAdmin && editable}
           {#if confirmarDeshacer}
             <span class="confirmar-txt">¿Deshacer la última publicación? Los técnicos dejarán de ver esos cambios en el móvil.</span>
