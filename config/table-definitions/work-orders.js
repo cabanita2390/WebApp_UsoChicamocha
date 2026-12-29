@@ -178,7 +178,7 @@ export const workOrderColumns = [
         id: "execute",
         header: "Ejecutar Orden",
         size: 120,
-        meta: { isExecuteAction: true },
+        meta: { isExecuteAction: true, cellClass: 'col-fija' },
     },
 ];
 
@@ -280,7 +280,7 @@ export const vehicleWorkOrderColumns = [
         id: 'vo_execute',
         header: 'Ejecutar Orden',
         size: 120,
-        meta: { isExecuteAction: true },
+        meta: { isExecuteAction: true, cellClass: 'col-fija' },
     },
 ];
 

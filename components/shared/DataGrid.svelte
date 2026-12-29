@@ -1075,6 +1075,54 @@
     color: #c7c6c2;
   }
 
+  /* Órdenes de trabajo de flota: las mismas etiquetas y botones redondeados de Estaciones. */
+  .data-grid-wrapper.modern .pending-row td {
+    background-color: #ffffff !important;
+  }
+  .data-grid-wrapper.modern .data-grid td.multiline {
+    min-width: 180px;
+  }
+  /* La tabla es ancha: la columna del botón se queda a la vista al desplazarla. */
+  .data-grid-wrapper.modern :global(.col-fija) {
+    position: sticky;
+    right: 0;
+    box-shadow: -1px 0 0 #eee;
+  }
+  .data-grid-wrapper.modern .order-status {
+    padding: 3px 10px;
+    border: 0;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: #f0f0ee;
+    color: #52514e;
+  }
+  .data-grid-wrapper.modern .order-status--done {
+    background: #e8f1e8;
+    color: #006300;
+  }
+  .data-grid-wrapper.modern .order-status--pending {
+    background: #faf1de;
+    color: #8a5b00;
+  }
+  .data-grid-wrapper.modern :global(.btn-execute) {
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: #2a78d6;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .data-grid-wrapper.modern :global(.btn-execute:hover) {
+    background: #1f5fae;
+  }
+  .data-grid-wrapper.modern :global(.executed) {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #006300;
+  }
+
   :global(th.motor-oil-cell),
   :global(td.motor-oil-cell) {
     background-color: #e0f7fa !important;

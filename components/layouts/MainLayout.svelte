@@ -17,7 +17,7 @@
     import { wsNotificationService } from "../../composables/useWebSocketNotifications.js";
     import { fetchAllAlerts } from "../../composables/useAlerts.js";
     import { location } from "svelte-spa-router";
-    import { getPageTitle } from "../../config/page-titles.js";
+    import { ubicacion } from "../../config/navegacion.js";
     import { pantallaAmpliada } from "../../stores/subestacionesFilters.js";
 
     export let isAutoRefreshEnabled = true;
@@ -81,7 +81,7 @@
         }
     }
 
-    $: pageTitle = getPageTitle($location);
+    $: donde = ubicacion($location);
 </script>
 
 <svelte:window on:keydown={handleKeydown} />
@@ -104,7 +104,8 @@
                 </div>
             </div>
             <div class="header-center">
-                <h2>{pageTitle}</h2>
+                {#if donde.camino}<span class="camino">{donde.camino}</span>{/if}
+                <h2>{donde.titulo}</h2>
             </div>
             <div class="header-right">
                 <div class="auto-refresh-indicator">
@@ -297,10 +298,28 @@
         height: 40px;
         width: auto;
     }
+    /* Dónde estoy: sección › módulo y, debajo, la página. */
+    .header-center {
+        flex: 1;
+        min-width: 0;
+        margin: 0 16px;
+        padding-left: 16px;
+        border-left: 1px solid #a5a5a5;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    .header-center .camino {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #1f4f8f;
+    }
     .header-center h2 {
-        margin: 0;
-        font-size: 14px;
-        font-weight: normal;
+        margin: 1px 0 0;
+        font-size: 16px;
+        font-weight: 650;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
     .user-info {
         font-weight: bold;

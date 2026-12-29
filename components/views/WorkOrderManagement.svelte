@@ -45,36 +45,41 @@
   }
 </script>
 
-<div class="vehicle-module">
-  <div class="vehicle-module-inner">
-    {#if isLoading}
-      <div class="vehicle-loader">
-        <Loader />
-        <p>Cargando órdenes de trabajo...</p>
-      </div>
-    {:else}
-      <div class="vehicle-toolbar">
-        <button type="button" class="vehicle-btn" on:click={() => data.fetchWorkOrders()}>
-          Refrescar
-        </button>
-        <BotonExcel claves="ordenes-maquinaria" />
-      </div>
-      <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-        <DataGrid mensajeVacio="No hay órdenes de trabajo para mostrar."
-          columns={workOrderColumns}
-          data={workOrderInfo.data}
-          totalElements={workOrderInfo.totalElements}
-          totalPages={workOrderInfo.totalPages}
-          currentPage={workOrderInfo.currentPage}
-          pageSize={workOrderInfo.pageSize}
-          fixedLayout={false}
-          on:pageChange={handlePageChange}
-          on:sizeChange={handleSizeChange}
-          on:action={handleAction}
-        />
-      </div>
+<div class="sub-mod">
+  <div class="sub-head">
+    <div class="sub-head-text">
+      <h1 class="sub-title">Órdenes de maquinaria</h1>
+      <p class="sub-subtitle">Se crean desde Pendientes. Al terminar el trabajo, «Ejecutar» guarda el tiempo, la mano de obra y los repuestos.</p>
+    </div>
+    {#if !isLoading}
+      <button type="button" class="sub-btn" on:click={() => data.fetchWorkOrders()}>Refrescar</button>
+      <BotonExcel claves="ordenes-maquinaria" clase="sub-btn boton-excel">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        Descargar Excel
+      </BotonExcel>
     {/if}
   </div>
+  {#if isLoading}
+    <div class="centro"><Loader /></div>
+  {:else}
+    <div class="sub-card tarjeta">
+      <DataGrid mensajeVacio="No hay órdenes de trabajo para mostrar."
+        columns={workOrderColumns}
+        data={workOrderInfo.data}
+        totalElements={workOrderInfo.totalElements}
+        totalPages={workOrderInfo.totalPages}
+        currentPage={workOrderInfo.currentPage}
+        pageSize={workOrderInfo.pageSize}
+        fixedLayout={false}
+        variant="modern"
+        on:pageChange={handlePageChange}
+        on:sizeChange={handleSizeChange}
+        on:action={handleAction}
+      />
+    </div>
+  {/if}
 </div>
 
 {#if showExecuteModal}
@@ -86,3 +91,7 @@
   />
 {/if}
 
+<style>
+  .centro { display: flex; justify-content: center; padding: 48px; }
+  .tarjeta { padding: 18px 20px; min-width: 0; }
+</style>
