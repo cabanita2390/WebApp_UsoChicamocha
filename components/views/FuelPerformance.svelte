@@ -1,4 +1,5 @@
 <script>
+  import { masRecientePrimero } from "../../utils/fecha.js";
   import FechaInput from "../shared/FechaInput.svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
@@ -88,7 +89,7 @@
   $: resumenPorActivo = Object.values(
     rows.reduce((acc, row) => {
       const key = claveActivo(row);
-      if (!acc[key] || new Date(row.fechaRegistro) > new Date(acc[key].fechaRegistro)) {
+      if (!acc[key] || masRecientePrimero(row, acc[key]) < 0) {
         acc[key] = row;
       }
       return acc;
@@ -223,7 +224,7 @@
         unidadEjec,
       };
     }
-    // Sin tanqueos en el rango filtrado — sigue siendo un activo real del
+    // Sin medición en el rango filtrado (no tanqueó, o no hay dos tanques llenos con qué medir) — sigue siendo un activo real del
     // inventario, se muestra igual (con o sin config) en vez de desaparecer.
     const configurado = !!u.config;
     return {
@@ -232,12 +233,12 @@
       nombre: u.nombreInventario ?? "—",
       combustible: configurado ? (fuelTypesById[u.config.fuelTypeDefaultId] ?? "—") : "Sin configurar",
       estado: configurado ? "sin-tanqueo" : "sin-configurar",
-      estadoLabel: configurado ? "Sin tanqueos" : "Sin configurar",
+      estadoLabel: configurado ? "Sin medición" : "Sin configurar",
       ultimoReal: "—",
       difLabel: "—",
       registros: 0,
       ultimaFecha: "—",
-      footLabel: configurado ? "Sin tanqueos en este periodo" : "Sin consumo estándar configurado",
+      footLabel: configurado ? "Se mide de un tanque lleno al siguiente" : "Sin consumo estándar configurado",
       spark,
     };
   });

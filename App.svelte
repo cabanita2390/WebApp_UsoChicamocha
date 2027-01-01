@@ -214,12 +214,20 @@
 
   // --- EVENT HANDLERS ---
 
+  /** Lo que dijo el servidor cuando el área ya tiene una orden sin ejecutar (409): la ventana pide confirmar. */
+  let avisoOrdenDuplicada = '';
+
   async function handleCreateWorkOrder(event) {
+    avisoOrdenDuplicada = '';
     ui.setSaving(true);
     try {
       await data.createWorkOrder(event.detail);
       ui.closeWorkOrderModal();
     } catch (err) {
+      if (err.status === 409) {
+        avisoOrdenDuplicada = err.message;
+        return;
+      }
       console.error("Error creating work order:", err);
       addNotification({
         id: Date.now(),
@@ -236,16 +244,22 @@
   }
 
   function handleCancelWorkOrder() {
+    avisoOrdenDuplicada = '';
     ui.closeWorkOrderModal();
   }
 
   async function handleCreateVehicleWorkOrder(event) {
+    avisoOrdenDuplicada = '';
     ui.setSaving(true);
     try {
       await data.createVehicleWorkOrder(event.detail);
       ui.closeVehicleWorkOrderModal();
       addNotification({ id: Date.now(), text: 'Orden de trabajo de vehículo creada.' });
     } catch (err) {
+      if (err.status === 409) {
+        avisoOrdenDuplicada = err.message;
+        return;
+      }
       console.error("Error creating vehicle work order:", err);
       addNotification({
         id: Date.now(),
@@ -257,6 +271,7 @@
   }
 
   function handleCancelVehicleWorkOrder() {
+    avisoOrdenDuplicada = '';
     ui.closeVehicleWorkOrderModal();
   }
 
@@ -373,6 +388,7 @@
       rowData={$ui.selectedRowData}
       columnDef={$ui.selectedColumnDef}
       currentUser={$auth.currentUser?.name}
+      avisoDuplicada={avisoOrdenDuplicada}
       on:createWorkOrder={handleCreateWorkOrder}
       on:cancel={handleCancelWorkOrder}
     />
@@ -384,6 +400,7 @@
       rowData={$ui.selectedVehicleRowData}
       columnDef={$ui.selectedVehicleColumnDef}
       currentUser={$auth.currentUser?.name}
+      avisoDuplicada={avisoOrdenDuplicada}
       on:createVehicleOrder={handleCreateVehicleWorkOrder}
       on:cancel={handleCancelVehicleWorkOrder}
     />

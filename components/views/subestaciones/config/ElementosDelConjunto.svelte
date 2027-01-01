@@ -45,6 +45,13 @@
   /** Todos los conjuntos y el que se edita: para avisar que el nombre de un elemento también está en otros. */
   export let todos = [];
   export let conjuntoId = null;
+  /** Con equipos que tienen tipo: (elemento) => "todos" | "algunos" | "sinTipo". null = no hay tipos en el conjunto. */
+  export let alcance = null;
+  const TEXTO_ALCANCE = {
+    todos: "También a equipos con tipo",
+    algunos: "A equipos sin tipo y a los que su tipo no lo trae",
+    sinTipo: "Solo a equipos sin tipo",
+  };
 
   // Lo que había al abrir: si cambia, se avisa que falta Guardar (antes no llegaba al teléfono y no se sabía).
   let inicial = JSON.stringify(lista);
@@ -208,7 +215,7 @@
 </script>
 
 <div class="sub-field">
-  <span class="titulo">Elementos <span class="n">{lista.length}</span></span>
+  <span class="titulo">{alcance ? "Elementos del conjunto" : "Elementos"} <span class="n">{lista.length}</span></span>
   <span class="sub-field-hint">
     Son las piezas {conjunto ? `de «${conjunto}»` : "del conjunto"} que el operario puede marcar en «¿Qué elementos revisaste?»
     (ej. Borneras de potencia, Cableado y conexiones).
@@ -275,6 +282,7 @@
                 {#if !x.elementoId}<span class="sub-badge neu" title="Se crea al pulsar «Guardar»">Nuevo</span>{/if}
                 {#if x.pasoPropio}<span class="sub-badge neu" title="El celular lo pregunta en su propio paso">Paso propio</span>{/if}
               </span>
+              {#if alcance}<span class="alcance" class:todos={alcance(x) === "todos"}>{TEXTO_ALCANCE[alcance(x)]}</span>{/if}
               {#if conRepuestos && !x.pasoPropio && textoVidaUtilDeValor(x.vida)}<span class="vida-completo">Cambio total: {textoVidaUtilDeValor(x.vida)}</span>{/if}
             </td>
             {#if esPar}
@@ -629,6 +637,15 @@
     flex-wrap: wrap;
   }
   .gris { color: var(--sub-muted, #94a3b8); }
+  .alcance {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: #9a6200;
+  }
+  .alcance.todos {
+    color: #006300;
+  }
   .vida-completo {
     display: block;
     font-size: 12px;

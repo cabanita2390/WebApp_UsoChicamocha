@@ -1,10 +1,11 @@
 <script>
   import AyudaTermino from "../../../shared/AyudaTermino.svelte";
   /**
-   * Página de un equipo (Configuración › Estaciones › Surba › Bomba 1). Es el único lugar donde se edita un
+   * Página de un equipo (Configuración › Electromecánico · Surba › Bomba 1). Es el único lugar donde se edita un
    * equipo: la estación y el conjunto lo muestran y traen aquí. Tres secciones, cada una se guarda por su lado:
    *   1 Ficha (F18): los datos de la placa, la línea, el lugar en el par y el manual.
-   *   2 Piezas y mantenimiento: «¿De qué tipo es?»; sus componentes y su preventivo salen del tipo.
+   *   2 Piezas y mantenimiento: «¿De qué tipo es?»; sus componentes y su preventivo salen del tipo, más las piezas solo de
+   *     este equipo (V78), que se guardan una por una.
    *   3 Dónde aparece: en qué conjunto lo revisan en cada disciplina (D10), y darlo de baja.
    * «nuevo» crea uno con la estación, el conjunto, la línea y el nombre que vengan en la dirección.
    */
@@ -14,15 +15,16 @@
   import { flash } from "../../../../stores/subestacionesToast.js";
   import { configuracionTab } from "../../../../stores/subestacionesFilters.js";
   import { disciplinas, disciplinaLabel } from "../../../../stores/disciplinas.js";
-  import { RUTA_CONFIGURACION, rutaEstacion, rutaEquipo, rutaTipoEquipo } from "../../../../utils/configuracion.js";
+  import { RUTA_CONFIGURACION, rutaEquiposDe, conLineas, rutaEquipo, rutaTipoEquipo } from "../../../../utils/configuracion.js";
   import { anioInvalido, cambio, sigueElPatron } from "../../../../utils/conjuntoPagina.js";
   import {
     lugaresPara, fichaDe, tipoDe, dondeDe, conjuntosElegidos, cuerpoEquipo, ubicacion, proponerLinea,
-    quitadosDe, conQuitado, componentesPorDisciplina, tiposParaLugar, tipoNoCuadra, loQueDejaDePreguntarse,
+    quitadosDe, conQuitado, piezasDelEquipo, tiposParaLugar, tipoNoCuadra, loQueDejaDePreguntarse,
   } from "../../../../utils/equipoPagina.js";
   import { hayPar } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
+  import PiezaPropiaEditor from "./PiezaPropiaEditor.svelte";
   import HojaVidaEquipoModal from "../hojaVida/HojaVidaEquipoModal.svelte";
 
   /** { id }: el id del equipo o «nuevo». */
@@ -47,6 +49,12 @@
   /** V74: los componentes del tipo que este equipo no tiene (ids). */
   let quitados = [];
   let quitadosBase = [];
+  /** V78: las piezas que solo tiene este equipo. */
+  let propias = [];
+  /** El editor abierto: null, "nueva" o el id de la pieza. */
+  let editando = null;
+  let piezaSucia = false;
+  let porQuitar = null;
   let donde = {};
   let dondeBase = {};
 
@@ -73,7 +81,8 @@
   $: tiposVisibles = tiposParaLugar(tipos, fichaBase?.rolPar, tipoBase);
   $: noCuadra = tipoNoCuadra(tipoElegido, fichaBase?.rolPar);
   $: tipoAnterior = tipos.find((t) => String(t.id) === tipoBase) ?? null;
-  $: dejaDePreguntarse = tipo !== tipoBase ? loQueDejaDePreguntarse(tipoAnterior, tipoElegido, $disciplinas) : [];
+  $: dejaDePreguntarse = tipo !== tipoBase ? loQueDejaDePreguntarse(tipoAnterior, tipoElegido, $disciplinas,
+    conjuntos.filter((c) => Object.values(dondeBase).includes(String(c.id))), fichaBase?.rolPar) : [];
   $: estacion = estaciones.find((s) => String(s.id) === String(ficha.estacionId));
   $: compartido = (equipo?.disciplinas ?? []).length > 1;
 
@@ -96,15 +105,19 @@
 
   $: fichaSucia = cambio(ficha, fichaBase);
   $: tipoSucio = tipo !== tipoBase || cambio(quitados, quitadosBase);
-  $: gruposTipo = componentesPorDisciplina(tipoElegido, $disciplinas);
+  /** Sus conjuntos guardados y todas sus piezas en un solo listado: las del tipo y las del conjunto que también le tocan. */
+  $: susConjuntos = conjuntos.filter((c) => Object.values(dondeBase).includes(String(c.id)));
+  $: piezas = piezasDelEquipo(tipoElegido, conEquipos, susConjuntos, fichaBase?.rolPar || null, propias);
+  $: disciplinasDelEquipo = conEquipos.filter((d) => susConjuntos.some((c) => c.disciplina === d.codigo));
+  $: if (editando == null) piezaSucia = false;
   $: dondeSucio = cambio(donde, dondeBase);
-  $: hayCambios = fichaSucia || tipoSucio || dondeSucio;
+  $: hayCambios = fichaSucia || tipoSucio || dondeSucio || piezaSucia;
   $: fichaInvalida = !ficha.nombre.trim() || !ficha.estacionId || anioInvalido(ficha.anioAdquisicion)
     || (esNuevo && !ficha.conjuntoId);
 
   $: SECCIONES = [
     { id: "ficha", n: 1, label: "Ficha (F18)", sucio: fichaSucia },
-    { id: "tipo", n: 2, label: "Piezas y mantenimiento", sucio: tipoSucio, activa: !esNuevo },
+    { id: "tipo", n: 2, label: "Piezas y mantenimiento", sucio: tipoSucio || piezaSucia, activa: !esNuevo },
     { id: "donde", n: 3, label: "Dónde aparece", sucio: dondeSucio, activa: !esNuevo,
       cuenta: equipo ? conjuntosElegidos(dondeBase).length : null },
   ];
@@ -142,16 +155,19 @@
     const mia = ++carga;
     errorCarga = "";
     try {
-      const [ests, conjs, tps, eqs] = await Promise.all([
+      const [ests, conjs, tps, eqs, pzs] = await Promise.all([
         substationAdmin.listarEstaciones(),
         substationAdmin.listarConjuntos(),
         substationAdmin.listarTiposEquipo().catch(() => []),
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
+        esNuevo ? Promise.resolve([]) : substationAdmin.listarPiezasEquipo(params.id),
       ]);
       if (mia !== carga) return;
       estaciones = ests;
       conjuntos = conjs;
       tipos = tps ?? [];
+      propias = pzs ?? [];
+      editando = porQuitar = null;
       const q = new URLSearchParams($querystring ?? "");
       if (esNuevo) {
         // Todo de cero: al venir de otro equipo sin salir de la página (atrás/adelante) quedaban su tipo y sus
@@ -244,6 +260,24 @@
     }
   }
 
+  function piezaGuardada(p) {
+    propias = propias.some((x) => x.id === p.id) ? propias.map((x) => (x.id === p.id ? p : x)) : [...propias, p];
+    editando = null;
+  }
+
+  async function quitarPieza(p) {
+    try {
+      await substationAdmin.quitarPiezaEquipo(equipo.id, p.id);
+      propias = propias.filter((x) => x.id !== p.id);
+      if (editando === p.id) editando = null;
+      flash(`«${p.descripcion}» quitada de ${equipo.nombre}`);
+    } catch (e) {
+      flash(e.message, { error: true });
+    } finally {
+      porQuitar = null;
+    }
+  }
+
   let creandoLinea = false;
   async function nuevaLinea() {
     creandoLinea = true;
@@ -267,8 +301,12 @@
     errores = { ...errores, [que]: "" };
   }
 
-  // Volver: a la estación del equipo (o a la lista de estaciones si no hay).
-  $: rutaVolver = ficha.estacionId ? rutaEstacion(ficha.estacionId, { seccion: "lineas" }) : RUTA_CONFIGURACION;
+  // Volver: a su línea en la disciplina que trabaja por líneas; si no, a los conjuntos de su disciplina.
+  $: susDisciplinas = equipo?.disciplinas ?? conjuntos.filter((c) => String(c.id) === String(ficha.conjuntoId)).map((c) => c.disciplina);
+  $: disciplinaVolver = susDisciplinas.find((d) => conLineas(d, conjuntos)) ?? susDisciplinas[0] ?? null;
+  $: rutaVolver = disciplinaVolver ? rutaEquiposDe(disciplinaVolver, conjuntos, ficha.estacionId) : RUTA_CONFIGURACION;
+  $: textoVolver = !disciplinaVolver ? "Estaciones"
+    : disciplinaLabel(disciplinaVolver) + (estacion && conLineas(disciplinaVolver, conjuntos) ? ` · ${estacion.nombre}` : "");
   function irA(ruta) {
     if (hayCambios) {
       destinoSalida = ruta;
@@ -286,20 +324,20 @@
     tipo = tipoBase;
     quitados = quitadosBase;
     donde = dondeBase;
+    editando = null;
     if (r === RUTA_CONFIGURACION) configuracionTab.set("est");
     push(r);
   }
 
   $: migas = [
     { label: "Configuración", ruta: RUTA_CONFIGURACION },
-    { label: "Estaciones", ruta: RUTA_CONFIGURACION },
-    ...(estacion ? [{ label: estacion.nombre, ruta: rutaEstacion(estacion.id, { seccion: "lineas" }) }] : []),
+    { label: textoVolver, ruta: rutaVolver },
     { label: titulo },
   ];
 </script>
 
 <EsperaDisciplinas recargar>
-<PaginaConfig {migas} volverTexto={estacion ? `← ${estacion.nombre}` : "← Estaciones"} {titulo} {subtitulo}
+<PaginaConfig {migas} volverTexto={`← ${textoVolver}`} {titulo} {subtitulo}
   activo={equipo ? equipo.activo : null} secciones={SECCIONES} bind:seccion {cargando} {errorCarga} que="el equipo"
   on:volver={() => irA(rutaVolver)} on:ir={(e) => irA(e.detail)} on:reintentar={() => { cargando = true; cargar(); }}>
   <svelte:fragment slot="sub">
@@ -402,9 +440,9 @@
       <div class="cuerpo">
         <div class="sec-cab">
           <span class="sec-titulo">Piezas y mantenimiento</span>
-          <span class="se-ve">Se ve en: <span class="se-ve-chip">F18 · Componentes</span><span class="se-ve-chip">F18 · Mantenimiento preventivo</span></span>
+          <span class="se-ve">Se ve en: <span class="se-ve-chip">Celular · elementos</span><span class="se-ve-chip">F18 · Componentes y preventivo</span></span>
         </div>
-        <span class="sec-ayuda">Las piezas y el preventivo son los de su tipo de equipo. Un equipo distinto (por ejemplo, con impulsor en bronce) usa otro tipo: aquí no se editan piezas sueltas.</span>
+        <span class="sec-ayuda">Las piezas y el preventivo son los de su tipo de equipo. Si esta máquina tiene además algo que las otras de su tipo no, agrégalo abajo con «+ Pieza solo de este equipo».</span>
         <div class="dos">
           <label class="sub-field">¿De qué tipo es?
             <select class="sub-select" bind:value={tipo} on:change={() => (quitados = tipo === tipoBase ? [...quitadosBase] : [])}>
@@ -416,8 +454,9 @@
         {#if noCuadra}<div class="sub-field-error" role="alert">{noCuadra}</div>{/if}
         {#if dejaDePreguntarse.length}
           <div class="aviso-cambio" role="status">
-            Con este cambio, en las visitas ya no se pregunta por:
+            Con este cambio, en las visitas ya no se pregunta a este equipo por:
             <ul>{#each dejaDePreguntarse as g (g.codigo)}<li><strong>{g.nombre}:</strong> {g.componentes.join(", ")}</li>{/each}</ul>
+            {#if tipoElegido}Si algo hace falta, agrégalo al tipo: a un equipo con tipo se le pregunta lo de su tipo, no lo del conjunto.{/if}
             Lo que ya se registró en visitas anteriores se conserva en su hoja de vida.
           </div>
         {/if}
@@ -426,41 +465,60 @@
             «{tipoElegido.nombre}» lo usan {tipoElegido.equipos ?? 0} {tipoElegido.equipos === 1 ? "equipo" : "equipos"}: un cambio en el tipo se ve en todos.
             <button type="button" class="enlace" on:click={() => irA(rutaTipoEquipo(tipoElegido.id))}>Editar el tipo →</button>
           </div>
-          <div class="dos-tablas">
-            <div>
-              <span class="mini-t">Componentes</span>
-              {#if tipoElegido.componentes?.length}
-                <table class="tabla">
-                  <thead><tr><th>Código</th><th>Descripción</th><th>Cantidad</th></tr></thead>
-                  <tbody>{#each tipoElegido.componentes as c (c.id)}<tr><td>{c.codigo ?? "—"}</td><td>{c.descripcion}</td><td>{c.cantidad ?? "—"}</td></tr>{/each}</tbody>
-                </table>
-              {:else}<span class="gris">Sin componentes: la sección sale vacía, como el papel.</span>{/if}
-            </div>
-            <div>
-              <span class="mini-t">Mantenimiento preventivo</span>
-              {#if tipoElegido.preventivo?.length}
-                <table class="tabla">
-                  <thead><tr><th>Actividad</th><th>Periodicidad</th><th>Materiales</th></tr></thead>
-                  <tbody>{#each tipoElegido.preventivo as p (p.id)}<tr><td>{p.actividad}</td><td>{p.periodicidad ?? "—"}{#if p.repuestoNombre}<span class="gris"> · de {p.repuestoNombre}</span>{/if}</td><td>{p.materiales ?? "—"}</td></tr>{/each}</tbody>
-                </table>
-              {:else}<span class="gris">Sin preventivo: la sección sale vacía, como el papel.</span>{/if}
-            </div>
-          </div>
         {/if}
-        {#if tipoElegido && gruposTipo.length}
-          <div class="tiene" role="group" aria-label="Lo que tiene este equipo">
-            <span class="mini-t">¿Qué componentes tiene este equipo?</span>
-            <span class="sub-field-hint">Desmarca lo que este equipo no tiene: el celular no se lo preguntará.</span>
-            {#each gruposTipo as g (g.codigo)}
-              <div class="tiene-grupo">
-                <span class="tiene-disc">{g.nombre}</span>
-                {#each g.componentes as c (c.id)}
-                  <label class="check"><input type="checkbox" checked={!quitados.includes(c.id)}
-                    aria-label="Lo tiene: {c.descripcion} ({g.nombre})"
-                    on:change={(e) => (quitados = conQuitado(quitados, c.id, e.currentTarget.checked))} />Lo tiene · {c.descripcion}</label>
-                {/each}
-              </div>
-            {/each}
+        <div>
+          <span class="mini-t">Piezas de este equipo</span>
+          <span class="sub-field-hint">{tipoElegido
+            ? "Las de su tipo, las que se le preguntan del conjunto donde lo revisan y las que solo tiene él. Desmarca «Lo tiene» en lo que este equipo no tiene: el celular no se lo preguntará."
+            : "Sin tipo, se le pregunta lo del conjunto donde lo revisan y las piezas que solo tiene él."}</span>
+          {#if piezas.length}
+            <div class="scroll-x">
+              <table class="tabla piezas" aria-label="Piezas de este equipo">
+                <thead><tr><th>Lo tiene</th><th>Pieza</th><th>Cantidad</th><th>Viene de</th><th>Se ve en</th><th>Se mide</th><th>Repuestos</th><th><span class="sr">Acciones</span></th></tr></thead>
+                <tbody>
+                  {#each piezas as x (x.key)}
+                    <tr class:no-tiene={quitados.includes(x.componenteId)}>
+                      <td class="c-tiene">{#if x.componenteId != null && x.sePregunta}<input type="checkbox" checked={!quitados.includes(x.componenteId)}
+                        aria-label="Lo tiene: {x.nombre}" on:change={(e) => (quitados = conQuitado(quitados, x.componenteId, e.currentTarget.checked))} />{:else}<span class="gris">—</span>{/if}</td>
+                      <td><strong>{x.nombre}</strong>{#if x.codigo}<span class="gris"> · {x.codigo}</span>{/if}</td>
+                      <td>{x.cantidad || "—"}</td>
+                      <td>{#if x.propia}<span class="sub-badge ok">Solo este equipo</span>{:else}{x.componenteId != null ? "Su tipo" : `«${x.conjunto}»`}{/if}</td>
+                      <td>{x.donde.join(", ") || "—"}</td>
+                      <td>{x.medidas.join(", ") || "—"}</td>
+                      <td>{x.repuestos.join(", ") || "—"}</td>
+                      <td class="c-acc">{#if x.propia}
+                        {#if porQuitar === x.propia.id}
+                          <button type="button" class="enlace rojo" on:click={() => quitarPieza(x.propia)}>Sí, quitar</button>
+                          <button type="button" class="enlace" on:click={() => (porQuitar = null)}>No</button>
+                        {:else}
+                          <button type="button" class="enlace" aria-label="Editar {x.nombre}" disabled={editando != null} on:click={() => (editando = x.propia.id)}>Editar</button>
+                          <button type="button" class="enlace rojo" aria-label="Quitar {x.nombre}" on:click={() => (porQuitar = x.propia.id)}>Quitar</button>
+                        {/if}
+                      {/if}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {:else}<p class="gris">Sin piezas todavía.</p>{/if}
+          {#if editando != null}
+            {#key editando}
+              <PiezaPropiaEditor {equipo} pieza={propias.find((p) => p.id === editando) ?? null} disciplinas={disciplinasDelEquipo}
+                bind:sucia={piezaSucia} on:guardada={(e) => piezaGuardada(e.detail)} on:cerrar={() => (editando = null)} />
+            {/key}
+          {:else if equipo.activo}
+            <button type="button" class="sub-btn agregar" on:click={() => (editando = "nueva")}>+ Pieza solo de este equipo</button>
+          {/if}
+        </div>
+        {#if tipoElegido}
+          <div>
+            <span class="mini-t">Mantenimiento preventivo</span>
+            {#if tipoElegido.preventivo?.length}
+              <table class="tabla">
+                <thead><tr><th>Actividad</th><th>Periodicidad</th><th>Materiales</th></tr></thead>
+                <tbody>{#each tipoElegido.preventivo as p (p.id)}<tr><td>{p.actividad}</td><td>{p.periodicidad ?? "—"}{#if p.repuestoNombre}<span class="gris"> · de {p.repuestoNombre}</span>{/if}</td><td>{p.materiales ?? "—"}</td></tr>{/each}</tbody>
+              </table>
+            {:else}<span class="gris">Sin preventivo: la sección sale vacía, como el papel.</span>{/if}
           </div>
         {/if}
         {#if errores.tipo}<div class="sub-field-error" role="alert">{errores.tipo}</div>{/if}
@@ -522,7 +580,7 @@
       <div class="sub-modal salir" role="alertdialog" aria-modal="true" aria-label="¿Salir sin guardar?">
         <div class="sub-modal-body">
           <strong class="salir-t">¿Salir sin guardar?</strong>
-          <span>Tienes cambios sin guardar en {[fichaSucia && "Ficha", tipoSucio && "Piezas y mantenimiento", dondeSucio && "Dónde aparece"].filter(Boolean).join(", ")}. Si sales ahora, se pierden.</span>
+          <span>Tienes cambios sin guardar en {[fichaSucia && "Ficha", (tipoSucio || piezaSucia) && "Piezas y mantenimiento", dondeSucio && "Dónde aparece"].filter(Boolean).join(", ")}. Si sales ahora, se pierden.</span>
           <div class="salir-acciones">
             <button class="sub-btn-danger-outline" on:click={salirSinGuardar}>Salir sin guardar</button>
             <button class="sub-btn-primary" on:click={() => ((preguntaSalir = false), (destinoSalida = null))}>Quedarme</button>
@@ -540,28 +598,6 @@
 </EsperaDisciplinas>
 
 <style>
-  .tiene {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .tiene-grupo {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
-    align-items: center;
-  }
-  .tiene-disc {
-    min-width: 130px;
-    font-weight: 600;
-    font-size: 13px;
-  }
-  .check {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    font-size: 13px;
-  }
   .chips {
     display: inline-flex;
     gap: 6px;
@@ -593,11 +629,6 @@
   .enlace:focus-visible {
     outline: 2px solid #2a78d6;
   }
-  .dos-tablas {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-  }
   .mini-t {
     display: block;
     font-size: 14px;
@@ -619,6 +650,44 @@
   .tabla td {
     padding: 8px;
     border-bottom: 1px solid #f1efeb;
+  }
+  .scroll-x {
+    overflow-x: auto;
+    margin-top: 8px;
+  }
+  .piezas {
+    min-width: 860px;
+  }
+  .c-tiene {
+    width: 70px;
+    text-align: center;
+  }
+  .c-acc {
+    white-space: nowrap;
+    text-align: right;
+  }
+  .rojo {
+    color: #b42318;
+  }
+  .enlace:disabled {
+    color: #898781;
+    cursor: default;
+  }
+  .agregar {
+    margin-top: 10px;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .no-tiene td {
+    color: #898781;
+  }
+  .no-tiene strong {
+    text-decoration: line-through;
   }
   .donde {
     display: flex;
@@ -660,7 +729,6 @@
     flex-wrap: wrap;
   }
   @media (max-width: 760px) {
-    .dos-tablas,
     .donde-fila {
       grid-template-columns: 1fr;
     }

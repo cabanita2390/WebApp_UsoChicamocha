@@ -1,7 +1,5 @@
 <script>
-  import BotonExcel from "../shared/BotonExcel.svelte";
-  import DataGrid from '../shared/DataGrid.svelte';
-  import Loader from '../shared/Loader.svelte';
+  import ListaOrdenesFlota from './ListaOrdenesFlota.svelte';
   import ExecuteOrderModal from '../shared/ExecuteOrderModal.svelte';
   import { vehicleWorkOrderColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
@@ -16,12 +14,9 @@
   let selectedWorkOrder = null;
   let isExecuting = false;
 
-  function handlePageChange(event) {
-    data.fetchVehicleWorkOrders(event.detail, workOrderInfo.pageSize, soloMotos);
-  }
-
-  function handleSizeChange(event) {
-    data.fetchVehicleWorkOrders(0, event.detail, soloMotos);
+  function pedir({ detail: { pagina = 0, tam = 20, silencioso } }) {
+    if (silencioso) data.fetchVehicleWorkOrders(pagina, tam, soloMotos, true);
+    else data.fetchVehicleWorkOrders(pagina, tam, soloMotos);
   }
 
   function handleAction(event) {
@@ -50,37 +45,9 @@
 
 </script>
 
-<div class="vehicle-module">
-  <div class="vehicle-module-inner">
-    {#if isLoading}
-      <div class="vehicle-loader">
-        <Loader />
-        <p>Cargando órdenes de trabajo...</p>
-      </div>
-    {:else}
-      <div class="vehicle-toolbar">
-        <button type="button" class="vehicle-btn" on:click={() => data.fetchVehicleWorkOrders(0, 20, soloMotos)}>
-          Refrescar
-        </button>
-        <BotonExcel claves={soloMotos ? "ordenes-motos" : "ordenes-vehiculos"} />
-      </div>
-      <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-        <DataGrid mensajeVacio="No hay órdenes de trabajo para mostrar."
-          columns={vehicleWorkOrderColumns}
-          data={workOrderInfo.data}
-          totalElements={workOrderInfo.totalElements}
-          totalPages={workOrderInfo.totalPages}
-          currentPage={workOrderInfo.currentPage}
-          pageSize={workOrderInfo.pageSize}
-          fixedLayout={false}
-          on:pageChange={handlePageChange}
-          on:sizeChange={handleSizeChange}
-          on:action={handleAction}
-        />
-      </div>
-    {/if}
-  </div>
-</div>
+<ListaOrdenesFlota titulo={soloMotos ? "Órdenes de motos" : "Órdenes de vehículos"} clave={soloMotos ? "motoWorkOrders" : "vehicleWorkOrders"}
+  modulo={soloMotos ? "MOTO" : "VEHICULO"} excel={soloMotos ? "ordenes-motos" : "ordenes-vehiculos"}
+  columns={vehicleWorkOrderColumns} info={workOrderInfo} cargando={isLoading} on:pedir={pedir} on:action={handleAction} />
 
 {#if selectedWorkOrder}
   <ExecuteOrderModal
@@ -90,4 +57,3 @@
     on:cancel={handleCancelExecute}
   />
 {/if}
-

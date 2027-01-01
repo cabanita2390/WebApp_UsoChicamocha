@@ -14,13 +14,14 @@ export const dashboardColumns = [
 
     },
     {
-        accessorFn: (row) => new Date(row.dateStamp + 'Z').toLocaleTimeString('en-GB', { timeZone: 'America/Bogota' }), // Formato 24h
+        // El servidor guarda la hora local de Colombia (igual que «Fecha»): se lee tal cual, sin restar 5 horas.
+        accessorFn: (row) => new Date(row.dateStamp + 'Z').toLocaleTimeString('en-GB', { timeZone: 'UTC' }),
         id: "hora",
         header: "Hora",
 
     },
     {
-        accessorFn: (row) => `${row.machine.name} ${row.machine.model} ${row.machine.numInterIdentification}`,
+        accessorFn: (row) => [row.machine.name, row.machine.model, row.machine.numInterIdentification].filter(Boolean).join(' '),
         id: "maquina",
         header: "MÁQUINA",
 

@@ -22,10 +22,11 @@
   import {
     ROLES, rolDe, clonar, componentesDe, preventivoDe, componenteVacio, preventivoVacio, cuerpoComponentes, cuerpoPreventivo,
     problemaComponentes, problemaPreventivo, repuestosConVida, repuestosDeComponentes, gruposPeriodicidad, avisoQuitarDisciplina, seCambia, conDisciplina, cuantasMedidas,
-    textoUsadoEn, esChoqueDeTipo,
+    textoUsadoEn, esChoqueDeTipo, cambiosDeFuente, fuentesDeRepuestos, conReferenciasDe,
   } from "../../../../utils/tipoEquipo.js";
   import EsperaDisciplinas from "../EsperaDisciplinas.svelte";
   import PaginaConfig from "./PaginaConfig.svelte";
+  import SelectBuscable from "../../../shared/SelectBuscable.svelte";
   import PanelRepuestos from "./PanelRepuestos.svelte";
   import PanelMedidas from "./PanelMedidas.svelte";
 
@@ -51,6 +52,9 @@
   let preventivoBase = [];
   let equipos = [];
   let repuestos = [];
+  /** Los demás tipos y las listas compartidas: de ahí se copian referencias ya escritas. */
+  let otrosTipos = [];
+  let listasCompartidas = [];
   let seccion = "componentes";
   let guardando = "";
   let errores = { componentes: "", preventivo: "" };
@@ -77,7 +81,8 @@
     : "Es la plantilla de sus equipos: un cambio aquí se ve en el F18 y en el celular de todos.";
   $: nEquipos = tipo?.equipos ?? 0;
   $: usadoEn = tipo?.usadoEn ?? [];
-  $: columnas = 5 + conEquipos.length + 1;
+  $: fuente = cambiosDeFuente(componentesBase, componentes, usadoEn);
+  $: columnas = 7 + conEquipos.length;
 
   function aplicar(t) {
     tipo = t;
@@ -97,11 +102,13 @@
     try {
       const conRepuestos = $disciplinas.filter((d) => d.usaRepuestos).map((d) => d.codigo);
       const [tipos, eqs, listas] = await Promise.all([
-        esNuevo ? Promise.resolve([]) : substationAdmin.listarTiposEquipo(),
+        substationAdmin.listarTiposEquipo(),
         esNuevo ? Promise.resolve([]) : substationAdmin.listarEquipos(),
         Promise.all(conRepuestos.map((d) => substationAdmin.listarListasRepuestos(d).catch(() => []))),
       ]);
-      repuestos = repuestosConVida(listas.flat().filter((l) => l.activa));
+      listasCompartidas = listas.flat().filter((l) => l.activa);
+      repuestos = repuestosConVida(listasCompartidas);
+      otrosTipos = (tipos ?? []).filter((x) => x.activo !== false && String(x.id) !== String(params.id));
       if (esNuevo) {
         aplicar(null);
         componentes = [componenteVacio(codigosEq)];
@@ -215,6 +222,16 @@
     } catch (e) {
       flash(e.message, { error: true });
     }
+  }
+
+  /** Copia al componente las referencias de otro; quedan como las demás, por guardar. */
+  function copiarReferencias(i, fuentes, valor) {
+    const f = fuentes.find((x) => x.value === valor);
+    if (!f) return;
+    const antes = componentes[i].repuestos.length;
+    componentes[i].repuestos = conReferenciasDe(componentes[i].repuestos, f);
+    const n = componentes[i].repuestos.length - antes;
+    flash(n ? `${n} ${n === 1 ? "referencia copiada" : "referencias copiadas"}: falta guardar` : "Ya tenía todas esas referencias");
   }
 
   async function cambiarEstado() {
@@ -349,12 +366,27 @@
                       {#if !c.pasoPropio}
                         <label class="check"><input type="checkbox" bind:checked={c.pideDetalle} />Al marcarlo, el operario escribe cómo lo encontró</label>
                       {/if}
+                      {#if c.disciplinas.length}
+                        <label class="check"><input type="checkbox" bind:checked={c.saleEnF18} />Sale en «Componentes» del F18</label>
+                      {/if}
                     </div>
+                    {#if c.disciplinas.length && !c.saleEnF18}
+                      <span class="sub-field-hint">Solo se pregunta en la visita. Sirve cuando es el equipo entero y no una pieza del papel, como «Válvulas mariposa».</span>
+                    {/if}
                     {#if c.pasoPropio}
                       <span class="sub-field-hint">En su propio paso el celular solo pide sus medidas: no pregunta cómo está ni ofrece estos repuestos. Los repuestos sirven aquí para la periodicidad del preventivo en el F18.</span>
                     {/if}
                     <span class="mini-t">Repuestos y cambio total</span>
                     <PanelRepuestos bind:elemento={componentes[i]} nombre={c.descripcion} on:unir={(e) => unirRepuesto(i, e.detail.j, e.detail.destinoId)} />
+                    {#each [fuentesDeRepuestos(c.uid, componentes, otrosTipos, listasCompartidas)] as fuentes}
+                      {#if fuentes.length}
+                        <div class="copiar">
+                          <span>Copiar referencias de</span>
+                          <SelectBuscable value="" opciones={fuentes} todas="Elija un componente o una lista" ariaLabel="Copiar referencias a {c.descripcion || `componente ${i + 1}`}"
+                            buscarPlaceholder="Buscar rodamiento, sello…" on:change={(e) => copiarReferencias(i, fuentes, e.detail)} />
+                        </div>
+                      {/if}
+                    {/each}
                     {#each conEquipos.filter((d) => c.disciplinas.includes(d.codigo)) as d (d.codigo)}
                       {#if c.medidasPor[d.codigo]}
                         <span class="mini-t">Lo que se mide en {d.nombre}</span>
@@ -373,12 +405,19 @@
         </tbody>
       </table>
       <button type="button" class="sub-btn agregar" on:click={() => (componentes = [...componentes, componenteVacio(codigosEq)])}>+ Agregar componente</button>
-      <span class="sub-field-hint">La cantidad es texto, como en el papel: «5 vueltas de ½" × 28 cm». Las casillas dicen en qué disciplinas el operario ve el componente; sin casillas solo sale en el F18.</span>
+      <span class="sub-field-hint">La cantidad es texto, como en el papel: «5 vueltas de ½" × 28 cm». Las casillas dicen en qué disciplinas el operario ve el componente; sin casillas solo sale en el F18. Si no debe salir en el F18, desmárcalo en su «Detalle».</span>
       {#if errores.componentes}<div class="sub-field-error" role="alert">{errores.componentes}</div>{/if}
       {#if !esNuevo}
-        <p class="uso">{#if nEquipos}Lo usan {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"}{#if usadoEn.length}{" "}en: {textoUsadoEn(usadoEn, disciplinaLabel)}{/if}.{:else}Ningún equipo lo usa todavía.{/if}</p>
+        <p class="uso">{#if nEquipos}{nEquipos === 1 ? "Lo usa" : "Lo usan"} {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"}{#if usadoEn.length}{" "}en: {textoUsadoEn(usadoEn, disciplinaLabel)}{/if}.{:else}Ningún equipo lo usa todavía.{/if}</p>
         {#if confirmando}
-          <div class="confirma" role="alert">Este cambio se verá en {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"} en su próxima sincronización.</div>
+          <div class="confirma" role="alert">Este cambio se verá en {nEquipos} {nEquipos === 1 ? "equipo" : "equipos"} en su próxima sincronización.
+            {#each fuente.pasanAlTipo as d (d)}
+              <p><strong>{disciplinaLabel(d)}:</strong> hasta ahora se les pregunta lo del conjunto; con este cambio se les pregunta lo que marcaste aquí y lo propio del conjunto deja de salirles. Revisa que no falte ningún componente.</p>
+            {/each}
+            {#each fuente.vuelvenAlConjunto as d (d)}
+              <p><strong>{disciplinaLabel(d)}:</strong> este tipo queda sin componentes marcados; se les vuelve a preguntar lo del conjunto.</p>
+            {/each}
+          </div>
         {/if}
       {/if}
     </div>
@@ -566,6 +605,7 @@
     font-size: 13px;
     color: #52514e;
   }
+  .confirma p { margin: 6px 0 0; }
   .confirma {
     padding: 8px 12px;
     border: 1px solid #f0e0bd;
@@ -661,5 +701,15 @@
     .prev {
       grid-template-columns: 1fr;
     }
+  }
+  .copiar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 520px;
+    font-size: 13px;
+  }
+  .copiar > span {
+    white-space: nowrap;
   }
 </style>

@@ -2,7 +2,7 @@
 // (queda POR_VERIFICAR), el admin la abre en la web, ve el antes y el después, y la cierra.
 // Necesita al menos una orden POR_VERIFICAR (la deja el paso del móvil); si no hay, se salta.
 import { test, expect } from "@playwright/test";
-import { loginWeb, token, apiGet, irAEstaciones } from "./helpers.js";
+import { loginWeb, token, apiGet, irAOrdenes } from "./helpers.js";
 
 test("el admin verifica y cierra la orden ejecutada desde el móvil", async ({ page, request }) => {
   const jwt = await token(request, "admin");
@@ -12,7 +12,7 @@ test("el admin verifica y cierra la orden ejecutada desde el móvil", async ({ p
   const orden = lista[0];
 
   await loginWeb(page);
-  await irAEstaciones(page, "Órdenes de trabajo");
+  await irAOrdenes(page);
   const fila = page.getByRole("row").filter({ hasText: orden.consecutivo }).first();
   await expect(fila).toBeVisible({ timeout: 15000 });
   await expect(fila).toContainText(/Por verificar/i);

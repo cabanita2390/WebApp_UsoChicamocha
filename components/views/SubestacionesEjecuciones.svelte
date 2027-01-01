@@ -24,7 +24,7 @@
   /** Imprevistos (sin cita ni orden de trabajo): fila en terracota suave para verlos de un vistazo. */
   const claseFila = (r) => (origenEjecucion(r).tipo === "imprevisto" ? "fila-imprevisto" : "");
   // Hallazgos que nadie atiende todavía (sin orden de trabajo). Los que ya tienen orden se siguen en
-  // la pestaña Órdenes de trabajo.
+  // Órdenes de Trabajo › Estaciones.
   const SEGUIMIENTO_SIN_ATENDER = "ABIERTO";
 
   // Sin "No programado": lo que no estaba en el cronograma lo dice el filtro Origen / "Solo imprevistos"

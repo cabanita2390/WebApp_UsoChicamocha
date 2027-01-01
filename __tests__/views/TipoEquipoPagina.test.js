@@ -74,7 +74,7 @@ describe('Página de un tipo de equipo', () => {
   });
 
   const CUERPO_IMPULSOR = {
-    id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: false, pasoPropio: false,
+    id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: false, pasoPropio: false, saleEnF18: true,
     vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [], medidas: [],
   };
 
@@ -109,7 +109,10 @@ describe('Página de un tipo de equipo', () => {
 
     // Tiene equipos: antes de guardar pide confirmar.
     expect(substationAdmin.actualizarTipoEquipo).not.toHaveBeenCalled();
-    expect(screen.getByText('Este cambio se verá en 2 equipos en su próxima sincronización.')).toBeTruthy();
+    const confirma = screen.getByText(/Este cambio se verá en 2 equipos en su próxima sincronización/);
+    // Primera casilla en Eléctrico: esos equipos dejan de preguntar lo del conjunto. Electromecánico ya tenía: no cambia.
+    expect(confirma.textContent).toMatch(/Eléctrico:.*lo propio del conjunto deja de salirles/);
+    expect(confirma.textContent).not.toContain('Electromecánico:');
     await fireEvent.click(screen.getByText('Sí, guardar'));
 
     await waitFor(() => expect(substationAdmin.actualizarTipoEquipo).toHaveBeenCalledWith(3, {
@@ -128,6 +131,14 @@ describe('Página de un tipo de equipo', () => {
     expect(screen.getByText('Ningún equipo lo usa todavía.')).toBeTruthy();
     await fireEvent.click(screen.getByText('Guardar componentes'));
     await waitFor(() => expect(substationAdmin.actualizarTipoEquipo).toHaveBeenCalled());
+  });
+
+  it('al quitar la última casilla de una disciplina se avisa que vuelve lo del conjunto', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    abrir('3');
+    await fireEvent.click(await screen.findByLabelText('Impulsor en Electromecánico'));
+    await fireEvent.click(screen.getByText('Guardar componentes'));
+    expect(screen.getByText(/Este cambio se verá/).textContent).toMatch(/Electromecánico:.*se les vuelve a preguntar lo del conjunto/);
   });
 
   it('«Cancelar» en la confirmación no guarda', async () => {
@@ -171,6 +182,20 @@ describe('Página de un tipo de equipo', () => {
       repuestos: [{ id: null, nombre: 'Rodamiento 6313', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: null }],
       medidas: [{ disciplina: 'ELECTROMECANICO', nombre: 'Temperatura', tipo: 'NUMERO', unidad: '°C', minimo: null, maximo: null, entero: false, grupo: null }],
     });
+  });
+
+  it('Detalle: «Sale en Componentes del F18» se puede quitar para lo que solo se pregunta en la visita', async () => {
+    abrir('3');
+    await screen.findByDisplayValue('Impulsor');
+    await fireEvent.click(screen.getByLabelText('Detalle de Impulsor'));
+    const casilla = screen.getByLabelText(/Sale en «Componentes» del F18/);
+    expect(casilla.checked).toBe(true);
+    await fireEvent.click(casilla);
+    expect(screen.getByText(/Solo se pregunta en la visita/)).toBeTruthy();
+    await fireEvent.click(screen.getByText('Guardar componentes'));
+    await fireEvent.click(screen.getByText('Sí, guardar'));
+    await waitFor(() => expect(substationAdmin.actualizarTipoEquipo).toHaveBeenCalled());
+    expect(substationAdmin.actualizarTipoEquipo.mock.calls[0][1].componentes[0].saleEnF18).toBe(false);
   });
 
   it('409: muestra el mensaje del servidor y ofrece recargar', async () => {
@@ -249,7 +274,7 @@ describe('Página de un tipo de equipo', () => {
     await fireEvent.click(screen.getByText('Crear tipo'));
     await waitFor(() => expect(substationAdmin.crearTipoEquipo).toHaveBeenCalledWith({
       nombre: 'Mariposa', rol: '', preventivo: [], componentes: [{
-        id: null, codigo: null, descripcion: 'Disco', cantidad: null, disciplinas: [], pideDetalle: false, pasoPropio: false,
+        id: null, codigo: null, descripcion: 'Disco', cantidad: null, disciplinas: [], pideDetalle: false, pasoPropio: false, saleEnF18: true,
         vidaUtilMeses: null, vidaUtilHoras: null, repuestos: [], medidas: [],
       }],
     }));

@@ -24,6 +24,8 @@
     rutaConjunto, datosDe, partesDe, cuerpoPartes, cambio, estacionesConVarios, esChoqueDeVersion, esHashDeConjunto, rutaDeHash, hashSinParametro, sinElementosConfirmados, AVISO_SIN_ELEMENTOS,
   } from "../../../../utils/conjuntoPagina.js";
   import { elementosPorTipo } from "../../../../utils/tipoEquipo.js";
+  import { aQuienSePregunta, equiposPorFuente } from "../../../../utils/equipoPagina.js";
+  import ElementosDeTipos from "./ElementosDeTipos.svelte";
   import Loader from "../../../shared/Loader.svelte";
   import SubToast from "../SubToast.svelte";
   import ErrorCarga from "../ErrorCarga.svelte";
@@ -103,7 +105,10 @@
   // En un par, el motor de la línea nueva toma un tipo con rol Motor y la bomba uno con rol Bomba (el servidor lo exige).
   $: tiposMotor = tiposDeEquipo.filter((t) => t.rol === "MOTOR" || String(t.id) === datos.tipoEquipoId);
   $: tiposBomba = tipos.filter((t) => (t.activo && t.rol === "BOMBA") || String(t.id) === datos.tipoEquipoBombaId);
-  $: gruposDelTipo = elementosPorTipo(delTipo, tipos);
+  $: fuentes = equiposPorFuente(equiposConjunto, delTipo);
+  $: gruposDelTipo = elementosPorTipo(delTipo, tipos).map((g) => ({ ...g, equipos: fuentes.porTipo[g.tipoEquipoId] ?? 0 }));
+  // Con tipos en el conjunto, cada elemento propio dice a quién se le pregunta (null = a todos, no hace falta decirlo).
+  $: alcance = delTipo.length ? (x) => aQuienSePregunta(x, { esPar: !!conjunto?.esPar, delTipo }) : null;
   $: SECCIONES = [
     { id: "datos", n: 1, label: "Datos", sucio: datosSucio, activa: true },
     ...(conElementos ? [{ id: "partes", n: 2, label: "Elementos y repuestos", cuenta: partesBase.length, sucio: partesSucio, activa: !esNuevo }] : []),
@@ -513,27 +518,28 @@
         <section class="sub-card seccion" hidden={seccion !== "partes"} aria-label="Elementos y repuestos">
           <div class="cuerpo">
             <span class="sec-titulo">Elementos y repuestos</span>
-            <span class="sec-ayuda">Lo que tiene <strong>cada</strong> equipo de «{conjunto.nombre}», igual en todas las estaciones. Agrega cada elemento con su nombre; repuestos y «Pedir cómo está» son opcionales.</span>
+            {#if delTipo.length}
+              <div class="aviso azul sin-sangria" role="note">
+                <strong>{fuentes.sinTipo
+                  ? `${fuentes.conTipo} ${fuentes.conTipo === 1 ? "equipo" : "equipos"} de «${conjunto.nombre}» con tipo y ${fuentes.sinTipo} sin tipo.`
+                  : fuentes.conTipo ? `Todos los equipos de «${conjunto.nombre}» tienen tipo (${fuentes.conTipo}).` : `«${conjunto.nombre}» todavía no tiene equipos cargados.`}</strong>
+                A un equipo con tipo se le pregunta lo de su tipo. De esta primera lista solo le llega lo que dice «También a equipos con tipo»;
+                el resto es para equipos sin tipo. Para agregarle algo a una clase de máquina, edita su tipo.
+              </div>
+            {:else}
+              <span class="sec-ayuda">Lo que tiene <strong>cada</strong> equipo de «{conjunto.nombre}», igual en todas las estaciones. Agrega cada elemento con su nombre; repuestos y «Pedir cómo está» son opcionales.</span>
+            {/if}
             {#if !esNuevo && sinElementosConfirmados({ activa: conjunto.activa, elementos: [...partesBase, ...delTipo] })}
               <div class="sub-badge warn" role="status">{AVISO_SIN_ELEMENTOS}</div>
             {/if}
             {#key llavePartes}
               <ElementosDelConjunto bind:lista={partes} catalogo={catalogoDisciplina} {conRepuestos} conjunto={conjunto.nombre}
-                esPar={!!conjunto.esPar} {listas} todos={todosConjuntos} conjuntoId={conjunto.id}
+                esPar={!!conjunto.esPar} {listas} {alcance} todos={todosConjuntos} conjuntoId={conjunto.id}
                 on:unido={(e) => (partesBase = partesBase.map((p) => ({ ...p, repuestos: (p.repuestos ?? []).filter((r) => r.id !== e.detail.repuestoId) })))} />
             {/key}
             {#if errorPartes}<div class="sub-field-error" role="alert">{errorPartes}</div>{/if}
             {#if gruposDelTipo.length}
-              <div class="del-tipo" role="group" aria-label="Vienen de tipos de equipo">
-                <span class="sec-sub">Vienen de tipos de equipo</span>
-                <span class="sub-field-hint">Se editan en el tipo, no aquí. Guardar los elementos de este conjunto no los toca.</span>
-                {#each gruposDelTipo as g (g.tipoEquipoId)}
-                  <div class="del-tipo-grupo">
-                    <button type="button" class="enlace-tipo" on:click={() => push(rutaTipoEquipo(g.tipoEquipoId))}>{g.nombre} →</button>
-                    <span class="del-tipo-lista">{g.elementos.map((e) => e.nombre).join(" · ")}</span>
-                  </div>
-                {/each}
-              </div>
+              <ElementosDeTipos grupos={gruposDelTipo} {conRepuestos} esPar={!!conjunto.esPar} on:abrir={(e) => push(rutaTipoEquipo(e.detail))} />
             {/if}
           </div>
           <div class="pie">
@@ -584,35 +590,6 @@
 </EsperaDisciplinas>
 
 <style>
-  .del-tipo {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px 12px;
-    border: 1px solid #e3e8f0;
-    border-radius: 8px;
-    background: #f7faff;
-  }
-  .del-tipo-grupo {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    align-items: baseline;
-    font-size: 13px;
-  }
-  .enlace-tipo {
-    all: unset;
-    cursor: pointer;
-    color: #1f5fae;
-    font-weight: 600;
-  }
-  .enlace-tipo:focus-visible {
-    outline: 2px solid #2a78d6;
-    outline-offset: 2px;
-  }
-  .del-tipo-lista {
-    color: #52514e;
-  }
   .ruta {
     display: flex;
     align-items: center;
@@ -801,6 +778,9 @@
   }
   .sangria {
     margin-left: 28px;
+  }
+  .aviso.azul.sin-sangria {
+    margin-left: 0;
   }
   .aviso.azul {
     margin-left: 28px;

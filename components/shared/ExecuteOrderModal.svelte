@@ -159,13 +159,13 @@
 
 <svelte:window on:keydown={handleKeydown} />
 
-<div class="modal-overlay">
+<div class="modal-overlay ventana-orden">
   <!-- svelte-ignore a11y-no-static-element-interactions -->
   <!-- svelte-ignore a11y-click-events-have-key-events -->
   <div class="modal-content" on:click|stopPropagation>
     <div class="modal-header">
       <h2>Ejecutar Orden de Trabajo</h2>
-      <button class="close-btn" on:click={onCancel}>×</button>
+      <button class="close-btn" aria-label="Cerrar" on:click={onCancel}>×</button>
     </div>
 
     <div class="modal-body">
@@ -233,10 +233,10 @@
               />
             </label>
           </div>
-          <p style="font-size: 0.9em; color: #666;">Ingresa las horas y minutos que tardó la ejecución (ej: 2 horas, 30 minutos)</p>
+          <p class="nota">Ingresa las horas y minutos que tardó la ejecución (ej: 2 horas, 30 minutos)</p>
 
           <label for="wo-description">Descripción / Detalles del Trabajo Realizado:</label>
-          <textarea id="wo-description" bind:value={description} rows="4" required></textarea>
+          <textarea id="wo-description" bind:value={description} rows="4" maxlength="2000" required></textarea>
         </div>
 
         <fieldset class="form-section">
@@ -269,7 +269,7 @@
             El arreglo fue realizado por el mismo operario que reportó
           </label>
           <label for="wo-labor-observations">Observaciones de Mano de Obra:</label>
-          <textarea id="wo-labor-observations" bind:value={labor.observations} rows="2"></textarea>
+          <textarea id="wo-labor-observations" bind:value={labor.observations} rows="2" maxlength="2000"></textarea>
         </fieldset>
 
         <fieldset class="form-section">
@@ -343,162 +343,3 @@
     </div>
   </div>
 </div>
-
-<style>
-  .modal-overlay {
-    /* Estilos del modal base */
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-color: rgba(0, 0, 0, 0.6);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 2000;
-  }
-  .modal-content {
-    background: #e0e0e0;
-    border: 2px outset #ffffff;
-    box-shadow: 4px 4px 10px rgba(0,0,0,0.3);
-    width: 90%;
-    max-width: 800px;
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-  }
-  .modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 12px;
-    background: #c0c0c0;
-    border-bottom: 1px solid #808080;
-  }
-  .modal-header h2 {
-    margin: 0;
-    font-size: 12px;
-  }
-  .close-btn {
-    background: none;
-    border: 1px outset #c0c0c0;
-    font-size: 14px;
-    cursor: pointer;
-  }
-  .modal-body {
-    padding: 16px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    font-family: "MS Sans Serif", "Tahoma", sans-serif;
-    font-size: 11px;
-  }
-  .info-panel {
-    border: 1px inset #c0c0c0;
-  }
-  .info-panel-header {
-    padding: 6px 10px;
-    font-weight: bold;
-    font-size: 11px;
-    background: #d4d0c8;
-    border-bottom: 1px solid #808080;
-  }
-  .info-panel-body {
-    padding: 10px;
-    background: #f8f8f8;
-  }
-  .info-panel p {
-    margin: 0 0 4px;
-  }
-  .form-section {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .form-section legend {
-    font-weight: bold;
-    margin-bottom: 8px;
-  }
-  .form-section fieldset {
-    border: 1px inset #c0c0c0;
-    padding: 12px;
-  }
-  .form-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-  }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  input,
-  textarea,
-  select {
-    padding: 4px 6px;
-    border: 1px inset #c0c0c0;
-    background-color: #ffffff;
-    font-family: inherit;
-    font-size: 11px;
-  }
-  .checkbox-label {
-    flex-direction: row;
-    align-items: center;
-  }
-  .spare-part-card {
-    border: 1px solid #a0a0a0;
-    padding: 10px;
-    margin-bottom: 10px;
-    background: #f0f0f0;
-  }
-  .card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-    font-weight: bold;
-  }
-  .btn-remove,
-  .btn-add {
-    padding: 2px 8px;
-    border: 1px outset #c0c0c0;
-    cursor: pointer;
-    font-size: 11px;
-    background-color: #f0f0f0;
-  }
-  .btn-add {
-    width: 100%;
-  }
-  .modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 12px;
-    border-top: 1px solid #808080;
-    background: #e0e0e0;
-  }
-  .btn-cancel {
-    padding: 4px 12px;
-    background: #d0d0d0;
-    border: 1px outset #fff;
-    cursor: pointer;
-    font-size: 11px;
-    font-family: inherit;
-  }
-  .btn-create {
-    padding: 4px 12px;
-    background: #90ee90;
-    border: 1px outset #fff;
-    cursor: pointer;
-    font-size: 11px;
-    font-weight: bold;
-    font-family: inherit;
-  }
-  .btn-create:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-</style>

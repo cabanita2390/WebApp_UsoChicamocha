@@ -135,6 +135,21 @@ describe('Hoja de vida de una estación', () => {
     expect(screen.getByText('Carga inicial')).toBeTruthy();
   });
 
+  it('con muchos cambios, la pestaña Repuestos va por páginas', async () => {
+    const base = await substationAdmin.hojaVidaEquipo();
+    substationAdmin.hojaVidaEquipo.mockResolvedValue({ ...base,
+      repuestos: Array.from({ length: 23 }, (_, i) => ({ ...base.repuestos[0], repuesto: `Pieza ${i + 1}` })) });
+    render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
+    await fireEvent.click(await screen.findByText('Motor eléctrico 3', { selector: '.nombre' }));
+    await fireEvent.click(await screen.findByRole('tab', { name: 'Repuestos (23)' }));
+    expect(screen.getByText('Pieza 10')).toBeTruthy();
+    expect(screen.queryByText('Pieza 11')).toBeNull();
+    expect(screen.getByText('Mostrando 1–10 de 23')).toBeTruthy();
+    await fireEvent.click(screen.getByText('Siguiente ›', { selector: '.sub-pie-tabla button' }));
+    expect(screen.getByText('Pieza 11')).toBeTruthy();
+    expect(screen.queryByText('Pieza 10')).toBeNull();
+  });
+
   it('horas que no cuadran con la lectura anterior se muestran con aviso (tarjeta y visita)', async () => {
     substationAdmin.hojaVidaEquipo.mockResolvedValue({ ...MOTOR3,
       equipo: { ...MOTOR3.equipo, ultimaLecturaHoras: 120, ultimaLecturaSospechosa: true } });
@@ -272,10 +287,10 @@ describe('Hoja de vida de una estación', () => {
     expect(screen.getByRole('button', { name: 'Necesitan atención (1)' })).toBeTruthy();
   });
 
-  it('sin equipos, el texto manda a Configuración › Estaciones', async () => {
+  it('sin equipos, el texto manda a Configuración › Disciplinas', async () => {
     substationAdmin.hojaVidaEstacion.mockResolvedValue({ ...ESTACION, equipos: [] });
     render(HojaVidaEstacion, { estacionId: 5, disciplina: 'ELECTRICO', anio: 2026 });
-    expect(await screen.findByText(/Configuración › Estaciones/)).toBeTruthy();
+    expect(await screen.findByText(/Configuración › Disciplinas/)).toBeTruthy();
     expect(screen.queryByText(/Conjuntos y equipos/)).toBeNull();
   });
 });

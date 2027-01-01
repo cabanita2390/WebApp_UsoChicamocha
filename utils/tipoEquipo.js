@@ -41,6 +41,8 @@ export const componentesDe = (t, codigos = []) =>
             disciplinas: [...(c.disciplinas ?? [])],
             pideDetalle: !!c.pideDetalle,
             pasoPropio: !!c.pasoPropio,
+            // V75: false = solo se pregunta en la visita («Válvulas mariposa» es la válvula entera, no una pieza del papel).
+            saleEnF18: c.saleEnF18 !== false,
             vida: vidaUtilAValor(c),
             repuestos: (c.repuestos ?? []).map((r) => ({
                 id: r.id ?? null, nombre: r.nombre ?? "", unidad: r.unidad ?? "unidad", vida: vidaUtilAValor(r), provisional: !!r.provisional,
@@ -74,7 +76,7 @@ export const preventivoDe = (t) =>
 
 
 export const componenteVacio = (codigos = []) => ({
-    uid: `n${++contador}`, id: null, codigo: "", descripcion: "", cantidad: "", disciplinas: [], pideDetalle: false, pasoPropio: false,
+    uid: `n${++contador}`, id: null, codigo: "", descripcion: "", cantidad: "", disciplinas: [], pideDetalle: false, pasoPropio: false, saleEnF18: true,
     vida: "", repuestos: [], medidasPor: Object.fromEntries(codigos.map((d) => [d, { medidas: [] }])),
 });
 export const preventivoVacio = () => ({ id: null, actividad: "", periodicidad: "", materiales: "", repuestoId: "", periodicidadRepuesto: "", repuestoNombre: "" });
@@ -94,6 +96,8 @@ export const cuerpoComponentes = (filas) =>
             // Con paso propio el celular no pide cómo está (2026-12-23).
             pideDetalle: !c.pasoPropio && !!c.pideDetalle,
             pasoPropio: !!c.pasoPropio,
+            // Sin ninguna casilla solo puede salir en el F18.
+            saleEnF18: c.saleEnF18 !== false || !(c.disciplinas ?? []).length,
             ...valorAVidaUtil(c.vida),
             repuestos: (c.repuestos ?? [])
                 .filter((r) => texto(r.nombre))
@@ -203,6 +207,28 @@ export function repuestosDeComponentes(componentes) {
 /** Otra persona guardó el tipo mientras se editaba (409 por versión). */
 export const esChoqueDeTipo = (error) => error?.status === 409 && String(error.message ?? "").startsWith("Otra persona guardó");
 
+/**
+ * De dónde se pueden copiar referencias ya escritas (rodamientos que sirven en varias máquinas): los demás componentes
+ * de este tipo, los de los otros tipos y las listas compartidas. [{ value, label, grupo, repuestos }], sin los vacíos.
+ */
+export function fuentesDeRepuestos(uid, componentes, otrosTipos = [], listas = []) {
+    const utiles = (lista) => (lista ?? []).filter((r) => texto(r.nombre) && !r.provisional);
+    const fuente = (value, nombre, grupo, lista) => ({ value, label: `${nombre} (${utiles(lista).length})`, grupo, repuestos: utiles(lista) });
+    return [
+        ...componentes.filter((c) => c.uid !== uid).map((c) => fuente(`c-${c.uid}`, texto(c.descripcion) ?? "Componente", "De este tipo", c.repuestos)),
+        ...otrosTipos.flatMap((t) => (t.componentes ?? []).map((c) => fuente(`t-${t.id}-${c.id}`, c.descripcion, t.nombre, componentesDe({ componentes: [c] })[0].repuestos))),
+        ...listas.map((l) => fuente(`l-${l.id}`, l.nombre, "Listas compartidas", (l.repuestos ?? []).map((r) => ({ ...r, vida: vidaUtilAValor(r) })))),
+    ].filter((f) => f.repuestos.length);
+}
+
+/** Los repuestos con los de la fuente al final, como copias propias; los que ya están (por nombre) no se repiten. */
+export function conReferenciasDe(repuestos, fuente) {
+    const clave = (r) => String(r.nombre).trim().toLowerCase();
+    const ya = new Set((repuestos ?? []).map(clave));
+    return [...(repuestos ?? []), ...fuente.repuestos.filter((r) => !ya.has(clave(r)))
+        .map((r) => ({ id: null, nombre: String(r.nombre).trim(), unidad: r.unidad ?? "unidad", vida: r.vida ?? "", provisional: false }))];
+}
+
 // ---- Asistente «Pasar a tipo» ----
 
 /** ¿Alguno de los conjuntos elegidos es por par motor-bomba? (entonces hay que decir el rol). */
@@ -236,4 +262,18 @@ export function elementosPorTipo(elementos, tipos = []) {
         grupos.get(e.tipoEquipoId).elementos.push(e);
     }
     return [...grupos.values()];
+}
+
+/**
+ * Las disciplinas donde, al guardar los componentes, los equipos del tipo cambian de fuente (una sola por equipo,
+ * CatalogoElementos.paraEquipo del backend): con la primera casilla dejan de preguntarse los elementos del conjunto; al
+ * quitar la última vuelven. Solo donde el tipo tiene equipos (`usadoEn`). { pasanAlTipo: [codigo], vuelvenAlConjunto: [codigo] }
+ */
+export function cambiosDeFuente(antes, ahora, usadoEn) {
+    const con = (lista, d) => (lista ?? []).some((c) => (c.disciplinas ?? []).includes(d));
+    const usadas = [...new Set((usadoEn ?? []).filter((u) => u.equipos > 0).map((u) => u.disciplina))];
+    return {
+        pasanAlTipo: usadas.filter((d) => !con(antes, d) && con(ahora, d)),
+        vuelvenAlConjunto: usadas.filter((d) => con(antes, d) && !con(ahora, d)),
+    };
 }

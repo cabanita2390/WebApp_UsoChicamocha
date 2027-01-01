@@ -24,10 +24,12 @@
   let hourmeterRow = null;
   let hourmeterValue = '';
   let hourmeterSubmitting = false;
+  let hourmeterError = '';
 
   function openHourmeterModal(row) {
     hourmeterRow = row;
     hourmeterValue = String(row.currentData?.currentHourMeter ?? '');
+    hourmeterError = '';
     hourmeterModalOpen = true;
   }
 
@@ -44,10 +46,11 @@
 
   async function submitHourmeter() {
     const val = parseFloat(hourmeterValue);
-    if (isNaN(val) || val < 0) {
-      addNotification({ id: Date.now(), text: 'Ingrese un valor de horómetro válido.' });
+    if (isNaN(val) || val <= 0) {
+      hourmeterError = 'Ingrese un horómetro mayor a 0.';
       return;
     }
+    hourmeterError = '';
     hourmeterSubmitting = true;
     try {
       await data.updateInspectionHourMeter(hourmeterRow.machine.id, val);
@@ -55,7 +58,7 @@
       closeHourmeterModal();
       await data.fetchConsolidadoData();
     } catch (e) {
-      addNotification({ id: Date.now(), text: e.message || 'Error al actualizar el horómetro.' });
+      hourmeterError = e.message || 'Error al actualizar el horómetro.';
       hourmeterSubmitting = false;
     }
   }
@@ -152,7 +155,7 @@
         <div class="empty-state hm-info">
           <p>
             Valor actual: <strong>{hourmeterRow.currentData?.currentHourMeter ?? 'N/A'}</strong>
-            &nbsp;·&nbsp; Última inspección:
+            &nbsp;·&nbsp; Fecha de la lectura:
             {hourmeterRow.currentData?.lastUpdate
               ? (() => { const d = new Date(hourmeterRow.currentData.lastUpdate); const day = String(d.getDate()).padStart(2, '0'); const month = String(d.getMonth() + 1).padStart(2, '0'); const year = d.getFullYear(); return `${day}/${month}/${year}`; })()
               : 'N/A'}
@@ -169,6 +172,9 @@
             disabled={hourmeterSubmitting}
           />
         </label>
+        {#if hourmeterError}
+          <p class="hm-error" role="alert">{hourmeterError}</p>
+        {/if}
         <div class="vehicle-toolbar hm-dialog-foot">
           <button type="button" class="vehicle-btn" on:click={closeHourmeterModal} disabled={hourmeterSubmitting}>
             Cancelar
@@ -241,6 +247,14 @@
   }
   .hm-info p {
     margin: 0;
+  }
+  .hm-error {
+    background: #ffcccc;
+    border: 1px solid #c00;
+    color: #800000;
+    padding: 6px 8px;
+    margin: 0 0 10px;
+    font-size: 12px;
   }
   .hm-field {
     display: flex;

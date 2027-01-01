@@ -1,4 +1,5 @@
 <script>
+  import { masRecientePrimero } from "../../utils/fecha.js";
   import FechaInput from "../shared/FechaInput.svelte";
   import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from "svelte";
@@ -77,12 +78,12 @@
   $: resumenPorActivo = Object.values(
     reporte.reduce((acc, row) => {
       const key = row.machineId != null ? `M-${row.machineId}` : `V-${row.vehicleId}`;
-      if (!acc[key] || new Date(row.fechaRegistro) > new Date(acc[key].fechaRegistro)) {
+      if (!acc[key] || masRecientePrimero(row, acc[key]) < 0) {
         acc[key] = row;
       }
       return acc;
     }, {})
-  ).sort((a, b) => new Date(b.fechaRegistro) - new Date(a.fechaRegistro));
+  ).sort(masRecientePrimero);
 
   // Paginación 100% client-side: el reporte ya trae todos los activos del rango
   // de una vez (sin paginar en el backend, igual que Rendimiento/Distribución),

@@ -17,7 +17,7 @@
     import { wsNotificationService } from "../../composables/useWebSocketNotifications.js";
     import { fetchAllAlerts } from "../../composables/useAlerts.js";
     import { location } from "svelte-spa-router";
-    import { getPageTitle } from "../../config/page-titles.js";
+    import { ubicacion } from "../../config/navegacion.js";
     import { pantallaAmpliada } from "../../stores/subestacionesFilters.js";
 
     export let isAutoRefreshEnabled = true;
@@ -81,7 +81,7 @@
         }
     }
 
-    $: pageTitle = getPageTitle($location);
+    $: donde = ubicacion($location);
 </script>
 
 <svelte:window on:keydown={handleKeydown} />
@@ -104,7 +104,8 @@
                 </div>
             </div>
             <div class="header-center">
-                <h2>{pageTitle}</h2>
+                {#if donde.camino}<span class="camino">{donde.camino}</span>{/if}
+                <h2>{donde.titulo}</h2>
             </div>
             <div class="header-right">
                 <div class="auto-refresh-indicator">
@@ -198,14 +199,14 @@
     :global(body) {
         margin: 0;
         font-family: "MS Sans Serif", "Tahoma", sans-serif;
-        background-color: #c0c0c0;
+        background-color: #ececea;
         font-size: 11px;
         overflow-x: hidden;
     }
     .app-container {
         display: flex;
         height: 100vh;
-        background-color: #c0c0c0;
+        background-color: #ececea;
     }
     .main-content {
         flex: 1;
@@ -215,12 +216,13 @@
         min-width: 0;
     }
     .header {
-        background: linear-gradient(to bottom, #e0e0e0 0%, #c0c0c0 100%);
+        background: #fff;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
         padding: 8px 16px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        border-bottom: 1px solid #808080;
+        border-bottom: 1px solid #d8d8d6;
     }
     .header-right {
         display: flex;
@@ -297,25 +299,45 @@
         height: 40px;
         width: auto;
     }
+    /* Dónde estoy: sección › módulo y, debajo, la página. */
+    .header-center {
+        flex: 1;
+        min-width: 0;
+        margin: 0 16px;
+        padding-left: 16px;
+        border-left: 1px solid #d8d8d6;
+    }
+    .header-center .camino {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #1f4f8f;
+    }
     .header-center h2 {
-        margin: 0;
-        font-size: 14px;
-        font-weight: normal;
+        margin: 1px 0 0;
+        font-size: 16px;
+        font-weight: 650;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
     .user-info {
-        font-weight: bold;
-        background: linear-gradient(to bottom, #f0f0f0 0%, #d0d0d0 100%);
-        padding: 4px 8px;
-        border: 1px inset #c0c0c0;
-        font-size: 10px;
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
     }
     .content {
         flex: 1;
         display: flex;
         flex-direction: column;
         padding: 16px;
-        background-color: #c0c0c0;
+        background-color: #ececea;
         min-height: 0;
+    }
+    /* Las páginas sin pestañas (Configuración) con el mismo borde que las que las tienen. */
+    .content > :global(.sub-mod) {
+        border: 1px solid rgba(11, 11, 11, 0.08);
+        border-radius: 12px;
     }
     .notification-wrapper {
         position: relative;
@@ -351,17 +373,18 @@
         border: 1px solid white;
     }
     .logout-btn {
-        padding: 4px 8px;
-        margin-left: 12px;
-        background: linear-gradient(to bottom, #e0e0e0 0%, #c0c0c0 100%);
-        border: 1px outset #c0c0c0;
+        padding: 7px 14px;
+        background: #fff;
+        border: 1px solid rgba(11, 11, 11, 0.12);
+        border-radius: 999px;
         cursor: pointer;
-        font-size: 10px;
+        font-size: 12.5px;
+        white-space: nowrap;
         font-family: inherit;
         color: #000000;
     }
     .logout-btn:hover {
-        background: linear-gradient(to bottom, #f0f0f0 0%, #d0d0d0 100%);
+        background: #f5f5f4;
     }
 
     /* WebSocket Connection Status Indicator */

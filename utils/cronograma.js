@@ -116,7 +116,107 @@ export function estadoCita(cita, anio, hoy) {
 
 export const esNueva = (c) => c.estado === 'BORRADOR';
 export const seQuita = (c) => !!c.pendienteRetiro;
-export const esCambio = (c) => esNueva(c) || seQuita(c);
+export const cambiaSemana = (c) => !!c.cambioSemana;
+export const esCambio = (c) => esNueva(c) || seQuita(c) || cambiaSemana(c);
+
+/** Semanas de un mes para acomodar las citas (V76); null = sin semana. La 4 va del 22 a fin de mes. */
+export const SEMANAS = [1, 2, 3, 4, null];
+
+/** «8 al 14». */
+export function rangoSemana(anio, mes, semana) {
+    const desde = (semana - 1) * 7 + 1;
+    return `${desde} al ${semana === 4 ? new Date(anio, mes, 0).getDate() : desde + 6}`;
+}
+
+/** Las citas del mes en sus 5 columnas: [{ semana, citas }]. Los cambios primero, como en la grilla. */
+export function citasPorSemana(citas, mes) {
+    const delMes = citas.filter((c) => c.mes === mes);
+    return SEMANAS.map((semana) => ({
+        semana, citas: delMes.filter((c) => (c.semana ?? null) === semana).sort(cambiosPrimero),
+    }));
+}
+
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+/** «3 citas nuevas · 1 quitada · 2 cambian de semana». */
+export function textoCambios({ altas = 0, bajas = 0, semanas = 0, detalle = [] } = {}) {
+    // Un traslado de mes viene contado como una nueva y una quitada: se dice como lo que es.
+    const meses = detalle.filter((d) => d.tipo === 'MES').length;
+    altas -= meses;
+    bajas -= meses;
+    return [
+        meses && `${meses} ${meses === 1 ? 'pasa' : 'pasan'} a otro mes`,
+        altas ? plural(altas, 'cita nueva', 'citas nuevas') : null,
+        bajas ? plural(bajas, 'quitada', 'quitadas') : null,
+        semanas ? plural(semanas, 'cambia de semana', 'cambian de semana') : null,
+    ].filter(Boolean).join(' · ') || 'Sin cambios';
+}
+
+const enMes = (mes, semana) => (mes == null ? '«Sin mes»'
+    : `${MESES_LARGOS[mes - 1].toLowerCase()} (${semana ? `semana ${semana}` : 'sin semana'})`);
+
+/**
+ * Los cambios de una entrada del historial, uno por renglón: { estacion, actividad, tipo, texto }.
+ * Pasar una cita de mes se guarda como una quitada y una agregada de la misma actividad en la misma estación: cuando hay
+ * justo una de cada una se cuenta como el paso que fue; si hay varias no se sabe cuál es cuál y van por separado.
+ */
+export function detalleCambios(cambios) {
+    const grupos = new Map();
+    for (const c of cambios ?? []) {
+        const k = `${c.estacionId}-${c.actividadId}`;
+        grupos.set(k, [...(grupos.get(k) ?? []), c]);
+    }
+    return [...grupos.values()].flatMap((g) => {
+        const fila = (tipo, texto) => ({ estacion: g[0].estacionNombre, actividad: g[0].actividadNombre, tipo, texto });
+        const altas = g.filter((c) => c.tipo === 'ALTA');
+        const bajas = g.filter((c) => c.tipo === 'BAJA');
+        const paso = altas.length === 1 && bajas.length === 1;
+        return [
+            ...(paso ? [fila('MES', `pasó de ${enMes(bajas[0].mes, bajas[0].semanaAntes)} a ${enMes(altas[0].mes, altas[0].semana)}`)] : [
+                ...bajas.map((c) => fila('BAJA', `se quitó de ${enMes(c.mes, c.semanaAntes)}`)),
+                ...altas.map((c) => fila('ALTA', `se agregó en ${enMes(c.mes, c.semana)}`)),
+            ]),
+            ...g.filter((c) => c.tipo === 'SEMANA').map((c) => fila('PASO', `pasó de ${enMes(c.mes, c.semanaAntes)} a ${enMes(c.mes, c.semana)}`)),
+        ];
+    });
+}
+
+/** «Lo pidió Luis el 02/03/2026 08:00 · Lo aprobó Ana el 02/03/2026 09:10»; null si se publicó sin solicitud. */
+function textoAprobacion(s) {
+    if (!s) return null;
+    return `Lo pidió ${s.solicitadaPor} el ${fechaHora(s.solicitadaEn)} · Lo aprobó ${s.respondidaPor ?? 'un administrador'} el ${fechaHora(s.respondidaEn)}`;
+}
+
+const SOLICITUD = {
+    PENDIENTE: ['Esperando aprobación', 'warn'],
+    RECHAZADA: ['No aprobada', 'bad'],
+    RETIRADA: ['Solicitud retirada', 'neu'],
+};
+
+/**
+ * Publicaciones y solicitudes del año en una sola línea de tiempo, lo más reciente primero. Una solicitud aprobada no
+ * sale aparte: es la publicación, que ya trae su comentario.
+ */
+export function historialDelAnio(publicaciones, solicitudes, cambios = []) {
+    const detalle = (campo, id) => detalleCambios((cambios ?? []).filter((c) => c[campo] === id));
+    const aprobadas = new Map((solicitudes ?? []).filter((s) => s.estado === 'APROBADA' && s.publicacionId != null).map((s) => [s.publicacionId, s]));
+    return [
+        ...(publicaciones ?? []).map((p, i, todas) => ({
+            clave: `p${p.id}`, fecha: p.publicadoEn, quien: p.usuario, altas: p.altas, bajas: p.bajas, semanas: p.semanas, comentario: p.comentario,
+            aprobacion: textoAprobacion(aprobadas.get(p.id)), detalle: detalle('publicacionId', p.id),
+            // La primera publicación del año no necesita motivo; vienen de la más reciente a la más vieja.
+            sinMotivo: !p.comentario && i < todas.length - 1,
+            titulo: p.revertida ? 'Publicación deshecha' : 'Publicado', clase: p.revertida ? 'neu' : 'ok',
+            respuesta: p.revertida && p.revertidaPor ? `La deshizo ${p.revertidaPor} el ${fechaHora(p.revertidaEn)}` : null,
+        })),
+        ...(solicitudes ?? []).filter((s) => SOLICITUD[s.estado]).map((s) => ({
+            clave: `s${s.id}`, fecha: s.solicitadaEn, quien: s.solicitadaPor, altas: s.altas, bajas: s.bajas, semanas: s.semanas, comentario: s.comentario,
+            detalle: detalle('solicitudId', s.id),
+            titulo: SOLICITUD[s.estado][0], clase: SOLICITUD[s.estado][1],
+            respuesta: s.respuesta ? `${s.respuesta}${s.respondidaPor ? ` (${s.respondidaPor})` : ''}` : null,
+        })),
+    ].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+}
 
 export function fechaCorta(iso) {
     if (!iso) return '';
@@ -164,6 +264,8 @@ export function chip(cita, { anio, hoy, actividad, disciplinaFiltrada }) {
     else if (anio === hoy.anioActual && cita.mes === hoy.mesActual) st = { bg: BADGE.warn.bg, c: BADGE.warn.c, g: '⧗', bd: '0', t: 'Pendiente (mes actual)' };
     else st = { bg: '#fff', c: '#52514e', g: '', bd: '1px solid rgba(11,11,11,0.14)', t: esSinMes(cita) ? 'Hasta el 31/12' : 'Programada' };
     if (esNueva(cita)) st = { ...st, bd: '1.5px solid #2a78d6', bg: '#dbe9fb', c: '#1f5fae', g: '+', t: 'Borrador · nueva' };
+    const cambio = cambiaSemana(cita) && !esNueva(cita) && !seQuita(cita);
+    if (cambio) st = { ...st, bd: '1.5px dashed #2a78d6', t: `${st.t} · Borrador: cambia de semana` };
     return {
         id: cita.id,
         estado: e,
@@ -174,7 +276,8 @@ export function chip(cita, { anio, hoy, actividad, disciplinaFiltrada }) {
         tachada: seQuita(cita),
         dTag: disciplinaFiltrada ? '' : disciplinaSigla(cita.disciplina),
         short: nombreChip(actividad),
-        title: `${actividad?.nombre ?? ''} · ${nombreMes(cita.mes)} · ${st.t}`,
+        semana: cita.semana ? `S${cita.semana}` : '',
+        title: `${actividad?.nombre ?? ''} · ${nombreMes(cita.mes)}${cita.semana ? `, semana ${cita.semana}` : ''} · ${st.t}`,
     };
 }
 

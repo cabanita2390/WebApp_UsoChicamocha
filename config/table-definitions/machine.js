@@ -1,4 +1,5 @@
 import { formatLocalDate, formatHoras } from './helpers.js';
+import { normalizeBelongsTo } from '../../lib/assetUtils.js';
 
 export const machineColumns = [
     { accessorKey: "name", header: "Nombre", size: 150 },
@@ -7,7 +8,7 @@ export const machineColumns = [
     { accessorKey: "numInterIdentification", header: "Núm. Identificación", size: 150 },
     { accessorKey: "numEngine", header: "Núm. Motor", size: 120 },
     {
-        accessorFn: (row) => (row.belongsTo === 'distrito' ? 'Distrito' : 'Asociación'),
+        accessorFn: (row) => normalizeBelongsTo(row.belongsTo),
         id: "belongsTo",
         header: "Pertenece a",
         size: 100,

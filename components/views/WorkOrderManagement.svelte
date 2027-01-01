@@ -1,7 +1,5 @@
 <script>
-  import BotonExcel from "../shared/BotonExcel.svelte";
-  import DataGrid from '../shared/DataGrid.svelte';
-  import Loader from '../shared/Loader.svelte';
+  import ListaOrdenesFlota from './ListaOrdenesFlota.svelte';
   import ExecuteOrderModal from '../shared/ExecuteOrderModal.svelte';
   import { workOrderColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
@@ -15,12 +13,10 @@
   let isExecuting = false;
 
 
-  function handlePageChange(event) {
-    data.fetchWorkOrders(event.detail, workOrderInfo.pageSize);
-  }
-
-  function handleSizeChange(event) {
-    data.fetchWorkOrders(0, event.detail);
+  function pedir({ detail: { pagina, tam, silencioso } }) {
+    if (pagina == null) data.fetchWorkOrders();
+    else if (silencioso) data.fetchWorkOrders(pagina, tam, true);
+    else data.fetchWorkOrders(pagina, tam);
   }
 
   function handleAction(event) {
@@ -45,37 +41,8 @@
   }
 </script>
 
-<div class="vehicle-module">
-  <div class="vehicle-module-inner">
-    {#if isLoading}
-      <div class="vehicle-loader">
-        <Loader />
-        <p>Cargando órdenes de trabajo...</p>
-      </div>
-    {:else}
-      <div class="vehicle-toolbar">
-        <button type="button" class="vehicle-btn" on:click={() => data.fetchWorkOrders()}>
-          Refrescar
-        </button>
-        <BotonExcel claves="ordenes-maquinaria" />
-      </div>
-      <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-        <DataGrid mensajeVacio="No hay órdenes de trabajo para mostrar."
-          columns={workOrderColumns}
-          data={workOrderInfo.data}
-          totalElements={workOrderInfo.totalElements}
-          totalPages={workOrderInfo.totalPages}
-          currentPage={workOrderInfo.currentPage}
-          pageSize={workOrderInfo.pageSize}
-          fixedLayout={false}
-          on:pageChange={handlePageChange}
-          on:sizeChange={handleSizeChange}
-          on:action={handleAction}
-        />
-      </div>
-    {/if}
-  </div>
-</div>
+<ListaOrdenesFlota titulo="Órdenes de maquinaria" clave="workOrders" modulo="MAQUINARIA" excel="ordenes-maquinaria"
+  columns={workOrderColumns} info={workOrderInfo} cargando={isLoading} on:pedir={pedir} on:action={handleAction} />
 
 {#if showExecuteModal}
   <ExecuteOrderModal
@@ -85,4 +52,3 @@
     on:execute={handleExecuteOrder}
   />
 {/if}
-

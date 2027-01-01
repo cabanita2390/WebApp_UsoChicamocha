@@ -53,7 +53,7 @@
   }
   cargar();
   // El operario la ejecutó desde el móvil u otro supervisor la cambió.
-  onDestroy(alCambiarOrdenes((ev) => ev?.ordenId === id && !ocupado && cargar()));
+  onDestroy(alCambiarOrdenes((ev) => (ev?.ordenId === id || ev?.tipo === 'RECONEXION') && !ocupado && cargar()));
 
   $: o = d?.orden;
   $: est = o ? ORDEN_ESTADO[o.estado] ?? ORDEN_ESTADO.ASIGNADA : null;

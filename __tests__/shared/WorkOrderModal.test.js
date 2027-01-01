@@ -387,4 +387,41 @@ describe('WorkOrderModal (assetType="vehicle")', () => {
       maintenanceCategory: null,
     });
   });
+
+  it('sin a quién asignarla no se confirma, y un «|» escrito no corre los datos de campo', async () => {
+    const enviado = vi.fn();
+    const { component } = render(WorkOrderModal, {
+      props: { rowData: mockVehicleRowData, columnDef: mockColumnDef, currentUser: 'Test User', assetType: 'vehicle' },
+    });
+    component.$on('createVehicleOrder', (e) => enviado(e.detail.description));
+
+    await fireEvent.click(screen.getByText('Crear Orden de Trabajo'));
+    expect(screen.getByRole('alert').textContent).toBe('Escribe a quién se le asigna.');
+    expect(screen.queryByText('Aceptar')).toBeNull();
+
+    await fireEvent.input(screen.getByPlaceholderText('Describa en detalle el trabajo a realizar...'), { target: { value: 'Pastillas | discos' } });
+    await fireEvent.input(screen.getByPlaceholderText('Nombre del técnico o equipo'), { target: { value: 'Taller A|B' } });
+    await fireEvent.click(screen.getByText('Crear Orden de Trabajo'));
+    await fireEvent.click(screen.getByText('Aceptar'));
+    expect(enviado).toHaveBeenCalledWith('Inspección|Sistema de Fugas|Óptimo|Pastillas / discos|Taller A/B');
+  });
+
+  it('si el área ya tiene una orden sin ejecutar lo avisa y se puede crear de todas formas', async () => {
+    const enviado = vi.fn();
+    const { component } = render(WorkOrderModal, {
+      props: { rowData: mockVehicleRowData, columnDef: mockColumnDef, currentUser: 'Test User', assetType: 'vehicle' },
+    });
+    component.$on('createVehicleOrder', (e) => enviado(e.detail.confirmarDuplicada));
+    await fireEvent.input(screen.getByPlaceholderText('Nombre del técnico o equipo'), { target: { value: 'Pedro' } });
+    await fireEvent.click(screen.getByText('Crear Orden de Trabajo'));
+    await fireEvent.click(screen.getByText('Aceptar'));
+    expect(enviado).toHaveBeenLastCalledWith(undefined);
+    expect(screen.queryByText('Crear de todas formas')).toBeNull();
+
+    await component.$set({ avisoDuplicada: '«Luces» ya tiene la orden OT-VH-00001 sin ejecutar.' });
+    await tick();
+    expect(screen.getByRole('alert').textContent).toContain('OT-VH-00001');
+    await fireEvent.click(screen.getByText('Crear de todas formas'));
+    expect(enviado).toHaveBeenLastCalledWith(true);
+  });
 });

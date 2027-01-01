@@ -12,9 +12,13 @@
   /** { [estacionId]: { lineas, equipos, falta } }: lo de cada estación (vacío mientras carga). */
   export let resumen = {};
 
+  /** Nombres de las disciplinas que revisan por línea motor-bomba (hoy Electromecánico); sin ninguna no hay columna Líneas. */
+  export let disciplinasPorLinea = [];
+
   const dispatch = createEventDispatcher();
   // Sin columna Código (decisión P1/D3).
-  const cols = "minmax(0,1.4fr) 130px 130px 80px 90px minmax(0,1.3fr) 110px";
+  $: porLineas = disciplinasPorLinea.join(" y ");
+  $: cols = `minmax(0,1.4fr) 130px 130px ${porLineas ? "190px " : ""}90px minmax(0,1.3fr) 110px`;
 
   // Sin orden elegido se respeta el del servidor. Frecuencia: de la más a la menos seguida.
   let orden = null;
@@ -40,7 +44,7 @@
 
 <div class="sub-card scroll-x">
   <div class="sub-table-bar">
-    <span class="sub-table-bar-text">{#if q}<strong>{visibles.length}</strong> de {estaciones.length}{:else}<strong>{estaciones.length}</strong>{/if} estaciones · clic en una fila para ver sus líneas y equipos</span>
+    <span class="sub-table-bar-text">{#if q}<strong>{visibles.length}</strong> de {estaciones.length}{:else}<strong>{estaciones.length}</strong>{/if} estaciones · clic en una fila para abrir la estación</span>
     <div class="sub-table-bar-acciones">
       <input class="sub-buscar-tabla" type="search" bind:value={q} placeholder="Buscar estación…" aria-label="Buscar estación" />
       <button class="sub-btn-primary" on:click={() => dispatch("nueva")}>+ Nueva estación</button>
@@ -50,7 +54,7 @@
     <ThOrden campo="nombre" {orden} on:orden={(e) => (orden = e.detail)}>Nombre</ThOrden>
     <ThOrden campo="tipo" {orden} on:orden={(e) => (orden = e.detail)}>Tipo</ThOrden>
     <ThOrden campo="frecuencia" {orden} on:orden={(e) => (orden = e.detail)}>Frecuencia base</ThOrden>
-    <ThOrden campo="lineas" {orden} on:orden={(e) => (orden = e.detail)}>Líneas</ThOrden>
+    {#if porLineas}<ThOrden campo="lineas" {orden} on:orden={(e) => (orden = e.detail)}>Líneas · {porLineas}</ThOrden>{/if}
     <ThOrden campo="equipos" {orden} on:orden={(e) => (orden = e.detail)}>Equipos</ThOrden>
     <span>Falta por llenar</span>
     <ThOrden campo="estado" {orden} on:orden={(e) => (orden = e.detail)}>Estado</ThOrden>
@@ -63,7 +67,7 @@
       <span>{s.nombre}</span>
       <span>{tipoLabel(s.tipo)}</span>
       <span>{frecuenciaLabel(s.frecuenciaBase)}</span>
-      <span>{resumen[s.id]?.lineas ?? "—"}</span>
+      {#if porLineas}<span>{resumen[s.id]?.lineas ?? "—"}</span>{/if}
       <span>{resumen[s.id]?.equipos ?? "—"}</span>
       <span class="falta">{resumen[s.id]?.falta ?? ""}</span>
       <span>

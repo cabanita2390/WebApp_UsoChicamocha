@@ -61,6 +61,12 @@ export const substationAdmin = {
     actualizarEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}`, { method: 'PUT', body: json(body) }),
     cambiarEstadoEquipo: (id, activa) =>
         fetchWithAuth(`substation/equipos/${id}/estado`, { method: 'PATCH', body: json({ activa }) }),
+    // Piezas solo de un equipo (V78): lo que él tiene y los demás de su tipo no. Cada una como un componente de tipo.
+    listarPiezasEquipo: (id) => fetchWithAuth(`substation/equipos/${id}/piezas`),
+    crearPiezaEquipo: (id, body) => fetchWithAuth(`substation/equipos/${id}/piezas`, { method: 'POST', body: json(body) }),
+    actualizarPiezaEquipo: (id, piezaId, body) =>
+        fetchWithAuth(`substation/equipos/${id}/piezas/${piezaId}`, { method: 'PUT', body: json(body) }),
+    quitarPiezaEquipo: (id, piezaId) => fetchWithAuth(`substation/equipos/${id}/piezas/${piezaId}`, { method: 'DELETE' }),
     // Subsistemas: líneas de bombeo de una estación (V59, D12)
     /** [{ id, estacionId, estacionNombre, nombre, orden, activo, equipos }], también los quitados. */
     listarSubsistemas: (estacionId) => fetchWithAuth(`substation/subsistemas${query({ estacionId })}`),
@@ -218,13 +224,29 @@ export const substationAdmin = {
         fetchWithAuth(`substation/cronograma?anio=${anio}${disciplina ? `&disciplina=${disciplina}` : ''}`),
     copiarAnio: (anioOrigen, anioDestino) =>
         fetchWithAuth('substation/cronograma/copiar', { method: 'POST', body: json({ anioOrigen, anioDestino }) }),
-    /** { anio, actividadId, estacionIds: [], meses: [1..12], sinMes? } (sinMes: true con meses vacíos) → { creadas, omitidasDuplicadas, omitidasMesCerrado, omitidasEstacionInactiva } */
+    /** { anio, actividadId, estacionIds: [], meses: [1..12], sinMes?, semana? } (sinMes: true con meses vacíos) → { creadas, omitidasDuplicadas, omitidasMesCerrado, omitidasEstacionInactiva } */
     asignar: (body) => fetchWithAuth('substation/cronograma/citas', { method: 'POST', body: json(body) }),
     quitar: (citaId) => fetchWithAuth(`substation/cronograma/citas/${citaId}`, { method: 'DELETE' }),
     restaurar: (citaId) => fetchWithAuth(`substation/cronograma/citas/${citaId}/restaurar`, { method: 'POST' }),
     descartarBorrador: (anio) => fetchWithAuth(`substation/cronograma/borrador?anio=${anio}`, { method: 'DELETE' }),
     resumenBorrador: (anio) => fetchWithAuth(`substation/cronograma/borrador/resumen?anio=${anio}`),
-    publicar: (anio) => fetchWithAuth(`substation/cronograma/publicar?anio=${anio}`, { method: 'POST' }),
+    /** El comentario (por qué) es opcional: el supervisor que modifica algo ya publicado usa solicitarPublicacion. */
+    publicar: (anio, comentario) => fetchWithAuth(`substation/cronograma/publicar?anio=${anio}`,
+        { method: 'POST', ...(comentario ? { body: json({ comentario }) } : {}) }),
+    publicaciones: (anio) => fetchWithAuth(`substation/cronograma/publicaciones?anio=${anio}`),
+    /** semana: 1..4 o null (sin semana). Todas o ninguna. */
+    cambiarSemana: (citaIds, semana) =>
+        fetchWithAuth('substation/cronograma/citas/semana', { method: 'PUT', body: json({ citaIds, semana }) }),
+    // Aprobación de cambios (V76): el supervisor la pide con el porqué; el administrador responde.
+    solicitarPublicacion: (anio, comentario) =>
+        fetchWithAuth('substation/cronograma/solicitudes', { method: 'POST', body: json({ anio, comentario }) }),
+    solicitudesCronograma: (anio) => fetchWithAuth(`substation/cronograma/solicitudes?anio=${anio}`),
+    /** Cada cambio de cada publicación o solicitud del año (V79). */
+    cambiosCronograma: (anio) => fetchWithAuth(`substation/cronograma/historial/cambios?anio=${anio}`),
+    solicitudesPendientes: () => fetchWithAuth('substation/cronograma/solicitudes/pendientes'),
+    /** accion: aprobar | rechazar (comentario obligatorio) | retirar */
+    responderSolicitud: (id, accion, comentario = null) =>
+        fetchWithAuth(`substation/cronograma/solicitudes/${id}/${accion}`, { method: 'POST', body: json({ comentario }) }),
     deshacerPublicacion: (anio) =>
         fetchWithAuth(`substation/cronograma/publicaciones/deshacer?anio=${anio}`, { method: 'POST' }),
 };

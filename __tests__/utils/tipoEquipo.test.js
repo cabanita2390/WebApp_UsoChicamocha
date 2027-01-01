@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   componentesDe, preventivoDe, cuerpoComponentes, cuerpoPreventivo, problemaComponentes, problemaPreventivo,
   periodicidadDeRepuesto, repuestosConVida, componenteVacio, preventivoVacio, seCambia, conDisciplina, cuantasMedidas,
-  textoUsadoEn, repuestosDeComponentes, esChoqueDeTipo, hayPar, problemaPasarATipo, cuerpoPasarATipo, elementosPorTipo, rolDe, ROLES,
+  textoUsadoEn, repuestosDeComponentes, esChoqueDeTipo, hayPar, problemaPasarATipo, cuerpoPasarATipo, elementosPorTipo, rolDe, ROLES, fuentesDeRepuestos, conReferenciasDe,
 } from '../../utils/tipoEquipo.js';
 
 const CODIGOS = ['ELECTRICO', 'ELECTROMECANICO'];
@@ -50,12 +50,20 @@ describe('utils/tipoEquipo', () => {
     const [imp] = cuerpoComponentes([...filas, componenteVacio(CODIGOS)]);
     expect(cuerpoComponentes([...filas, componenteVacio(CODIGOS)])).toHaveLength(2);
     expect(imp).toEqual({
-      id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: true, pasoPropio: false,
+      id: 1, codigo: 'B-01', descripcion: 'Impulsor', cantidad: '1', disciplinas: ['ELECTROMECANICO'], pideDetalle: true, pasoPropio: false, saleEnF18: true,
       vidaUtilMeses: null, vidaUtilHoras: 20000,
       repuestos: [{ id: 12, nombre: '6313-C3', unidad: 'unidad', vidaUtilMeses: null, vidaUtilHoras: 5000 }],
       // Solo la medida de la disciplina marcada, con su disciplina y sin id.
       medidas: [{ disciplina: 'ELECTROMECANICO', nombre: 'Temperatura', tipo: 'NUMERO', grupo: null, unidad: '°C', minimo: 0, maximo: 90, entero: false }],
     });
+  });
+
+  it('«Sale en el F18»: se lee y se envía; sin ninguna casilla vuelve a salir (si no, no se vería en ningún lado)', () => {
+    const [m] = componentesDe({ componentes: [{ id: 9, descripcion: 'Válvulas mariposa', disciplinas: ['ELECTROMECANICO'], saleEnF18: false }] }, CODIGOS);
+    expect(m.saleEnF18).toBe(false);
+    expect(cuerpoComponentes([m])[0].saleEnF18).toBe(false);
+    expect(cuerpoComponentes([{ ...m, disciplinas: [] }])[0].saleEnF18).toBe(true);
+    expect(componentesDe(TIPO, CODIGOS)[0].saleEnF18).toBe(true);
   });
 
   it('marcar una disciplina suma sus medidas; los repuestos sin nombre no se envían y la vida en meses se envía en meses', () => {
@@ -196,5 +204,22 @@ describe('quitar una disciplina con medidas', () => {
     const c = { descripcion: 'Rodamientos', medidasPor: { ELECTRICO: { medidas: [{ nombre: 'Temperatura' }, { nombre: '' }] } } };
     expect(avisoQuitarDisciplina(c, 'ELECTRICO', 'Eléctrico')).toContain('su medida «Temperatura» en Eléctrico');
     expect(avisoQuitarDisciplina(c, 'ELECTROMECANICO', 'Electromecánico')).toBeNull();
+  });
+});
+
+describe('copiar referencias de otro componente (reunión del 28/12)', () => {
+  const rep = (nombre, extra = {}) => ({ id: 9, nombre, unidad: 'unidad', vida: 'h5000', provisional: false, ...extra });
+  const comps = [{ uid: 'a', descripcion: 'Rodamiento libre', repuestos: [] }, { uid: 'b', descripcion: 'Rodamiento carga', repuestos: [rep('6313-C3'), rep('Dudoso', { provisional: true })] }];
+
+  it('ofrece los de este tipo, los de otros tipos y las listas, sin vacíos ni «Por revisar»', () => {
+    const f = fuentesDeRepuestos('a', comps, [TIPO], [{ id: 4, nombre: 'Rodamientos', repuestos: [{ id: 1, nombre: '6316', vidaUtilHoras: 5000 }] }]);
+    expect(f.map((x) => [x.grupo, x.label])).toEqual([
+      ['De este tipo', 'Rodamiento carga (1)'], ['Bomba estándar', 'Impulsor (1)'], ['Listas compartidas', 'Rodamientos (1)']]);
+    expect(fuentesDeRepuestos('b', comps)).toEqual([]);
+  });
+
+  it('copia como referencias propias (sin id) y no repite las que ya están', () => {
+    const r = conReferenciasDe([rep('6313-c3', { id: 1 })], { repuestos: [rep('6313-C3'), rep('6316')] });
+    expect(r.map((x) => [x.id, x.nombre, x.vida])).toEqual([[1, '6313-c3', 'h5000'], [null, '6316', 'h5000']]);
   });
 });

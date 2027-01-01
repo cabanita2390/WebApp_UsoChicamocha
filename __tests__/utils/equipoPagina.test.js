@@ -169,4 +169,71 @@ describe('tipo según el lugar del equipo (prueba del tipo al límite 2026-12-23
     ]);
     expect(loQueDejaDePreguntarse(null, nuevo, discs)).toEqual([]);
   });
+  it('ponerle tipo a un equipo que no tenía también quita lo del conjunto que el tipo no trae', () => {
+    const discs = [{ codigo: 'ELECTRICO', nombre: 'Eléctrico' }, { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }];
+    const nuevo = { componentes: [{ descripcion: 'Rodamientos', disciplinas: ['ELECTRICO'] }] };
+    const motores = { id: 6, disciplina: 'ELECTRICO', elementos: [
+      { nombre: 'rodamientos' }, { nombre: 'Borneras' }, { nombre: 'Alineación láser', pasoPropio: true }] };
+    expect(loQueDejaDePreguntarse(null, nuevo, discs, [motores])).toEqual([
+      { codigo: 'ELECTRICO', nombre: 'Eléctrico', componentes: ['Borneras'] },
+    ]);
+    // Al quitarle el tipo vuelve lo del conjunto: no deja de preguntarse nada que el conjunto tenga.
+    expect(loQueDejaDePreguntarse(nuevo, null, discs, [motores])).toEqual([]);
+    // Un tipo sin nada en esa disciplina no cambia lo que se pregunta en ella.
+    expect(loQueDejaDePreguntarse(null, { componentes: [{ descripcion: 'Sello', disciplinas: ['ELECTROMECANICO'] }] }, discs, [motores])).toEqual([]);
+  });
+  it('en una línea, a un motor no se le cuenta lo de la bomba y lo de los dos se conserva', () => {
+    const discs = [{ codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }];
+    const par = { id: 11, disciplina: 'ELECTROMECANICO', esPar: true, elementos: [
+      { nombre: 'Motor eléctrico', destino: 'MOTOR' }, { nombre: 'Sello mecánico', destino: 'BOMBA' }, { nombre: 'Empaque', destino: 'AMBOS' }] };
+    const nuevo = { componentes: [{ descripcion: 'Eje', disciplinas: ['ELECTROMECANICO'] }] };
+    expect(loQueDejaDePreguntarse(null, nuevo, discs, [par], 'MOTOR')).toEqual([
+      { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico', componentes: ['Motor eléctrico'] },
+    ]);
+  });
+});
+
+import { aQuienSePregunta, equiposPorFuente, piezasDelEquipo } from '../../utils/equipoPagina.js';
+
+describe('lo del conjunto y lo del tipo, en un solo listado (28/12)', () => {
+  const delTipo = [{ nombre: 'Rodamientos del motor', tipoEquipoId: 9 }];
+
+  it('a quién se le pregunta un elemento propio, con la regla del servidor (propioValePara)', () => {
+    expect(aQuienSePregunta({ nombre: 'Borneras' }, { delTipo })).toBe('sinTipo');
+    expect(aQuienSePregunta({ nombre: 'Alineación', pasoPropio: true }, { delTipo })).toBe('todos');
+    expect(aQuienSePregunta({ nombre: 'Acoplamiento', piezaUnica: true, destino: 'AMBOS' }, { esPar: true, delTipo })).toBe('todos');
+    expect(aQuienSePregunta({ nombre: 'Guardas', destino: 'AMBOS' }, { esPar: true, delTipo })).toBe('todos');
+    expect(aQuienSePregunta({ nombre: 'Rodamientos', destino: 'AMBOS' }, { esPar: true, delTipo })).toBe('algunos');
+    expect(aQuienSePregunta({ nombre: 'Sello', destino: 'BOMBA' }, { esPar: true, delTipo })).toBe('sinTipo');
+  });
+
+  it('cuenta los equipos activos; un tipo que no trae nada aquí cuenta como sin tipo', () => {
+    const e = (tipoEquipoId, activo = true) => ({ tipoEquipoId, activo });
+    expect(equiposPorFuente([e(9), e(9), e(8), e(null), e(9, false)], delTipo)).toEqual({ porTipo: { 9: 2 }, conTipo: 2, sinTipo: 2 });
+  });
+
+  it('«Rodamientos» de los dos no se repite si el tipo trae «Rodamientos del motor»', () => {
+    const tipo = { componentes: [{ id: 1, descripcion: 'Rodamientos del motor', disciplinas: ['ELECTROMECANICO'] }] };
+    const conjunto = { id: 3, nombre: 'Motor-Bomba', disciplina: 'ELECTROMECANICO', esPar: true,
+      elementos: [{ id: 5, nombre: 'Rodamientos', destino: 'AMBOS' }, { id: 6, nombre: 'Guardas', destino: 'AMBOS' }] };
+    expect(piezasDelEquipo(tipo, [{ codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }], [conjunto], 'MOTOR').map((x) => x.nombre))
+      .toEqual(['Rodamientos del motor', 'Guardas']);
+  });
+});
+
+describe('Piezas solo de un equipo (V78)', () => {
+  const D = [{ codigo: 'ELECTRICO', nombre: 'Eléctrico' }, { codigo: 'ELECTROMECANICO', nombre: 'Electromecánico' }];
+  const tipo = { componentes: [{ id: 1, descripcion: 'Rodamientos', disciplinas: ['ELECTRICO'] }, { id: 2, descripcion: 'Variador', disciplinas: ['ELECTRICO'] }] };
+  const conjunto = { id: 6, nombre: 'Motores', disciplina: 'ELECTRICO', elementos: [{ id: 50, nombre: 'Borneras' }] };
+  const propia = { id: 9, descripcion: 'variador', disciplinas: ['ELECTRICO', 'ELECTROMECANICO'], saleEnF18: false };
+
+  it('van al final, solo donde lo revisan, y no se repite la del tipo con el mismo nombre', () => {
+    const r = piezasDelEquipo(tipo, D, [conjunto], null, [propia]);
+    expect(r.map((x) => x.key)).toEqual(['t1', 'p9']);
+    expect(r[1]).toMatchObject({ propia, componenteId: null, donde: ['Eléctrico'] });
+  });
+
+  it('no cambian de dónde sale lo demás: sin tipo sigue lo del conjunto', () => {
+    expect(piezasDelEquipo(null, D, [conjunto], null, [propia]).map((x) => x.nombre)).toEqual(['Borneras', 'variador']);
+  });
 });

@@ -75,7 +75,7 @@
       <button class="sub-modal-x" aria-label="Cerrar" on:click={cerrar}>×</button>
     </div>
     <div class="sub-modal-body">
-      <span class="sub-field-hint">Crea un tipo con los elementos de los conjuntos que elijas y se lo pone a sus equipos. Los elementos también se quedan en el conjunto mientras haya celulares con la app anterior.</span>
+      <span class="sub-field-hint">Crea un tipo con los elementos de los conjuntos que elijas y se lo pone a sus equipos. Los elementos también se quedan en el conjunto mientras haya celulares con la app anterior; a los equipos con el tipo se les pregunta solo lo del tipo.</span>
 
       <fieldset class="conjuntos">
         <legend>Conjuntos</legend>
@@ -123,7 +123,7 @@
             <span class="mini-t">Equipos que no lo toman ({simulacion.equiposQueNoLoToman.length})</span>
             <ul>{#each simulacion.equiposQueNoLoToman as e}<li>{e}</li>{/each}</ul>
           {/if}
-          <span class="mini-t">Se queda solo en el conjunto</span>
+          <span class="mini-t">Se queda solo en el conjunto (no pasa al tipo)</span>
           <ul>{#each simulacion.quedanEnElConjunto ?? [] as e}<li>{e}</li>{:else}<li class="gris">Nada.</li>{/each}</ul>
         </div>
       {/if}

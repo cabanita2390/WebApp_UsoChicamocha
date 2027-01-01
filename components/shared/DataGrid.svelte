@@ -29,6 +29,7 @@
   import VerDetalleActionCell from "./data-grid-cells/VerDetalleActionCell.svelte";
   import TirePressureDetailModal from "./TirePressureDetailModal.svelte";
   import { resumenCeldaPresion } from "../../lib/presionLlantas.js";
+  import { fechaDeCelda } from "../../utils/fechaDeCelda.js";
 
   export let columns = [];
   export let data = [];
@@ -44,6 +45,8 @@
   export let rowClass = null;
   /** Si es false, se oculta el pie de paginación (listas cargadas de una vez). */
   export let showPagination = true;
+  /** Lista cargada de una vez (sin totalPages): ya se ven todas las filas, el paginador diría «Página 0 de 0». */
+  $: sinPaginar = !totalPages && data?.length > 0;
   /** Controla si se muestran los botones de eliminación en las acciones */
   export let showDeleteButton = true;
   /**
@@ -143,14 +146,7 @@
   }
 
   function formatMonitoringDateCell(v) {
-    const s = normalizeDateForClass(v);
-    if (!s) return "N/A";
-    const d = new Date(s);
-    if (Number.isNaN(d.getTime())) return String(v);
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    return `${day}/${month}/${year}`;
+    return fechaDeCelda(normalizeDateForClass(v));
   }
 
   /** Misma regla que el backend de documentos: >30 verde, 0–30 amarillo, <0 rojo. */
@@ -228,7 +224,8 @@
         const month = parseInt(parts[1], 10);
         expirationDate = new Date(year, month, 0);
       } else if (parts.length === 3) {
-        expirationDate = new Date(dateString);
+        // Solo la fecha, en hora local: new Date("2027-03-05") es medianoche UTC (el día anterior aquí).
+        expirationDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
       } else {
         return 'status-unknown';
       }
@@ -522,7 +519,7 @@
                     on:click={() =>
                       handleStatusClick(row.original, cell.column.columnDef)}
                   >
-                    {cellValue}
+                    {cellValue ?? "—"}
                   </button>
                 {:else if cell.column.columnDef.meta?.isTextBadge}
                   {@const badge = cell.column.columnDef.meta.getBadge(row.original)}
@@ -557,7 +554,7 @@
     <span class="record-count">
       Mostrando {$table.getRowModel().rows.length} de {totalMostrado} registros
     </span>
-    {#if showPagination}
+    {#if showPagination && !sinPaginar}
     <div class="pagination-controls">
       <select on:change={handleSizeChange} value={pageSize}>
         {#each [10, 20, 30, 50, 100, 250] as size}
@@ -1076,6 +1073,36 @@
   }
   .data-grid-wrapper.modern .pagination-controls button:disabled {
     color: #c7c6c2;
+  }
+
+  /* Órdenes de trabajo de flota: las mismas etiquetas y botones redondeados de Estaciones. */
+  .data-grid-wrapper.modern .pending-row td {
+    background-color: #ffffff !important;
+  }
+  .data-grid-wrapper.modern .data-grid td.multiline {
+    min-width: 180px;
+  }
+  /* La tabla es ancha: la columna del botón se queda a la vista al desplazarla. */
+  .data-grid-wrapper.modern :global(.col-fija) {
+    position: sticky;
+    right: 0;
+    box-shadow: -1px 0 0 #eee;
+  }
+  .data-grid-wrapper.modern :global(.btn-execute) {
+    padding: 6px 14px;
+    border: 1px solid rgba(42, 120, 214, 0.3);
+    border-radius: 999px;
+    background: #eef4fc;
+    color: #2a78d6;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .data-grid-wrapper.modern :global(.btn-execute:hover) {
+    background: #e0edfb;
+  }
+  /* La columna Estado ya dice «Completada». */
+  .data-grid-wrapper.modern :global(.executed) {
+    display: none;
   }
 
   :global(th.motor-oil-cell),

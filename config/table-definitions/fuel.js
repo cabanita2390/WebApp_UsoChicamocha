@@ -101,6 +101,10 @@ export const createRefuelingColumns = (fuelTypesById = {}, unidadMedidaById = {}
                 if (row.fullInconsistente) {
                     motivos.push(`Full declarado pero cantidad insuficiente (se esperaban ~${row.cantidadEsperadaLlenoGal} ${unidad})`);
                 }
+                // No es un error que haya que pintar de rojo, pero sin lectura no se puede medir el rendimiento.
+                if (Number(row.horometroKm) === 0) {
+                    motivos.push('Sin lectura de horómetro/km');
+                }
                 return motivos.length ? motivos.join(' · ') : 'NO';
             },
             id: 'ref_discrepancia',
@@ -273,7 +277,7 @@ export const createFuelPerformanceColumns = (fuelTypesById = {}, showActions = f
             meta: { isMultilineHeader: true },
         },
         {
-            header: 'Total tanqueado, último registro (F)',
+            header: 'Total tanqueado desde el último tanque lleno (F)',
             accessorFn: (row) => `${formatCantidad(row.galonesReal)} ${row.unidadLabel}`,
             id: 'perf_real',
             size: 130,
@@ -344,7 +348,8 @@ export const createFuelPerformanceColumns = (fuelTypesById = {}, showActions = f
             // no con el comportamiento normal de ESE activo en particular. Aun sin el
             // asterisco (ya en modo "rango aprendido"), una desviación por encima del
             // techo absoluto (app.fuel.rendimiento-desviacion-tolerancia-maxima-porcentaje,
-            // 13% por defecto) siempre alerta, sin importar qué tan normal sea para el activo.
+            // 13% por defecto) siempre alerta, sin importar qué tan normal sea para el activo; y por
+            // debajo del mínimo (app.fuel.rendimiento-desviacion-minima-porcentaje, 4%) nunca.
             accessorFn: (row) => `${yn(row.alerta)}${row.usaRangoAprendido === false ? ' *' : ''}`,
             id: 'perf_alerta',
             size: 90,

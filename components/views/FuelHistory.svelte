@@ -1,4 +1,5 @@
 <script>
+  import { masRecientePrimero } from "../../utils/fecha.js";
   import { onMount } from "svelte";
   import { pop } from "svelte-spa-router";
   import { data } from "../../stores/data.js";
@@ -59,7 +60,7 @@
   $: reporte = $data.fuelRefuelingReport ?? [];
   $: filas = reporte
     .filter((r) => (r.machineId != null ? `M-${r.machineId}` : `V-${r.vehicleId}`) === activoKey)
-    .sort((a, b) => new Date(b.fechaRegistro) - new Date(a.fechaRegistro));
+    .sort(masRecientePrimero);
 
   let page = 0;
   let pageSize = 20;

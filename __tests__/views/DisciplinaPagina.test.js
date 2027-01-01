@@ -17,6 +17,11 @@ vi.mock('../../stores/substationAdmin.js', () => ({
     listarConjuntos: vi.fn(),
     listarActividades: vi.fn(),
     listarEquipos: vi.fn(),
+    listarEstaciones: vi.fn(),
+    listarSubsistemas: vi.fn(),
+    crearSubsistema: vi.fn(),
+    actualizarSubsistema: vi.fn(),
+    cambiarEstadoSubsistema: vi.fn(),
     aniosCronograma: vi.fn(),
     crearActividad: vi.fn(),
     actualizarActividad: vi.fn(),
@@ -184,6 +189,84 @@ describe('Página de una disciplina', () => {
       expect(screen.getByText(/Hay equipos con la misma serie \(711512\)/)).toBeTruthy();
       await fireEvent.click(screen.getByRole('option', { name: /Motor eléctrico 5/ }));
       expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/55');
+    });
+  });
+
+  describe('líneas y equipos (disciplina con par motor-bomba)', () => {
+    const LINEAS = [{ id: 5, estacionId: 1, nombre: 'Línea 1', orden: 1, activo: true, equipos: 2 }];
+    const EQUIPOS = [
+      { id: 70, estacionId: 1, nombre: 'Motor 1', serie: 'M-1', subsistemaId: 5, rolPar: 'MOTOR', tipoEquipoId: 3,
+        tipoEquipoNombre: 'Motor 200 HP', conjuntoId: 21, conjuntoIds: [21, 23], disciplinas: ['ELECTRICO', 'ELECTROMECANICO'], activo: true },
+      { id: 71, estacionId: 1, nombre: 'Bomba 1', serie: '', subsistemaId: 5, rolPar: 'BOMBA', tipoEquipoId: null,
+        conjuntoId: 23, conjuntoIds: [23], disciplinas: ['ELECTROMECANICO'], activo: true },
+      { id: 72, estacionId: 1, nombre: 'Tablero', serie: 'T', subsistemaId: null, rolPar: null, tipoEquipoId: 4,
+        tipoEquipoNombre: 'Tablero', conjuntoId: 21, conjuntoIds: [21], disciplinas: ['ELECTRICO'], activo: true },
+    ];
+    beforeEach(() => {
+      disciplinas.set(DISCIPLINAS_FIXTURE.map((d) => ({ ...d, usaEquipos: d.codigo !== 'CIVIL' })));
+      substationAdmin.listarConjuntos.mockResolvedValue([{ ...CONJUNTOS[0], nombre: 'Motores' }, { ...CONJUNTOS[2], esPar: true }]);
+      substationAdmin.listarEstaciones.mockResolvedValue([
+        { id: 2, nombre: 'Ayalas', activa: true }, { id: 1, nombre: 'Surba', activa: true }]);
+      substationAdmin.listarSubsistemas.mockResolvedValue(LINEAS);
+      substationAdmin.listarEquipos.mockResolvedValue(EQUIPOS);
+    });
+    afterEach(() => disciplinas.set(DISCIPLINAS_FIXTURE));
+
+    it('un grupo por línea con su par y al final «Sin línea»', async () => {
+      abrir('ELECTROMECANICO', 'seccion=lineas&estacion=1');
+      const linea = await screen.findByRole('group', { name: 'Línea 1' });
+      expect(linea.textContent).toContain('Motor 1 + Bomba 1');
+      expect(screen.queryByText('Tablero')).toBeNull(); // el tablero es solo de Eléctrico: se ve en sus conjuntos
+      expect(screen.getAllByRole('tab').map((t) => t.textContent.replace(/[^\p{L} ]/gu, '').trim())).toEqual(['Conjuntos', 'Líneas y equipos', 'Actividades']);
+      expect(substationAdmin.listarEquipos).toHaveBeenLastCalledWith(1);
+      expect(substationAdmin.listarSubsistemas).toHaveBeenCalledWith(1);
+
+      const motor = screen.getByRole('button', { name: 'Abrir Motor 1' });
+      expect(motor.textContent).toContain('Motor 200 HP');
+      expect(motor.textContent).toContain('Compartido');
+      expect(motor.textContent).toContain('Eléctrico · Motores');
+      expect(motor.textContent).toContain('Electromecánico · Motor-Bomba');
+      expect(screen.getByRole('button', { name: 'Abrir Bomba 1' }).textContent).toContain('Sin tipo');
+      expect(screen.getByText(/Falta por llenar: 1 equipo sin tipo · 1 sin serie/)).toBeTruthy();
+    });
+
+    it('un equipo abre su página y «+ Equipo» abre la de crear con la estación puesta', async () => {
+      abrir('ELECTROMECANICO', 'seccion=lineas&estacion=1');
+      await fireEvent.click(await screen.findByRole('button', { name: 'Abrir Bomba 1' }));
+      expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/71');
+      await fireEvent.click(screen.getByText('+ Equipo'));
+      expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/equipo/nuevo?estacion=1&conjunto=23');
+    });
+
+    it('«+ Línea de bombeo» propone el siguiente número; renombrar y quitar en el encabezado de la línea', async () => {
+      substationAdmin.crearSubsistema.mockResolvedValue({ id: 6 });
+      substationAdmin.actualizarSubsistema.mockResolvedValue({});
+      substationAdmin.cambiarEstadoSubsistema.mockResolvedValue({});
+      abrir('ELECTROMECANICO', 'seccion=lineas&estacion=1');
+      await screen.findByRole('group', { name: 'Línea 1' });
+
+      await fireEvent.click(screen.getByText('+ Línea de bombeo'));
+      await waitFor(() => expect(substationAdmin.crearSubsistema).toHaveBeenCalledWith({ estacionId: 1, nombre: 'Línea 2' }));
+
+      await fireEvent.click(await screen.findByText('Renombrar'));
+      await fireEvent.input(screen.getByLabelText('Nombre de la línea'), { target: { value: 'Línea norte' } });
+      await fireEvent.click(within(screen.getByRole('group', { name: 'Línea 1' })).getByText('Guardar'));
+      await waitFor(() => expect(substationAdmin.actualizarSubsistema)
+        .toHaveBeenCalledWith(5, { estacionId: 1, nombre: 'Línea norte', orden: 1 }));
+
+      await fireEvent.click(await screen.findByText('Quitar'));
+      expect(substationAdmin.cambiarEstadoSubsistema).not.toHaveBeenCalled();
+      await fireEvent.click(screen.getByText('Sí, quitar'));
+      await waitFor(() => expect(substationAdmin.cambiarEstadoSubsistema).toHaveBeenCalledWith(5, false));
+    });
+
+    it('sin estación en la dirección abre la primera que tiene equipos; Eléctrico no tiene la sección', async () => {
+      const { unmount } = abrir('ELECTROMECANICO', 'seccion=lineas');
+      await waitFor(() => expect(substationAdmin.listarSubsistemas).toHaveBeenCalledWith(1));
+      unmount();
+      abrir('ELECTRICO');
+      await screen.findByRole('heading', { name: 'Eléctrico' });
+      expect(screen.queryByRole('tab', { name: /Líneas/ })).toBeNull();
     });
   });
 

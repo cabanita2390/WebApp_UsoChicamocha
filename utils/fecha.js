@@ -36,3 +36,7 @@ export function errorDeFecha(texto, { min = '', max = '', required = false } = {
     if (max && iso > max) return `La fecha no puede ser posterior al ${isoAMostrar(max)}.`;
     return '';
 }
+
+/** El registro más reciente primero; si dos quedaron en el mismo minuto, el que se registró de último. */
+export const masRecientePrimero = (a, b) =>
+    new Date(b.fechaRegistro) - new Date(a.fechaRegistro) || (b.refuelingId ?? b.id ?? 0) - (a.refuelingId ?? a.id ?? 0);

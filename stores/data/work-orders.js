@@ -1,3 +1,12 @@
+import { get as leer } from 'svelte/store';
+import { ordenesVista } from '../ordenesVista.js';
+
+/** Filtro de la vista elegida; un servidor anterior lo ignora y manda todas. */
+const filtroVista = (key) => {
+    const v = leer(ordenesVista)[key];
+    return v ? `&ejecutada=${v}` : '';
+};
+
 /**
  * `self` es una referencia al objeto final de acciones (ver stores/data.js) — se
  * necesita porque create*WorkOrder llama a su propio fetch* hermano para refrescar
@@ -6,7 +15,11 @@
 export function createWorkOrderActions({ get, subscribe, fetchPaginated, fetchWithAuth, self }) {
     return {
         // Órdenes de Trabajo
-        fetchWorkOrders: (page = 0, size = 20) => fetchPaginated('workOrders', 'order/all', page, size, { loadingKey: 'isLoadingWorkOrders', errorKey: 'errorWorkOrders' }),
+        fetchWorkOrders: (page = 0, size = 20, silencioso = false) => fetchPaginated('workOrders', 'order/all', page, size, { extraQuery: filtroVista('workOrders'), loadingKey: 'isLoadingWorkOrders', errorKey: 'errorWorkOrders', silencioso }),
+        /** Órdenes de flota por ejecutar y completadas, por módulo: [{ modulo, porEjecutar, completadas }]. */
+        fetchConteosOrdenes: () => fetchWithAuth('order/conteos'),
+        /** Lo que está mal en todo el sistema y todavía no tiene orden (máquinas, vehículos, motos y estaciones). */
+        fetchPendientesOrden: () => fetchWithAuth('order/pendientes'),
         createWorkOrder: async (newWorkOrder) => {
             await fetchWithAuth('order', { method: 'POST', body: JSON.stringify(newWorkOrder) });
             const currentState = get({ subscribe });
@@ -16,10 +29,10 @@ export function createWorkOrderActions({ get, subscribe, fetchPaginated, fetchWi
         // soloMotos: null/undefined = sin filtrar, true = solo motos, false = excluye motos.
         // El filtro se resuelve en el backend (antes de paginar); true guarda en
         // `motoWorkOrders`, null/false guardan en `vehicleWorkOrders`.
-        fetchVehicleWorkOrders: (page = 0, size = 20, soloMotos = null) => {
+        fetchVehicleWorkOrders: (page = 0, size = 20, soloMotos = null, silencioso = false) => {
             const key = soloMotos === true ? 'motoWorkOrders' : 'vehicleWorkOrders';
-            const extraQuery = soloMotos === null ? '' : `&soloMotos=${soloMotos}`;
-            return fetchPaginated(key, 'order/vehicle/all', page, size, { extraQuery });
+            const extraQuery = soloMotos === null ? '' : `&soloMotos=${soloMotos}${filtroVista(key)}`;
+            return fetchPaginated(key, 'order/vehicle/all', page, size, { extraQuery, silencioso });
         },
         // No refresca vehicleWorkOrders tras crear: esta acción se dispara desde
         // Inspecciones de Vehículos (no desde WorkOrdersTabbed), y un refresco sin

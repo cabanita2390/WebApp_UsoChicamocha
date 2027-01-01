@@ -9,6 +9,7 @@ vi.mock('../../stores/data.js', () => ({
     subscribe: vi.fn(),
     fetchWorkOrders: vi.fn(),
     executeWorkOrder: vi.fn(),
+    fetchConteosOrdenes: vi.fn(),
   },
 }));
 
@@ -19,6 +20,9 @@ vi.mock('../../stores/ui.js', () => ({
 
 import { data } from '../../stores/data.js';
 import { addNotification } from '../../stores/ui.js';
+import { get } from 'svelte/store';
+import { ordenesVista } from '../../stores/ordenesVista.js';
+import { workOrderColumns } from '../../config/table-definitions.js';
 
 const ORDEN = {
   machine: { name: 'Retroexcavadora', model: 'CAT 320' },
@@ -151,5 +155,37 @@ describe('WorkOrderManagement', () => {
     await fireEvent.change(screen.getByDisplayValue('Mostrar 20'), { target: { value: '50' } });
 
     expect(data.fetchWorkOrders).toHaveBeenCalledWith(0, 50);
+  });
+
+  it('abre en lo que falta por ejecutar, con los números de cada vista, y al cambiar de vista vuelve a pedir', async () => {
+    data.fetchConteosOrdenes.mockResolvedValue([{ modulo: 'MOTO', porEjecutar: 9, completadas: 9 }, { modulo: 'MAQUINARIA', porEjecutar: 2, completadas: 5 }]);
+    render(WorkOrderManagement);
+    expect((await screen.findByRole('button', { name: 'Por ejecutar 2' })).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/No hay órdenes por ejecutar/)).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Completadas 5' }));
+    expect(get(ordenesVista).workOrders).toBe('true');
+    expect(data.fetchWorkOrders).toHaveBeenCalledTimes(1);
+    ordenesVista.update((v) => ({ ...v, workOrders: 'false' }));
+  });
+
+  it('las columnas dicen lo mismo que en Estaciones: estado, condición y fecha', () => {
+    const fila = { machine: { name: 'Retro', model: null }, order: { status: 'Pending', date: '2026-12-28T23:30:00', description: 'Inspección|Frenos|Malo|Cambiar pastas|Taller', hoursSpent: 2, minutesSpent: 5 } };
+    const col = (id) => workOrderColumns.find((c) => c.id === `mo_${id}`);
+    expect(col('status').meta.getBadge(fila)).toEqual({ label: 'Por ejecutar', color: 'yellow' });
+    expect(col('condicion').meta.getBadge(fila)).toEqual({ label: 'Malo', color: 'red' });
+    expect(['activo', 'sector', 'detalle', 'asignado_a', 'fecha'].map((c) => col(c).accessorFn(fila)))
+      .toEqual(['Retro', 'Frenos', 'Cambiar pastas', 'Taller', '28/12/2026']);
+  });
+
+  it('el detalle trae lo que no cabe en la lista y desde ahí se ejecuta', async () => {
+    mockDataStore.workOrders.data = [{ ...ORDEN, order: { ...ORDEN.order, assignerUser: { fullName: 'Ana Ruiz' }, maintenanceType: 'MECANICO' } }];
+    render(WorkOrderManagement);
+    expect(screen.queryByText('Ana Ruiz')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Ver detalle' }));
+    expect(screen.getByRole('dialog', { name: 'Detalle de la orden' }).textContent).toMatch(/OT-0007.*Mecánico.*Ana Ruiz/s);
+    await fireEvent.click(screen.getByRole('button', { name: 'Ejecutar esta orden' }));
+    expect(screen.queryByRole('dialog', { name: 'Detalle de la orden' })).toBeNull();
+    expect(screen.getByText('Ejecutar Orden de Trabajo')).toBeTruthy();
   });
 });

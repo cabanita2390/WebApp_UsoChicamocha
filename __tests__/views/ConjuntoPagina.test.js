@@ -325,7 +325,7 @@ describe('Página de un conjunto', () => {
       elementos: [{ id: 80, nombre: 'Piloto', provisional: false, tipoEquipoId: 9, repuestos: [] }] };
     substationAdmin.listarConjuntos.mockResolvedValue([valvulas, TRANSFORMADOR]);
     abrir('46', 'seccion=partes');
-    await screen.findByText('Vienen de tipos de equipo');
+    await screen.findByRole('group', { name: 'Vienen de tipos de equipo' });
     expect(screen.queryByText('Sin elementos: el técnico no tendrá qué marcar')).toBeNull();
   });
 
@@ -475,17 +475,24 @@ describe('Página de un conjunto', () => {
   it('los elementos que vienen de tipos salen aparte, de solo lectura, y no se mandan al guardar', async () => {
     const CON_TIPO = { ...MOTORES, elementos: [
       ...MOTORES.elementos,
-      { id: 80, nombre: 'Rodamientos', tipoEquipoId: 9, tipoComponenteId: 5, repuestos: [], medidas: [] },
+      { id: 80, nombre: 'Rodamientos', tipoEquipoId: 9, tipoComponenteId: 5, repuestos: [{ id: 1, nombre: '6313-C3' }], medidas: [{ id: 2, nombre: 'Temperatura' }] },
       { id: 81, nombre: 'Bobinado', tipoEquipoId: 9, tipoComponenteId: 6, repuestos: [], medidas: [] }] };
     substationAdmin.listarConjuntos.mockResolvedValue([CON_TIPO, TRANSFORMADOR]);
+    substationAdmin.listarEquipos.mockResolvedValue([{ ...EQUIPOS[0], tipoEquipoId: 9 }, ...EQUIPOS.slice(1)]);
     substationAdmin.guardarElementosConjunto.mockResolvedValue({ ...MOTORES, version: 4 });
     abrir('40', 'seccion=partes');
     await screen.findByText('Elementos y repuestos', { selector: '.sec-titulo' });
     expect(substationAdmin.listarConjuntos).toHaveBeenCalledWith({ conTipos: true });
     const grupo = screen.getByRole('group', { name: 'Vienen de tipos de equipo' });
-    expect(grupo.textContent).toContain('Motor WEG');
-    expect(grupo.textContent).toContain('Rodamientos · Bobinado');
-    await fireEvent.click(screen.getByRole('button', { name: /Motor WEG →/ }));
+    // En listado, como los propios: una fila por elemento con lo que se mide y sus piezas.
+    const filas = within(within(grupo).getByRole('table', { name: 'Elementos de Motor WEG' })).getAllByRole('row').map((r) => r.textContent.replace(/\s+/g, ' '));
+    expect(filas).toHaveLength(3);
+    expect(filas[1]).toMatch(/Rodamientos.*Temperatura.*6313-C3/);
+    expect(grupo.textContent).toContain('1 equipo · 2 elementos');
+    // Dice a quién le llega cada lista.
+    expect(screen.getByText(/1 equipo de «Motores» con tipo y 2 sin tipo/)).toBeTruthy();
+    expect(screen.getAllByText('Solo a equipos sin tipo')).toHaveLength(2);
+    await fireEvent.click(screen.getByRole('button', { name: 'Editar el tipo Motor WEG' }));
     expect(push).toHaveBeenCalledWith('/subestaciones/configuracion/tipo-equipo/9');
     // Los de tipo no son filas editables.
     expect(screen.queryByDisplayValue('Rodamientos')).toBeNull();

@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 vi.mock('../../stores/substationAdmin.js', () => ({
   substationAdmin: {
     resumenBorrador: vi.fn(),
     publicar: vi.fn(),
+    solicitarPublicacion: vi.fn(),
+    responderSolicitud: vi.fn(),
   },
 }));
 
@@ -40,5 +42,30 @@ describe('PublicarModal', () => {
     });
     render(PublicarModal, { props: { anio: 2026, anioActual: 2026 } });
     expect(await screen.findByText(/\+1 · Sin mes · Muros/)).toBeTruthy();
+  });
+
+  it('pedir aprobación exige decir por qué', async () => {
+    substationAdmin.solicitarPublicacion.mockResolvedValue({ id: 1 });
+    render(PublicarModal, { props: { anio: 2026, anioActual: 2026, modo: 'solicitar', esModificacion: true } });
+    await screen.findByText(/Muros/);
+    const boton = screen.getByRole('button', { name: 'Pedir aprobación' });
+    expect(boton.disabled).toBe(true);
+    await fireEvent.input(screen.getByRole('textbox'), { target: { value: ' Bomba en reparación ' } });
+    expect(boton.disabled).toBe(false);
+    await fireEvent.click(boton);
+    expect(substationAdmin.solicitarPublicacion).toHaveBeenCalledWith(2026, 'Bomba en reparación');
+  });
+
+  it('el administrador aprueba sin comentario, pero para no aprobar dice por qué', async () => {
+    substationAdmin.responderSolicitud.mockResolvedValue({});
+    const solicitud = { id: 7, solicitadaPor: 'Laura', comentario: 'Cambio de turno' };
+    render(PublicarModal, { props: { anio: 2026, anioActual: 2026, modo: 'responder', solicitud } });
+    await screen.findByText(/Muros/);
+    expect(screen.getByText('Cambio de turno')).toBeTruthy();
+    await fireEvent.click(screen.getByText('No aprobar…'));
+    expect(screen.getByRole('button', { name: 'No aprobar' }).disabled).toBe(true);
+    await fireEvent.click(screen.getByText('Volver'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Aprobar y publicar' }));
+    await waitFor(() => expect(substationAdmin.responderSolicitud).toHaveBeenCalledWith(7, 'aprobar', null));
   });
 });

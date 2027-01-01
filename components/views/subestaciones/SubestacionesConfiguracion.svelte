@@ -26,7 +26,7 @@
   import OrganizacionConfig from "./config/OrganizacionConfig.svelte";
   import EsperaDisciplinas from "./EsperaDisciplinas.svelte";
   import { disciplinas, cargarDisciplinas } from "../../../stores/disciplinas.js";
-  import { PESTANAS, pestanaVigente, filasDisciplinas, rutaDisciplina, rutaEstacion, rutaTipoEquipo, rutaPorRevisar } from "../../../utils/configuracion.js";
+  import { PESTANAS, pestanaVigente, nombresPorLinea, filasDisciplinas, rutaDisciplina, rutaEstacion, rutaTipoEquipo, rutaPorRevisar } from "../../../utils/configuracion.js";
   import { avisoPorRevisar } from "../../../utils/porRevisar.js";
   import { resumenPorEstacion } from "../../../utils/equipoPagina.js";
 
@@ -181,7 +181,7 @@
     {:else if errorCarga}
       <ErrorCarga que="la configuración" mensaje={errorCarga} on:reintentar={reintentar} />
     {:else if $configuracionTab === "est"}
-      <EstacionesTabla {estaciones} resumen={resumenEstaciones}
+      <EstacionesTabla {estaciones} resumen={resumenEstaciones} disciplinasPorLinea={nombresPorLinea($disciplinas, conjuntos)}
         on:nueva={() => push(rutaEstacion("nuevo"))}
         on:editar={(e) => push(rutaEstacion(e.detail.id))} />
     {:else if $configuracionTab === "disc"}

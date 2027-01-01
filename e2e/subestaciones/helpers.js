@@ -31,6 +31,12 @@ export async function apiGet(request, jwt, path, params) {
   return r.json();
 }
 
+/** La lista única de órdenes de estación: Órdenes de Trabajo › Estaciones. */
+export async function irAOrdenes(page) {
+  await page.goto("/#/work-orders");
+  await page.getByRole("tab", { name: "Estaciones" }).click();
+}
+
 /** Abre Estaciones de Bombeo en una pestaña del TabPanel. */
 export async function irAEstaciones(page, pestana) {
   await page.goto("/#/subestaciones");

@@ -13,7 +13,7 @@ export const ejecucionCambio = writable(null);
  * recarga una sola vez. Devuelve la función para cancelar (usar en onDestroy).
  */
 export function alCambiarEjecuciones(recargar, espera = 800) {
-    return escuchar(ejecucionCambio, recargar, espera);
+    return escuchar([ejecucionCambio], recargar, espera);
 }
 
 /**
@@ -24,23 +24,21 @@ export const ordenCambio = writable(null);
 
 /** Igual que alCambiarEjecuciones, para las órdenes de trabajo. */
 export function alCambiarOrdenes(recargar, espera = 800) {
-    return escuchar(ordenCambio, recargar, espera);
+    return escuchar([ordenCambio], recargar, espera);
 }
 
-function escuchar(store, recargar, espera) {
-    let primero = true;
+/** Una sola recarga por ráfaga, aunque los avisos lleguen de varios stores. */
+export function escuchar(stores, recargar, espera) {
+    let listo = false;
     let timer = null;
-    const cancelar = store.subscribe((evento) => {
-        if (primero) {
-            primero = false;
-            return;
-        }
-        if (!evento) return;
+    const cancelar = stores.map((store) => store.subscribe((evento) => {
+        if (!listo || !evento) return;
         clearTimeout(timer);
         timer = setTimeout(() => recargar(evento), espera);
-    });
+    }));
+    listo = true;
     return () => {
         clearTimeout(timer);
-        cancelar();
+        cancelar.forEach((c) => c());
     };
 }

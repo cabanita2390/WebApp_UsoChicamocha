@@ -15,6 +15,7 @@
   import { disciplinaLabel } from "../../../../stores/disciplinas.js";
   import Loader from "../../../shared/Loader.svelte";
   import BotonExcel from "../../../shared/BotonExcel.svelte";
+  import PieTabla from "../config/PieTabla.svelte";
   import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
 
   export let equipoId;
@@ -41,6 +42,17 @@
   // Elementos: el abierto muestra su historia.
   let elementoAbierto = null;
 
+  // Elementos, historia del elemento abierto y repuestos llegan completos: se paginan aquí.
+  let pagElementos = 0;
+  let tamElementos = TAMANO;
+  let pagHistoria = 0;
+  let tamHistoria = TAMANO;
+  let pagRepuestos = 0;
+  let tamRepuestos = TAMANO;
+  const parte = (lista, p, tam) => lista.slice(p * tam, (p + 1) * tam);
+  $: (pagElementos, tamElementos), (elementoAbierto = null);
+  $: elementoAbierto, (pagHistoria = 0);
+
   // Detalle de una visita («Ver registro»): el modal de ejecución que ya existe, encima.
   let ejecucion = null;
   let ejecucionCargando = false;
@@ -53,6 +65,8 @@
     error = "";
     elementoAbierto = null;
     pagina = 0;
+    pagElementos = 0;
+    pagRepuestos = 0;
     try {
       const [h, v] = await Promise.all([
         substationAdmin.hojaVidaEquipo(equipoId, disciplina, anio),
@@ -287,7 +301,7 @@
             <colgroup><col style="width:24%" />{#if conEstado}<col style="width:100px" />{/if}<col style="width:110px" /><col style="width:110px" /><col /><col style="width:20%" /></colgroup>
             <thead><tr><th>Elemento</th>{#if conEstado}<th>Estado</th>{/if}<th>Veces en {anio}</th><th>Última vez</th><th>Lo último que anotaron</th><th>Repuestos</th></tr></thead>
             <tbody>
-              {#each hv.elementos as el (el.elementoId)}
+              {#each parte(hv.elementos, pagElementos, tamElementos) as el (el.elementoId)}
                 <tr class:abierta={elementoAbierto === el.elementoId}>
                   <td>
                     {#if el.historia.length}
@@ -314,7 +328,7 @@
                       <table class="tabla interna">
                         <thead><tr><th>Fecha</th><th>Visita</th>{#if conEstado}<th>Estado</th>{/if}<th>Lo que anotó</th><th>Repuesto</th><th>Quién</th></tr></thead>
                         <tbody>
-                          {#each el.historia as x}
+                          {#each parte(el.historia, pagHistoria, tamHistoria) as x}
                             <tr>
                               <td class="fuerte">{fechaCorta(x.fecha)}</td>
                               <td><button class="enlace" on:click={() => abrirVisita(x.ejecucionId)}>{x.origen}</button></td>
@@ -326,18 +340,21 @@
                           {/each}
                         </tbody>
                       </table>
+                      <PieTabla bind:pagina={pagHistoria} bind:tam={tamHistoria} total={el.historia.length} />
                     </td>
                   </tr>
                 {/if}
               {/each}
             </tbody>
           </table>
+          <PieTabla bind:pagina={pagElementos} bind:tam={tamElementos} total={hv.elementos.length} />
         {:else if pestana === "repuestos"}
           <p class="intro">Lo que se cambió en cada visita. El próximo cambio sale de la vida útil configurada para ese repuesto.</p>
-          <table class="tabla">
+          <table class="tabla repuestos">
+            <colgroup><col style="width:104px" /><col /><col style="width:17%" /><col style="width:84px" /><col style="width:112px" /><col style="width:122px" /><col style="width:178px" /><col style="width:124px" /></colgroup>
             <thead><tr><th>Fecha</th><th>Repuesto</th><th>Elemento</th><th>Cantidad</th><th>Cambiar cada</th><th>Próximo cambio</th><th>Estado</th><th>Visita</th></tr></thead>
             <tbody>
-              {#each hv.repuestos as r}
+              {#each parte(hv.repuestos, pagRepuestos, tamRepuestos) as r}
                 <tr>
                   <td class="fuerte">{fechaCorta(r.fecha)}</td>
                   <td class="fuerte">{r.repuesto}{#if r.porRevisar}<span class="sub-badge warn por-revisar" title="Lo escribió un operario con «Otro»; falta revisarlo en Configuración">Por revisar</span>{/if}</td>
@@ -353,16 +370,17 @@
               {/each}
             </tbody>
           </table>
+          <PieTabla bind:pagina={pagRepuestos} bind:tam={tamRepuestos} total={hv.repuestos.length} />
         {:else}
           <div class="datos">
             <div class="bloque">
-              <h3>Ficha técnica <span class="gris">· opcional, se llena en Configuración › Equipos</span></h3>
+              <h3>Ficha técnica <span class="gris">· opcional, se llena en la página del equipo (Configuración › Disciplinas)</span></h3>
               {#if tieneFicha}
                 <table class="pares"><tbody>
                   {#each ficha as [k, v]}<tr><td>{k}</td><td>{v ?? "—"}</td></tr>{/each}
                 </tbody></table>
               {:else}
-                <p class="sin-ficha">Sin ficha técnica. Si hace falta (marca, potencia, serie…), se agrega en Configuración › Equipos.</p>
+                <p class="sin-ficha">Sin ficha técnica. Si hace falta (marca, potencia, serie…), se agrega en la página del equipo (Configuración › Disciplinas).</p>
               {/if}
             </div>
             <div class="bloque">
@@ -593,6 +611,10 @@
     vertical-align: top;
     line-height: 1.4;
     overflow-wrap: anywhere;
+  }
+  /* La etiqueta de estado parte en dos líneas antes que montarse sobre «Visita». */
+  .repuestos .sub-badge {
+    white-space: normal;
   }
   .tabla.interna {
     table-layout: auto;

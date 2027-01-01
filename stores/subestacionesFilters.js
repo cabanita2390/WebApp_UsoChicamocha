@@ -42,5 +42,5 @@ export const detalleActividadId = writable(null);
 // "" = todas (el módulo ya tiene catálogo para Civil, Eléctrico y Electromecánico).
 export const disciplinaFiltro = writable('');
 
-// Orden de trabajo que abre la pestaña Órdenes de trabajo (desde el detalle de un hallazgo). null = la lista.
+// Orden que abre Órdenes de Trabajo › Estaciones (desde el detalle de un hallazgo). null = la lista.
 export const ordenDetalleId = writable(null);

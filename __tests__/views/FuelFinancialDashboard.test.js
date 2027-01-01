@@ -59,9 +59,7 @@ const mockDashboard = {
   totalTanqueosBomba: 200000,
   galonesPorTipo: [{ fuelTypeId: 1, cantidad: 45.5 }, { fuelTypeId: 4, cantidad: 12.3 }],
   gastoPorTipo: [{ fuelTypeId: 1, monto: 900000 }],
-  // Solo 30 de los 45,5 galones totales del tipo 1 fueron en BOMBA — el resto fue
-  // ALMACEN (sin costo). El precio/unidad debe usar este valor, no el total.
-  galonesBombaPorTipo: [{ fuelTypeId: 1, cantidad: 30 }],
+  precioPorTipo: [{ fuelTypeId: 1, precio: 30000 }],
   discrepancias: 2,
   alertasRendimiento: 3,
   precioPromedioGalonComprado: 10000,
@@ -127,8 +125,7 @@ describe('FuelFinancialDashboard', () => {
     expect(screen.getAllByText('Combustible').length).toBeGreaterThan(0);
     // Cantidad mostrada sigue siendo el total (bomba+almacén): 45,5 gal.
     expect(screen.getByText(/45,5\s?gal/)).toBeTruthy();
-    // Precio/unidad = gasto (900.000) ÷ SOLO galones de bomba (30) = 30.000/gal —
-    // no ÷ 45,5 (el total), que diluiría el precio con galones de almacén sin costo.
+    // El precio llega calculado del servidor; la web no divide gasto por cantidad.
     expect(screen.getByText(/30[.,]000\/gal/)).toBeTruthy();
   });
 
@@ -223,6 +220,23 @@ describe('FuelFinancialDashboard', () => {
     for (const ts of timestamps) {
       expect(Number.isNaN(new Date(ts).getTime())).toBe(false);
     }
+    // Junio cae en el 1 de junio local, no en el 31 de mayo.
+    expect(timestamps[0]).toBe(new Date(2026, 5, 1).getTime());
+  });
+
+  it('el gas tiene su propia gráfica en m³, solo si se usó', () => {
+    const { unmount } = render(FuelFinancialDashboard);
+    expect(screen.queryByText('Consumo mensual de gas (m³)')).toBeNull();
+    unmount();
+    data.subscribe.mockImplementation((callback) => {
+      callback({
+        fuelDashboard: mockDashboard, fuelTypes: [], fuelBudgetProjection: [], isLoading: false,
+        fuelTrend: [{ mes: '2026-07-01', gastoNeto: 1, galonesTotal: 25, m3Total: 12 }],
+      });
+      return () => {};
+    });
+    render(FuelFinancialDashboard);
+    expect(screen.getByText('Consumo mensual de gas (m³)')).toBeTruthy();
   });
 
   it('"Limpiar filtro" vuelve al rango por defecto (mes actual → hoy) y refiltra', async () => {

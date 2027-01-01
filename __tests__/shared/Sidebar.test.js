@@ -12,7 +12,7 @@ const ADMIN_ITEM_TITLES = [
   'Panel principal — inspecciones pre-operativas',
   'Usuarios del sistema',
   'Inventario: Maquinaria · Vehículos · Motos',
-  'Órdenes de trabajo: Maquinaria · Vehículos · Motos',
+  'Órdenes de trabajo: Pendientes · Maquinaria · Vehículos · Motos · Estaciones',
   'Consolidado de aceites y estado: Maquinaria · Vehículos · Motos',
   'Marcas de aceite del catálogo compartido',
   'Tanqueo, suministro, dashboard financiero, almacén, rendimiento y distribución',
@@ -78,6 +78,30 @@ describe('Sidebar', () => {
         expect(screen.getByTitle(title)).toBeTruthy();
       }
       expect(container.querySelectorAll('.nav-item').length).toBe(ADMIN_ITEM_COUNT - 2);
+    });
+  });
+
+  describe('secciones y módulo actual', () => {
+    beforeEach(() => vi.resetModules());
+
+    const abrir = async (rol, ruta) => {
+      mockAuth(rol);
+      window.location.hash = `#${ruta}`;
+      const { default: Menu } = await import('../../components/shared/Sidebar.svelte');
+      const { container } = render(Menu);
+      const textos = (sel) => [...container.querySelectorAll(sel)].map((e) => e.textContent.trim());
+      return { secciones: textos('.section-header'), activos: textos('.nav-item.active'), actual: textos('[aria-current="page"]'), seccion: textos('.section-header.actual') };
+    };
+
+    it('agrupa los módulos y esconde Administración a quien no puede abrir nada de ella', async () => {
+      expect((await abrir('ADMIN', '/')).secciones).toEqual(['Inicio', 'Operación', 'Maquinaria y flota', 'Estaciones de Bombeo', 'Administración']);
+      vi.resetModules();
+      expect((await abrir('SUPERVISOR_OPERATIVO', '/')).secciones).not.toContain('Administración');
+    });
+
+    it('marca solo el módulo abierto, también en sus páginas internas', async () => {
+      const m = await abrir('ADMIN', '/subestaciones/configuracion/conjunto/3');
+      expect([m.activos, m.actual, m.seccion]).toEqual([['Configuración'], ['Configuración'], ['Estaciones de Bombeo']]);
     });
   });
 

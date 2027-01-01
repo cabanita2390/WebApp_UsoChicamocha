@@ -1,5 +1,5 @@
 /**
- * Página de un equipo (Configuración › Estaciones › Surba › Bomba 1): su ficha F18, su tipo de equipo y en qué
+ * Página de un equipo (Configuración › Electromecánico · Surba › Bomba 1): su ficha F18, su tipo de equipo y en qué
  * conjunto de cada disciplina lo revisan. El equipo se edita solo aquí; la estación y el conjunto lo muestran y
  * llevan a esta página. Funciones puras para probarlas sin la pantalla.
  */
@@ -56,20 +56,6 @@ export const quitadosDe = (e) => [...(e?.componentesQuitados ?? [])].map(Number)
 /** «Lo tiene» puesto o quitado para un componente. */
 export const conQuitado = (quitados, id, loTiene) =>
     (loTiene ? quitados.filter((q) => q !== id) : [...new Set([...quitados, id])]).sort((a, b) => a - b);
-
-/**
- * Los componentes del tipo que se ven en alguna disciplina, agrupados por disciplina (en el orden de `disciplinas`):
- * [{ codigo, nombre, componentes: [{ id, descripcion }] }]. Un componente en dos disciplinas sale en las dos.
- */
-export function componentesPorDisciplina(tipo, disciplinas) {
-    return disciplinas
-        .map((d) => ({
-            codigo: d.codigo,
-            nombre: d.nombre,
-            componentes: (tipo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo)).map((c) => ({ id: c.id, descripcion: c.descripcion })),
-        }))
-        .filter((g) => g.componentes.length);
-}
 
 /**
  * «3 Dónde aparece»: por cada disciplina con hoja de vida por equipo, el conjunto donde lo revisan ("" = no lo
@@ -246,18 +232,109 @@ export function tipoNoCuadra(tipo, rolPar) {
  * Lo que deja de preguntarse en las visitas al cambiar de tipo: los componentes del tipo anterior que no están (con
  * el mismo nombre y disciplina) en el nuevo. [{ codigo, nombre, componentes: ["Rodamientos", …] }], en el orden de
  * `disciplinas`.
+ *
+ * `suyos`: los conjuntos donde aparece el equipo (con sus elementos propios) y `rolPar`, su lugar en la línea. Con un
+ * tipo que tiene componentes en la disciplina, lo del conjunto deja de preguntarse (una sola fuente por equipo,
+ * CatalogoElementos.paraEquipo del backend): ponerle tipo a un equipo que no tenía también quita cosas, y se avisa.
  */
-export function loQueDejaDePreguntarse(antes, nuevo, disciplinas) {
-    if (!antes) return [];
+export function loQueDejaDePreguntarse(antes, nuevo, disciplinas, suyos = [], rolPar = null) {
     return (disciplinas ?? [])
         .map((d) => {
-            const quedan = new Set((nuevo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo)).map((c) => clave(c.descripcion)));
+            const conjunto = suyos.find((c) => c.disciplina === d.codigo);
+            const quedan = new Set(loQueSePregunta(nuevo, d.codigo, conjunto, rolPar).map(clave));
             return {
                 codigo: d.codigo,
                 nombre: d.nombre,
-                componentes: (antes.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(d.codigo) && !quedan.has(clave(c.descripcion)))
-                    .map((c) => c.descripcion),
+                componentes: loQueSePregunta(antes, d.codigo, conjunto, rolPar).filter((n) => !quedan.has(clave(n))),
             };
         })
         .filter((g) => g.componentes.length);
+}
+
+/** «Rodamientos del motor» y «Rodamientos de la bomba» son «rodamientos» (como CatalogoElementos.claveSinRol). */
+const claveSinRol = (t) => clave(t).replace(/ (del motor|de la bomba)$/, "");
+const deLosDos = (e) => !e.destino || e.destino === "AMBOS";
+
+/**
+ * Los elementos propios del conjunto que se le preguntan a un equipo (CatalogoElementos.propioValePara): sin componentes
+ * de su tipo ahí, todos los suyos; con ellos, solo lo que es de la línea y no de la máquina.
+ */
+function propiosQueValen(delTipo, conjunto, rolPar) {
+    const ya = new Set(delTipo.map(claveSinRol));
+    return (conjunto?.elementos ?? [])
+        .filter((e) => e.tipoEquipoId == null)
+        .filter((e) => !(conjunto.esPar && rolPar && !deLosDos(e) && e.destino !== rolPar))
+        .filter((e) => !delTipo.length || e.pasoPropio || e.piezaUnica || (conjunto.esPar && deLosDos(e) && !ya.has(claveSinRol(e.nombre))));
+}
+
+const componentesEn = (tipo, codigo) => (tipo?.componentes ?? []).filter((c) => (c.disciplinas ?? []).includes(codigo));
+
+/** Los nombres de lo que se le pregunta en una disciplina a un equipo de ese tipo en ese conjunto. */
+function loQueSePregunta(tipo, codigo, conjunto, rolPar) {
+    const delTipo = componentesEn(tipo, codigo).map((c) => c.descripcion);
+    const ya = new Set(delTipo.map(clave));
+    return [...delTipo, ...propiosQueValen(delTipo, conjunto, rolPar).map((e) => e.nombre).filter((n) => !ya.has(clave(n)))];
+}
+
+/**
+ * Las piezas de un equipo en un solo listado (28/12): primero los componentes de su tipo, después lo que se le pregunta
+ * del conjunto donde lo revisan y al final las piezas solo suyas (V78). `suyos` son los conjuntos del equipo y `propias`,
+ * sus piezas; si el tipo o el conjunto traen una con el mismo nombre que una suya, vale la suya (como en el servidor).
+ * [{ key, componenteId (null = no es del tipo), propia (la pieza solo suya o null), nombre, codigo, cantidad, donde: [«Eléctrico», «F18»], medidas, repuestos, conjunto }]
+ */
+export function piezasDelEquipo(tipo, disciplinas, suyos = [], rolPar = null, propias = []) {
+    const suyas = new Set((propias ?? []).map((p) => claveSinRol(p.descripcion)));
+    const nombres = (lista) => [...new Set((lista ?? []).map((x) => x.nombre).filter(Boolean))];
+    const delTipo = (tipo?.componentes ?? []).filter((c) => !suyas.has(claveSinRol(c.descripcion))).map((c) => {
+        const en = (disciplinas ?? []).filter((d) => (c.disciplinas ?? []).includes(d.codigo)).map((d) => d.nombre);
+        return {
+            key: `t${c.id}`, componenteId: c.id, propia: null, nombre: c.descripcion, codigo: c.codigo ?? "", cantidad: c.cantidad ?? "",
+            sePregunta: en.length > 0, donde: [...en, ...(c.saleEnF18 !== false ? ["F18"] : [])],
+            medidas: nombres(c.medidas), repuestos: nombres(c.repuestos), conjunto: "",
+        };
+    });
+    const delConjunto = (disciplinas ?? []).flatMap((d) => {
+        const conjunto = suyos.find((c) => c.disciplina === d.codigo);
+        return propiosQueValen(componentesEn(tipo, d.codigo).map((c) => c.descripcion), conjunto, rolPar).filter((e) => !suyas.has(claveSinRol(e.nombre))).map((e) => ({
+            key: `c${conjunto.id}-${e.id}`, componenteId: null, propia: null, nombre: e.nombre, codigo: "", cantidad: "",
+            sePregunta: true, donde: [d.nombre], medidas: nombres(e.medidas), repuestos: nombres(e.repuestos), conjunto: conjunto.nombre,
+        }));
+    });
+    const soloSuyas = (propias ?? []).map((c) => {
+        const en = (disciplinas ?? []).filter((d) => (c.disciplinas ?? []).includes(d.codigo) && suyos.some((x) => x.disciplina === d.codigo))
+            .map((d) => d.nombre);
+        return {
+            key: `p${c.id}`, componenteId: null, propia: c, nombre: c.descripcion, codigo: c.codigo ?? "", cantidad: c.cantidad ?? "",
+            sePregunta: en.length > 0, donde: [...en, ...(c.saleEnF18 !== false ? ["F18"] : [])],
+            medidas: nombres(c.medidas), repuestos: nombres(c.repuestos), conjunto: "",
+        };
+    });
+    return [...delTipo, ...delConjunto, ...soloSuyas];
+}
+
+/**
+ * A quién se le pregunta un elemento propio del conjunto cuando ahí hay equipos con tipo: "todos" (es de la línea: paso
+ * propio, pieza única o de los dos en un par), "algunos" (hay tipos que ya lo traen) o "sinTipo".
+ */
+export function aQuienSePregunta(elemento, { esPar = false, delTipo = [] } = {}) {
+    if (elemento.pasoPropio || elemento.piezaUnica) return "todos";
+    if (!esPar || !deLosDos(elemento)) return "sinTipo";
+    return delTipo.some((e) => claveSinRol(e.nombre) === claveSinRol(elemento.nombre)) ? "algunos" : "todos";
+}
+
+/**
+ * Los equipos activos del conjunto según de dónde salen sus preguntas: { porTipo: { [tipoId]: n }, conTipo, sinTipo }.
+ * Uno cuyo tipo no trae nada a este conjunto cuenta sin tipo: se le preguntan los elementos propios.
+ */
+export function equiposPorFuente(equipos, delTipo) {
+    const tiposAqui = new Set((delTipo ?? []).map((e) => e.tipoEquipoId));
+    const r = { porTipo: {}, conTipo: 0, sinTipo: 0 };
+    for (const e of (equipos ?? []).filter((x) => x.activo)) {
+        if (!tiposAqui.has(e.tipoEquipoId)) r.sinTipo += 1;
+        else {
+            r.conTipo += 1;
+            r.porTipo[e.tipoEquipoId] = (r.porTipo[e.tipoEquipoId] ?? 0) + 1;
+        }
+    }
+    return r;
 }

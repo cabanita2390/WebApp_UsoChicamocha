@@ -22,6 +22,30 @@ const soloBomba = {
 };
 
 describe('tarjetasDeVisita', () => {
+  it('la alineación del par sale una sola vez, en el grupo del motor y la bomba juntos; en otra línea, aparte', () => {
+    const alineacion = (equipoId, equipoNombre, subsistemaId, valor) => ({ id: 9, nombre: 'Alineación láser', conjuntoId: 60, equipoId,
+      equipoNombre, subsistemaId, esPar: true, intervenido: true, medidas: [{ nombre: 'Pata coja', valor }] });
+    const t = tarjetasDeVisita({
+      conjuntos: [{ id: 60, nombre: 'Conjunto Motor-Bomba' }],
+      elementos: [
+        { id: 1, nombre: 'Eje', conjuntoId: 60, equipoId: 10, equipoNombre: 'Motor 1', subsistemaId: 1, esPar: true, intervenido: true },
+        alineacion(10, 'Motor 1', 1, 'No'), alineacion(11, 'Bomba 1', 1, 'No'),
+        alineacion(12, 'Motor 2', 2, 'No'), alineacion(13, 'Bomba 2', 2, 'No'),
+      ],
+    });
+    expect(t.map((x) => [x.titulo, x.trabajados.map((f) => f.nombre)])).toEqual([
+      ['Motor 1', ['Eje']],
+      ['Motor 1 y Bomba 1', ['Alineación láser']],
+      ['Motor 2 y Bomba 2', ['Alineación láser']],
+    ]);
+  });
+
+  it('la misma temperatura en dos motores que no son un par no se junta', () => {
+    const m = (equipoId) => ({ id: 3, nombre: 'Temperatura', conjuntoId: 5, equipoId, equipoNombre: `Motor ${equipoId}`, intervenido: true,
+      medidas: [{ nombre: 'Temperatura', valor: '60' }] });
+    expect(tarjetasDeVisita({ conjuntos: [{ id: 5, nombre: 'Motores' }], elementos: [m(1), m(2)] }).map((x) => x.titulo)).toEqual(['Motor 1', 'Motor 2']);
+  });
+
   it('reúne por equipo lo marcado, el repuesto en la fila de su elemento y las horas en el encabezado', () => {
     const [bomba, motor] = tarjetasDeVisita(soloBomba);
     expect(bomba.titulo).toBe('Bomba 1');

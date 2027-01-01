@@ -3,7 +3,7 @@
 // backend real (no localStorage mock-token como app.spec.js) porque estos specs
 // validan el flujo completo UI -> API -> Postgres, no solo el render de la UI.
 
-export const PASSWORD = "QaFuel#2026";
+export const PASSWORD = process.env.E2E_PASSWORD ?? "QaFuel#2026";
 
 export const QA_USERS = {
   admin: { username: "qa.admin", role: "ADMIN" },

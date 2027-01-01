@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy } from "svelte";
+  import { onDestroy, createEventDispatcher } from "svelte";
   import { get } from "svelte/store";
   import { auth } from "../../../../stores/auth.js";
   import { substationAdmin } from "../../../../stores/substationAdmin.js";
@@ -27,6 +27,7 @@
     fechaHora,
     aniosParaSelector,
     mesCerrado,
+    textoCambios,
   } from "../../../../utils/cronograma.js";
   import Loader from "../../../shared/Loader.svelte";
   import SubToast from "../SubToast.svelte";
@@ -36,14 +37,28 @@
   import CeldaPanel from "./CeldaPanel.svelte";
   import AsignacionMasiva from "./AsignacionMasiva.svelte";
   import PublicarModal from "./PublicarModal.svelte";
+  import SemanasDelMes from "./SemanasDelMes.svelte";
+  import HistorialCronograma from "./HistorialCronograma.svelte";
+  import DescargaExcel from "../DescargaExcel.svelte";
   import FiltrosCronograma from "./FiltrosCronograma.svelte";
   import EjecucionPagina from "../ejecucion/EjecucionPagina.svelte";
+
+  /** solicitudes: se respondió una (la pestaña vuelve a contar las que esperan aprobación). */
+  const dispatch = createEventDispatcher();
 
   $: esAdmin = $auth?.currentUser?.role === "ADMIN";
   // Un año pasado se consulta, no se edita (el backend tampoco deja programarlo).
   $: soloLectura = anio < hoy.anioActual;
-  $: editable = esAdmin && !soloLectura;
-  $: if (soloLectura && modoEdicion) modoEdicion = false;
+  // El supervisor arma el borrador; mientras un administrador revisa su solicitud no lo puede cambiar (el back da 409).
+  $: puedeEditar = esAdmin || $auth?.currentUser?.role === "SUPERVISOR_OPERATIVO";
+  $: solicitud = cron?.solicitudPendiente ?? null;
+  $: rechazada = cron?.ultimaRechazada ?? null;
+  $: editable = puedeEditar && !soloLectura && (esAdmin || !solicitud);
+  // La sesión no guarda el id: si la pidió otro supervisor, el servidor responde 403 con el motivo.
+  $: puedeRetirar = !!solicitud && !esAdmin;
+  $: bloqueo = soloLectura ? "Año cerrado: solo consulta"
+    : solicitud && !esAdmin ? "Esperando aprobación: no se puede cambiar" : "Asignar: administrador o supervisor";
+  $: if (!editable && modoEdicion) modoEdicion = false;
 
   // La carga (estaciones, actividades, cronograma del año y años del selector) vive en un store.
   const carga = crearCargaCronograma({ anioPedido: get(cronogramaAnioInicial) });
@@ -102,6 +117,10 @@
   let celda = null;
   let masiva = null;
   let publicarAbierto = false;
+  let historialAbierto = false;
+  /** Mes de la vista «Por semanas». */
+  let mesSemanas = null;
+  $: mesSem = mesSemanas ?? (anio === hoy.anioActual ? hoy.mesActual : 1);
 
   inicio();
 
@@ -117,7 +136,7 @@
 
   // Escape sale de la vista ampliada (si no hay un panel o modal abierto, que se cierran primero).
   function onKeydown(e) {
-    if (e.key === "Escape" && $pantallaAmpliada && !celda && !masiva && !publicarAbierto && !filtrosAbierto) {
+    if (e.key === "Escape" && $pantallaAmpliada && !celda && !masiva && !publicarAbierto && !filtrosAbierto && !historialAbierto) {
       pantallaAmpliada.set(false);
     }
   }
@@ -132,8 +151,8 @@
   $: actividadesAsignables = actividades.filter((a) => a.activa);
   $: citas = cron?.citas ?? [];
   $: citasActivas = citas.filter((c) => estacionesPorId.get(c.estacionId)?.activa);
-  $: borrador = cron?.borrador ?? { altas: 0, bajas: 0 };
-  $: nCambios = borrador.altas + borrador.bajas;
+  $: borrador = cron?.borrador ?? { altas: 0, bajas: 0, semanas: 0 };
+  $: nCambios = borrador.altas + borrador.bajas + (borrador.semanas ?? 0);
   $: verSoloCambios = soloCambios && nCambios > 0;
   $: visibles = filtrarCitas(citas, { anio, hoy, filtros, soloCambios: verSoloCambios, estacionesPorId });
   // Con estado o actividad elegidos, las filas sin citas sobran.
@@ -252,17 +271,40 @@
     ejecutar(() => substationAdmin.quitar(e.detail.id), "Cambio guardado en borrador");
   }
 
+  function cambiarSemana(e) {
+    const { citaIds, semana } = e.detail;
+    ejecutar(() => substationAdmin.cambiarSemana(citaIds, semana),
+      `${citaIds.length === 1 ? "Cita" : `${citaIds.length} citas`} → ${semana ? `semana ${semana}` : "sin semana"} (borrador)`);
+  }
+
+  function retirarSolicitud() {
+    ejecutar(() => substationAdmin.responderSolicitud(solicitud.id, "retirar"), "Solicitud retirada · ya puede seguir editando el borrador");
+  }
+
+  async function solicitado() {
+    publicarAbierto = false;
+    await recargar();
+    flash("Solicitud enviada · los cambios llegan a los técnicos cuando un administrador la apruebe");
+  }
+
+  async function rechazado() {
+    publicarAbierto = false;
+    await recargar();
+    dispatch("solicitudes");
+    flash("No se aprobó · el supervisor verá el motivo y puede corregir el borrador");
+  }
+
   function restaurar(e) {
     ejecutar(() => substationAdmin.restaurar(e.detail.id));
   }
 
   async function asignarEnCelda(e) {
-    const { actividadId: act, meses, sinMes = false } = e.detail;
+    const { actividadId: act, meses, sinMes = false, semana = null } = e.detail;
     const estacionId = celda.estacionId;
     const existentes = new Set(citas.filter((c) => c.actividadId === act && c.estacionId === estacionId).map((c) => c.mes));
     const nuevos = (sinMes ? [null] : meses).filter((m) => !existentes.has(m));
     const r = await ejecutar(() =>
-      substationAdmin.asignar({ anio, actividadId: act, estacionIds: [estacionId], meses: sinMes ? [] : meses, ...(sinMes ? { sinMes } : {}) }),
+      substationAdmin.asignar({ anio, actividadId: act, estacionIds: [estacionId], meses: sinMes ? [] : meses, ...(sinMes ? { sinMes } : {}), ...(semana ? { semana } : {}) }),
     );
     if (!r) return;
     celda = null;
@@ -349,6 +391,7 @@
   async function publicado(e) {
     publicarAbierto = false;
     await recargar();
+    dispatch("solicitudes");
     const r = e.detail;
     flash(
       r.noAplicadas?.length
@@ -425,6 +468,7 @@
       <div class="sub-seg chico" role="group" aria-label="Filas">
         <button class:on={por === "est"} on:click={() => ((por = "est"), (celda = null))}>Por estación</button>
         <button class:on={por === "act"} on:click={() => ((por = "act"), (celda = null))}>Por actividad</button>
+        <button class:on={por === "sem"} on:click={() => ((por = "sem"), (celda = null), (modoEdicion = false))}>Por semanas</button>
       </div>
       <button class="sub-btn chico-btn filtros-btn" class:activos={nFiltros > 0} on:click={() => ((filtrosAbierto = true), (celda = null))}>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -439,16 +483,19 @@
         <span class="tag-borrador" title="Cambios sin publicar a móvil">BORRADOR · {nCambios} {nCambios === 1 ? "cambio" : "cambios"}</span>
       {/if}
       <span class="espacio"></span>
+      <!-- El administrador lo tiene siempre a la mano, también con cambios o una solicitud pendientes. -->
+      {#if esAdmin && !$pantallaAmpliada}<button class="sub-btn chico-btn" on:click={() => (historialAbierto = true)}>Ver historial</button>{/if}
+      {#if !$pantallaAmpliada}<DescargaExcel hoja="CRONOGRAMA" filtros={{ anio }} />{/if}
       {#if editable && !$pantallaAmpliada}
-        <button class="modo" class:on={modoEdicion} on:click={() => (modoEdicion = !modoEdicion)}>
+        {#if por !== "sem"}<button class="modo" class:on={modoEdicion} on:click={() => (modoEdicion = !modoEdicion)}>
           {modoEdicion ? "✓ Modo asignación" : "+ Asignar actividades"}
-        </button>
+        </button>{/if}
         <button class="sub-btn-primary" on:click={abrirMasiva}>Asignación masiva</button>
       {:else if !editable && !$pantallaAmpliada}
-        <span class="sub-locked" title="Requiere rol ADMIN">
+        <span class="sub-locked" title={bloqueo}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <rect x="3" y="7" width="10" height="7" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 015 0v2"></path>
-          </svg>Asignar · solo ADMIN
+          </svg>{bloqueo}
         </span>
       {/if}
     </div>
@@ -474,12 +521,32 @@
       </div>
     </div>
 
+    {#if solicitud && !$pantallaAmpliada}
+      <div class="solicitud" role="status">
+        <span class="tag espera">POR APROBAR</span>
+        <span class="borrador-txt">
+          <strong>{esAdmin ? `${solicitud.solicitadaPor} pide aprobar cambios` : "Los cambios esperan la aprobación de un administrador"}</strong>
+          <span class="gris2">({textoCambios(solicitud)} · {fechaHora(solicitud.solicitadaEn)}). Por qué: {solicitud.comentario}</span>
+        </span>
+        <div class="borrador-btns">
+          {#if esAdmin}<button class="sub-btn-primary" on:click={() => (publicarAbierto = true)}>Revisar y responder</button>
+          {:else if puedeRetirar}<button class="sub-btn chico-btn" disabled={ocupado} on:click={retirarSolicitud}>Retirar solicitud</button>{/if}
+        </div>
+      </div>
+    {:else if rechazada && !$pantallaAmpliada}
+      <div class="solicitud mala" role="status">
+        <span class="tag roja">NO APROBADO</span>
+        <span class="borrador-txt"><strong>{rechazada.respondidaPor ?? "Un administrador"} no aprobó los cambios:</strong> {rechazada.respuesta}
+          <span class="gris2">Corrija el borrador y vuelva a pedir la aprobación, o descártelo.</span></span>
+      </div>
+    {/if}
+
     {#if nCambios > 0 && !$pantallaAmpliada}
       <div class="borrador">
         <span class="tag">BORRADOR</span>
         <span class="borrador-txt">
           <strong>{nCambios} {nCambios === 1 ? "cambio" : "cambios"} sin publicar</strong>
-          <span class="gris2">(+{borrador.altas} nuevas · −{borrador.bajas} quitadas).
+          <span class="gris2">({textoCambios(borrador)}).
             {#if ultima}Los técnicos siguen viendo la versión publicada el {fechaHora(ultima.publicadoEn)}.{:else}Los técnicos todavía no ven nada de {anio}.{/if}</span>
         </span>
         <div class="borrador-btns">
@@ -490,9 +557,9 @@
             <span class="confirmar-txt">¿Descartar {nCambios} {nCambios === 1 ? "cambio" : "cambios"}? No se puede deshacer.</span>
             <button class="sub-btn chico-btn" disabled={ocupado} on:click={() => (confirmarDescarte = false)}>Cancelar</button>
             <button class="peligro" disabled={ocupado} on:click={descartar}>Sí, descartar</button>
-          {:else if editable}
+          {:else if editable && !solicitud}
             <button class="sub-btn chico-btn" disabled={ocupado} on:click={() => (confirmarDescarte = true)}>Descartar</button>
-            <button class="sub-btn-primary" on:click={() => (publicarAbierto = true)}>Revisar y publicar a móvil</button>
+            <button class="sub-btn-primary" on:click={() => (publicarAbierto = true)}>{cron?.necesitaAprobacion ? "Pedir aprobación" : "Revisar y publicar a móvil"}</button>
           {/if}
         </div>
       </div>
@@ -500,7 +567,8 @@
       <div class="publicado">
         <span class="punto"></span>
         <span>Publicado a móvil · {fechaHora(ultima.publicadoEn)} · sin cambios pendientes</span>
-        {#if cron.puedeDeshacer && editable}
+        {#if !esAdmin}<button class="historial" on:click={() => (historialAbierto = true)}>Ver historial</button>{/if}
+        {#if cron.puedeDeshacer && esAdmin && editable}
           {#if confirmarDeshacer}
             <span class="confirmar-txt">¿Deshacer la última publicación? Los técnicos dejarán de ver esos cambios en el móvil.</span>
             <button class="sub-btn chico-btn" disabled={ocupado} on:click={() => (confirmarDeshacer = false)}>Cancelar</button>
@@ -546,6 +614,11 @@
     {/if}
 
     <!-- Cada vista (por estación / por actividad) abre en tamaño Normal. -->
+    {#if por === "sem"}
+      <SemanasDelMes {anio} mes={mesSem} {hoy} citas={visibles.filter((c) => idsVisibles.has(c.estacionId))} {actividadesPorId} {estacionesPorId}
+        {editable} ocupado={ocupado || recargando} conFiltros={nFiltros > 0 || verSoloCambios}
+        on:mes={(e) => (mesSemanas = e.detail)} on:mover={cambiarSemana} />
+    {:else}
     {#key por}
       <CronogramaGrid
         bind:this={grilla}
@@ -562,7 +635,7 @@
         etiquetaFila={por === "act" ? "Actividad" : "Estación"}
         tituloFila={por === "act" ? "Ver esta actividad por estación" : null}
         conChips={vista === "act"}
-        normal={NORMAL[por]}
+        normal={NORMAL[por] ?? NORMAL.est}
         dosColumnas={por === "act"}
         actualizando={recargando || ocupado}
         vacio={mensajeVacio}
@@ -570,6 +643,7 @@
         on:fila={abrirFila}
       />
     {/key}
+    {/if}
 
     {#if filtrosAbierto}
       <FiltrosCronograma
@@ -594,6 +668,8 @@
           {anio}
           {hoy}
           esAdmin={editable}
+          {bloqueo}
+          on:semana={cambiarSemana}
           {ocupado}
           {actividadesPorId}
           {estacionesPorId}
@@ -625,8 +701,11 @@
     {/if}
 
     {#if publicarAbierto}
-      <PublicarModal {anio} anioActual={hoy.anioActual} on:close={() => (publicarAbierto = false)} on:publicado={publicado} />
+      <PublicarModal {anio} anioActual={hoy.anioActual} {solicitud} esModificacion={!!ultima}
+        modo={solicitud && esAdmin ? "responder" : cron?.necesitaAprobacion ? "solicitar" : "publicar"}
+        on:close={() => (publicarAbierto = false)} on:publicado={publicado} on:solicitado={solicitado} on:rechazado={rechazado} />
     {/if}
+    {#if historialAbierto}<HistorialCronograma {anio} on:close={() => (historialAbierto = false)} />{/if}
     {#if mostrarRegistro}
       <EjecucionPagina volverTexto="Volver al cronograma" ejecucion={registro} isLoading={registroCargando} on:close={() => (mostrarRegistro = false)} />
     {/if}
@@ -894,6 +973,37 @@
     height: 7px;
     border-radius: 50%;
     background: #006300;
+  }
+  .solicitud {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: #fdf8ec;
+    border: 1px solid #c98500;
+  }
+  .solicitud.mala {
+    background: #fdf4f4;
+    border-color: #d03b3b;
+  }
+  .tag.espera {
+    background: #8a5b00;
+  }
+  .tag.roja {
+    background: #d03b3b;
+  }
+  .historial {
+    all: unset;
+    cursor: pointer;
+    color: #1f5fae;
+    font-weight: 600;
+    margin-left: 8px;
+  }
+  .historial:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: 2px;
   }
   .deshacer {
     all: unset;

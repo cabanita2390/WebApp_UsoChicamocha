@@ -3,6 +3,7 @@ import {
     mesCerrado, estadoCita, estadoVisible, chip, filtrarCitas, filtrosVacios, filtrosActivos, recortarChips, capacidadCelda,
     altoParaChips, filasPorEstacion, filasPorActividad, totalesPorMes,
     mesesDePreset, paresAsignacion, fechaHora, aniosParaSelector, semaforoMes, porcentaje, nombreMes,
+    rangoSemana, citasPorSemana, textoCambios, historialDelAnio, detalleCambios,
 } from '../../utils/cronograma.js';
 
 const hoy = { anioActual: 2026, mesActual: 9 };
@@ -231,5 +232,52 @@ describe('utils/cronograma', () => {
             const f = { ...filtrosVacios(), meses: [3] };
             expect(filtrarCitas([sinMes(1, 1, 10), cita(2, 1, 10, 3)], { anio: 2026, hoy, filtros: f }).map((c) => c.id)).toEqual([2]);
         });
+    });
+
+    it('semanas del mes: la cuarta llega a fin de mes y las citas sin semana van aparte', () => {
+        expect(rangoSemana(2026, 2, 1)).toBe('1 al 7');
+        expect(rangoSemana(2026, 2, 4)).toBe('22 al 28');
+        expect(rangoSemana(2026, 12, 4)).toBe('22 al 31');
+        const cols = citasPorSemana([cita(1, 1, 10, 3, { semana: 2 }), cita(2, 1, 11, 3), cita(3, 1, 10, 4, { semana: 2 })], 3);
+        expect(cols.map((c) => [c.semana, c.citas.map((x) => x.id)])).toEqual([[1, []], [2, [1]], [3, []], [4, []], [null, [2]]]);
+    });
+
+    it('textoCambios e historial del año', () => {
+        expect(textoCambios({ altas: 1, bajas: 2, semanas: 1 })).toBe('1 cita nueva · 2 quitadas · 1 cambia de semana');
+        expect(textoCambios({})).toBe('Sin cambios');
+        const h = historialDelAnio(
+            [{ id: 1, publicadoEn: '2026-01-02T08:00:00', usuario: 'Ana', altas: 3, bajas: 0 }],
+            [{ id: 5, estado: 'RECHAZADA', solicitadaEn: '2026-03-01T08:00:00', solicitadaPor: 'Luis', respuesta: 'Falta', respondidaPor: 'Ana' },
+             { id: 6, estado: 'APROBADA', solicitadaEn: '2026-03-02T08:00:00' }],
+        );
+        expect(h.map((x) => [x.clave, x.titulo])).toEqual([['s5', 'No aprobada'], ['p1', 'Publicado']]);
+        expect(h[0].respuesta).toBe('Falta (Ana)');
+        expect(h[1].aprobacion).toBeNull();
+    });
+
+    it('detalle del historial: de dónde estaba a dónde pasó, agregada o quitada', () => {
+        const c = (tipo, mes, extra = {}) => ({ tipo, mes, estacionId: 1, estacionNombre: 'Ayalas', actividadId: 10, actividadNombre: 'Pintura', ...extra });
+        const textos = (lista) => detalleCambios(lista).map((d) => d.texto);
+        expect(textos([c('BAJA', 3, { semanaAntes: 2 }), c('ALTA', 4, { semana: 1 })])).toEqual(['pasó de marzo (semana 2) a abril (semana 1)']);
+        expect(textos([c('SEMANA', 5, { semanaAntes: null, semana: 3 })])).toEqual(['pasó de mayo (sin semana) a mayo (semana 3)']);
+        expect(textoCambios({ altas: 1, bajas: 2, detalle: detalleCambios([c('BAJA', 3), c('ALTA', 4), c('BAJA', 5, { estacionId: 2 })]) })).toBe('1 pasa a otro mes · 1 quitada');
+        // Otra estación u otra actividad no es la misma cita.
+        expect(textos([c('BAJA', 3), c('ALTA', 4, { estacionId: 2 })])).toEqual(['se quitó de marzo (sin semana)', 'se agregó en abril (sin semana)']);
+        // Con varias no se sabe cuál pasó a cuál.
+        expect(textos([c('BAJA', 3), c('ALTA', 4), c('ALTA', null)])).toEqual(['se quitó de marzo (sin semana)', 'se agregó en abril (sin semana)', 'se agregó en «Sin mes»']);
+        const h = historialDelAnio([{ id: 1, publicadoEn: '2026-01-02T08:00:00' }], [{ id: 1, estado: 'RECHAZADA', solicitadaEn: '2026-01-03T08:00:00' }],
+            [c('ALTA', 4, { publicacionId: 1 }), c('BAJA', 6, { solicitudId: 1 })]);
+        const p = (id) => ({ id, publicadoEn: `2026-01-0${id}T08:00:00` });
+        expect(historialDelAnio([p(2), p(1)], []).map((x) => x.sinMotivo)).toEqual([true, false]);
+        expect(h.map((x) => x.detalle.map((d) => d.tipo))).toEqual([['BAJA'], ['ALTA']]);
+    });
+
+    it('historial: la publicación que salió de una solicitud dice quién la pidió y quién la aprobó', () => {
+        const [p] = historialDelAnio(
+            [{ id: 9, publicadoEn: '2026-03-02T09:10:00', usuario: 'Ana', altas: 1, bajas: 0, comentario: 'Bomba 2 en reparación' }],
+            [{ id: 6, estado: 'APROBADA', solicitadaPor: 'Luis', solicitadaEn: '2026-03-02T08:00:00', respondidaPor: 'Ana', respondidaEn: '2026-03-02T09:10:00', publicacionId: 9 }],
+        );
+        expect(p.aprobacion).toBe('Lo pidió Luis el 02/03/2026 08:00 · Lo aprobó Ana el 02/03/2026 09:10');
+        expect(p.comentario).toBe('Bomba 2 en reparación');
     });
 });
