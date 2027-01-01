@@ -4,7 +4,7 @@ export const createConsolidadoColumns = (owner) => [
     {
         header: `Propiedad de ${owner}`,
         columns: [
-            { header: 'Máquina', accessorFn: row => row.machine.name, size: 200 },
+            { header: 'Máquina', accessorFn: row => row.machine?.name ?? 'N/A', size: 200 },
             { header: 'Horómetro Actual', accessorFn: row => row.currentData?.currentHourMeter ?? 'N/A', id: 'horometro_actual', size: 120 },
             { header: 'Fecha Lectura', accessorFn: row => formatDateTime(row.currentData?.lastUpdate), id: 'ultima_actualizacion', size: 150 },
         ]

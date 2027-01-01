@@ -21,7 +21,7 @@ export const dashboardColumns = [
 
     },
     {
-        accessorFn: (row) => [row.machine.name, row.machine.model, row.machine.numInterIdentification].filter(Boolean).join(' '),
+        accessorFn: (row) => [row.machine?.name, row.machine?.model, row.machine?.numInterIdentification].filter(Boolean).join(' '),
         id: "maquina",
         header: "MÁQUINA",
 
@@ -132,7 +132,7 @@ export const dashboardColumns = [
         meta: { isMultiline: true },
     },
     {
-        accessorFn: (row) => row.user.fullName,
+        accessorFn: (row) => row.user?.fullName ?? 'N/A', // un registro viejo sin usuario no puede tumbar la tabla
         id: "responsable",
         header: "Responsable",
 
