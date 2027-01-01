@@ -118,13 +118,16 @@ describe('CronogramaAnual', () => {
     substationAdmin.descartarBorrador.mockResolvedValue(null);
     render(CronogramaAnual);
 
-    await fireEvent.click(await screen.findByText('Descartar'));
+    const boton = await screen.findByText('Descartar');
+    // Si el reloj ya va en otro año que el del servidor, la carga inicial pide dos veces: se cuenta desde aquí.
+    const antes = substationAdmin.obtenerCronograma.mock.calls.length;
+    await fireEvent.click(boton);
     // Descartar no se puede deshacer: el primer clic solo pide confirmación.
     expect(substationAdmin.descartarBorrador).not.toHaveBeenCalled();
     expect(screen.getByText('¿Descartar 1 cambio? No se puede deshacer.')).toBeTruthy();
     await fireEvent.click(screen.getByText('Sí, descartar'));
     await waitFor(() => expect(substationAdmin.descartarBorrador).toHaveBeenCalledWith(2026));
-    await waitFor(() => expect(substationAdmin.obtenerCronograma).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(substationAdmin.obtenerCronograma).toHaveBeenCalledTimes(antes + 1));
   });
 
   it('"Deshacer última publicación" solo con puedeDeshacer', async () => {
