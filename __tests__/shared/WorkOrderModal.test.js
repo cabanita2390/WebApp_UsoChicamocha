@@ -405,4 +405,23 @@ describe('WorkOrderModal (assetType="vehicle")', () => {
     await fireEvent.click(screen.getByText('Aceptar'));
     expect(enviado).toHaveBeenCalledWith('Inspección|Sistema de Fugas|Óptimo|Pastillas / discos|Taller A/B');
   });
+
+  it('si el área ya tiene una orden sin ejecutar lo avisa y se puede crear de todas formas', async () => {
+    const enviado = vi.fn();
+    const { component } = render(WorkOrderModal, {
+      props: { rowData: mockVehicleRowData, columnDef: mockColumnDef, currentUser: 'Test User', assetType: 'vehicle' },
+    });
+    component.$on('createVehicleOrder', (e) => enviado(e.detail.confirmarDuplicada));
+    await fireEvent.input(screen.getByPlaceholderText('Nombre del técnico o equipo'), { target: { value: 'Pedro' } });
+    await fireEvent.click(screen.getByText('Crear Orden de Trabajo'));
+    await fireEvent.click(screen.getByText('Aceptar'));
+    expect(enviado).toHaveBeenLastCalledWith(undefined);
+    expect(screen.queryByText('Crear de todas formas')).toBeNull();
+
+    await component.$set({ avisoDuplicada: '«Luces» ya tiene la orden OT-VH-00001 sin ejecutar.' });
+    await tick();
+    expect(screen.getByRole('alert').textContent).toContain('OT-VH-00001');
+    await fireEvent.click(screen.getByText('Crear de todas formas'));
+    expect(enviado).toHaveBeenLastCalledWith(true);
+  });
 });

@@ -13,6 +13,9 @@
    */
   export let assetType = 'machine';
 
+  /** Aviso del servidor: esa área ya tiene una orden sin ejecutar. Con él, se puede «Crear de todas formas». */
+  export let avisoDuplicada = '';
+
   const dispatch = createEventDispatcher();
 
   // --- LÓGICA DE FECHA PARA EL EXTINTOR (solo aplica a máquinas) ---
@@ -101,7 +104,8 @@
   /** La orden guarda sus datos unidos con «|»: si alguien lo escribe, se correrían de campo. */
   const sinBarra = (texto) => texto.replace(/\|/g, '/').trim();
 
-  function confirmCreate() {
+  function confirmCreate(duplicada = false) {
+    const confirmar = duplicada === true ? { confirmarDuplicada: true } : {};
     if (assetType === 'vehicle') {
       const description = [
         'Inspección',
@@ -117,6 +121,7 @@
         orderType: workOrderForm.orderType || null,
         maintenanceType: workOrderForm.maintenanceType || null,
         maintenanceCategory: workOrderForm.maintenanceCategory || null,
+        ...confirmar,
       });
     } else {
       const inspectionType = rowData.isUnexpected ? 'Imprevisto' : 'Inspección';
@@ -134,10 +139,16 @@
         orderType: workOrderForm.orderType || null,
         maintenanceType: workOrderForm.maintenanceType || null,
         maintenanceCategory: workOrderForm.maintenanceCategory || null,
+        ...confirmar,
       });
     }
 
     showConfirmation = false;
+  }
+
+  function crearDeTodasFormas() {
+    faltaAsignado = !workOrderForm.asignadoA.trim();
+    if (!faltaAsignado) confirmCreate(true);
   }
 
   function cancelCreate() {
@@ -217,6 +228,12 @@
       </form>
     </div>
     
+    {#if avisoDuplicada}
+      <div class="duplicada" role="alert">
+        <span>{avisoDuplicada}</span>
+        <button type="button" class="btn-cancel" on:click={crearDeTodasFormas}>Crear de todas formas</button>
+      </div>
+    {/if}
     <div class="modal-footer">
       <button class="btn-cancel" on:click={onCancel}>Cancelar</button>
       <button class="btn-create" on:click={handleSubmit}>Crear Orden de Trabajo</button>
@@ -241,12 +258,14 @@
       </div>
       <div class="confirmation-buttons">
         <button class="btn-cancel" on:click={cancelCreate}>Cancelar</button>
-        <button class="btn-confirm" on:click={confirmCreate}>Aceptar</button>
+        <button class="btn-confirm" on:click={() => confirmCreate()}>Aceptar</button>
       </div>
     </div>
   </div>
 {/if}
 
 <style>
+  .duplicada { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 22px 14px; padding: 10px 14px; border-radius: 10px; background: #fff7e6; color: #7a4b00; }
+  .duplicada button { flex-shrink: 0; }
   .falta { font-size: 12px; color: #b42318; }
 </style>
