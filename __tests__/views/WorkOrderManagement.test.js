@@ -126,10 +126,7 @@ describe('WorkOrderManagement', () => {
 
     await ejecutarLaOrden();
 
-    await waitFor(() => expect(addNotification).toHaveBeenCalledTimes(1));
-    expect(addNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ text: 'Error al ejecutar la orden: sin conexión' })
-    );
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo ejecutar la orden: sin conexión');
 
     expect(screen.getByDisplayValue('Se cambiaron las pastas')).toBeTruthy();
     await fireEvent.click(await screen.findByText('Ejecutar y Completar Orden'));

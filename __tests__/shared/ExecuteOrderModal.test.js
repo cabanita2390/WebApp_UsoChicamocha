@@ -294,4 +294,14 @@ describe('ExecuteOrderModal', () => {
     await fireEvent.click(screen.getByText('Ejecutar y Completar Orden'));
     expect(enviado.mock.calls[0][0].sparePart).toMatchObject({ ref: 'R1 - R3', name: 'Filtro - Empaque', price: 15000 });
   });
+
+  it('no acepta horas con decimales: el servidor guardaría 1.5 como 1 hora', async () => {
+    render(ExecuteOrderModal, { props: { workOrder: mockWorkOrder } });
+    const boton = screen.getByText('Ejecutar y Completar Orden');
+    await setInputValue(screen.getByLabelText(/Descripción \/ Detalles/), 'Hecho');
+    await setInputValue(screen.getByLabelText(/Horas empleadas/), '1.5');
+    expect(boton.disabled).toBe(true);
+    await setInputValue(screen.getByLabelText(/Horas empleadas/), '1');
+    expect(boton.disabled).toBe(false);
+  });
 });

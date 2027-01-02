@@ -284,6 +284,10 @@ export const reportMotoColumns = [
     { header: 'KILOMETRAJE Actual', accessorFn: (row) => formatKm(row.kilometraje), id: 'moto_km', size: 96 },
     { header: `DOCUMENTACIÓN  SOAT`, accessorKey: 'checkSoat', size: 160, meta: { isStatus: true, isMultilineHeader: true } },
     { header: `DOCUMENTACIÓN  TECNICOMECÁNICA`, accessorKey: 'checkTecno', size: 160, meta: { isStatus: true, isMultilineHeader: true } },
+    // Estos títulos quedan en la orden: son los mismos de PendientesOrdenService en el servidor.
+    { header: 'Nivel de Aceite', accessorKey: 'nivelAceite', size: 90, meta: { isStatus: true } },
+    { header: 'Estado de Llantas', accessorKey: 'estadoLlantas', size: 90, meta: { isStatus: true } },
+    { header: 'Estado de Luces', accessorKey: 'lucesGeneral', size: 90, meta: { isStatus: true } },
     { header: 'Estado ACTUAL', accessorKey: 'estadoVisual', size: 130, meta: { isStatus: true } },
     {
         header: 'Presión llantas (PSI)',

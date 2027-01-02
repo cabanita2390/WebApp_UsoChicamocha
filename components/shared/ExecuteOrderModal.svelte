@@ -5,6 +5,8 @@
   export let workOrder = null;
   /** Se enlaza (bind): la ventana lo prende al enviar y la página lo apaga al terminar, para poder reintentar si falló. */
   export let isSubmitting = false;
+  /** Por qué no se pudo guardar: se lee aquí, porque la campana queda tapada por la ventana. */
+  export let error = "";
 
   const dispatch = createEventDispatcher();
 
@@ -32,8 +34,8 @@
         contractor: workOrder.labor?.contractor || "",
         observations: workOrder.labor?.observations || "",
       };
-      hoursSpent
-      minutesSpent
+      hoursSpent = undefined;
+      minutesSpent = undefined;
       description = "";
       spareParts = [{ id: 1, ref: "", name: "", quantity: 1, price: "", supplier: "" }];
       nextSparePartId = 2;
@@ -76,6 +78,8 @@
   }
 
   $: isFormValid =
+    // Media hora son 30 minutos: el servidor guarda enteros y «1.5» quedaba en 1 hora.
+    Number.isInteger(effectiveHours) && Number.isInteger(effectiveMinutes) &&
     effectiveHours >= 0 &&
     effectiveMinutes >= 0 && effectiveMinutes < 60 &&
     (effectiveHours > 0 || effectiveMinutes > 0) &&
@@ -331,6 +335,7 @@
       </form>
     </div>
 
+    {#if error}<div class="duplicada" role="alert"><span>{error}</span></div>{/if}
     <div class="modal-footer">
       <button class="btn-cancel" on:click={onCancel}>Cancelar</button>
       <button
