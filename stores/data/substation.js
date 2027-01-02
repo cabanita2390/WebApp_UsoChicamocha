@@ -31,6 +31,7 @@ export function createSubstationActions({ fetchWithAuth, fetchAll, fetchPaginate
             if (filtros.elementoId) params.set('elementoId', filtros.elementoId);
             if (filtros.disciplina) params.set('disciplina', filtros.disciplina);
             if (Array.isArray(filtros.seguimiento) && filtros.seguimiento.length) params.set('seguimiento', filtros.seguimiento.join(','));
+            if (filtros.buscar?.trim()) params.set('buscar', filtros.buscar.trim());
             if (filtros.conOrden != null) params.set('conOrden', filtros.conOrden);
             // Orden elegido en la tabla (`filtros.sort`, p. ej. ['estacion.nombre,asc']) y después
             // el de siempre: más reciente primero — sin esto Spring Data no aplica ningún orden

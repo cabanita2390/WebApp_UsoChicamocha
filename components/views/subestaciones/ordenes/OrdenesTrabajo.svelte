@@ -36,6 +36,8 @@
   let vista = "pendientes";
   let estacionId = "";
   let prioridad = "";
+  /** Texto del cuadro «Filtrar»: se busca en el servidor, en todas las páginas (también en los números de las vistas). */
+  let buscar = "";
   let pagina = 0;
   let pageSize = 20;
   /** Orden de la tabla (SortingState de TanStack); se aplica en el servidor. Vacío = las más recientes primero. */
@@ -55,6 +57,7 @@
     estacionId,
     prioridad,
     disciplina: $disciplinaFiltro,
+    buscar,
   };
   $: if (!$ordenDetalleId) cargar(filtros, pagina, sorting, pageSize);
 
@@ -200,7 +203,7 @@
       <ErrorCarga que="las órdenes de trabajo" mensaje={error} on:reintentar={() => cargar()} />
     {:else}
       <div class="table-card">
-        {#if !filas.length}
+        {#if !filas.length && !buscar}
           <p class="no-data">
             {vista === "pendientes" ? "No hay órdenes pendientes. Los hallazgos sin atender se ven en Ejecuciones y hallazgos." : "Ninguna orden para este filtro."}
           </p>
@@ -218,6 +221,10 @@
             manualSorting
             {sorting}
             on:sortChange={(e) => ((sorting = e.detail), (pagina = 0))}
+            manualFiltering
+            busqueda={buscar}
+            on:searchChange={(e) => ((buscar = e.detail), (pagina = 0))}
+            mensajeVacio={`Ninguna orden con «${buscar}» para este filtro.`}
             variant="modern"
             filaAccion="verDetalle"
           />
