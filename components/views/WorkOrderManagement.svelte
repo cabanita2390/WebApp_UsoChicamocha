@@ -11,6 +11,7 @@
   let showExecuteModal = false;
   let orderToExecute = null;
   let isExecuting = false;
+  let errorEjecutar = '';
 
 
   function pedir({ detail: { pagina, tam, silencioso } }) {
@@ -23,18 +24,20 @@
     const { type, data: orderData } = event.detail;
     if (type === 'execute') {
       orderToExecute = orderData;
+      errorEjecutar = '';
       showExecuteModal = true;
     }
   }
 
   async function handleExecuteOrder(event) {
+    errorEjecutar = '';
     try {
       await data.executeWorkOrder(event.detail);
       const orderNumber = orderToExecute.order.consecutive || '?????';
       addNotification({ id: Date.now(), text: `Orden ${orderNumber} ejecutada con éxito.` });
       showExecuteModal = false;
     } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al ejecutar la orden: ${e.message}` });
+      errorEjecutar = `No se pudo ejecutar la orden: ${e.message}`;
     } finally {
       isExecuting = false;
     }
@@ -48,6 +51,7 @@
   <ExecuteOrderModal
     workOrder={orderToExecute}
     bind:isSubmitting={isExecuting}
+    error={errorEjecutar}
     on:cancel={() => showExecuteModal = false}
     on:execute={handleExecuteOrder}
   />

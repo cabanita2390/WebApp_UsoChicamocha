@@ -216,9 +216,11 @@
 
   /** Lo que dijo el servidor cuando el área ya tiene una orden sin ejecutar (409): la ventana pide confirmar. */
   let avisoOrdenDuplicada = '';
+  let errorOrden = '';
 
   async function handleCreateWorkOrder(event) {
     avisoOrdenDuplicada = '';
+    errorOrden = '';
     ui.setSaving(true);
     try {
       await data.createWorkOrder(event.detail);
@@ -229,10 +231,7 @@
         return;
       }
       console.error("Error creating work order:", err);
-      addNotification({
-        id: Date.now(),
-        text: `Error al crear orden: ${err.message}`,
-      });
+      errorOrden = `No se pudo crear la orden: ${err.message}`;
     } finally {
       ui.setSaving(false);
     }
@@ -245,11 +244,13 @@
 
   function handleCancelWorkOrder() {
     avisoOrdenDuplicada = '';
+    errorOrden = '';
     ui.closeWorkOrderModal();
   }
 
   async function handleCreateVehicleWorkOrder(event) {
     avisoOrdenDuplicada = '';
+    errorOrden = '';
     ui.setSaving(true);
     try {
       await data.createVehicleWorkOrder(event.detail);
@@ -261,10 +262,7 @@
         return;
       }
       console.error("Error creating vehicle work order:", err);
-      addNotification({
-        id: Date.now(),
-        text: `Error al crear orden de vehículo: ${err.message}`,
-      });
+      errorOrden = `No se pudo crear la orden: ${err.message}`;
     } finally {
       ui.setSaving(false);
     }
@@ -272,6 +270,7 @@
 
   function handleCancelVehicleWorkOrder() {
     avisoOrdenDuplicada = '';
+    errorOrden = '';
     ui.closeVehicleWorkOrderModal();
   }
 
@@ -389,6 +388,7 @@
       columnDef={$ui.selectedColumnDef}
       currentUser={$auth.currentUser?.name}
       avisoDuplicada={avisoOrdenDuplicada}
+      error={errorOrden}
       on:createWorkOrder={handleCreateWorkOrder}
       on:cancel={handleCancelWorkOrder}
     />
@@ -401,6 +401,7 @@
       columnDef={$ui.selectedVehicleColumnDef}
       currentUser={$auth.currentUser?.name}
       avisoDuplicada={avisoOrdenDuplicada}
+      error={errorOrden}
       on:createVehicleOrder={handleCreateVehicleWorkOrder}
       on:cancel={handleCancelVehicleWorkOrder}
     />

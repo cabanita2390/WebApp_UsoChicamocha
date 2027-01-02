@@ -118,9 +118,7 @@ describe('VehicleOrderManagement', () => {
       const reintentar = await screen.findByText('Ejecutar y Completar Orden');
       expect(reintentar.disabled).toBe(false);
       expect(screen.getByDisplayValue('Aceite cambiado')).toBeTruthy();
-      expect(addNotification).toHaveBeenCalledWith(
-        expect.objectContaining({ text: 'Error al ejecutar orden: sin conexión' })
-      );
+      expect(screen.getByRole('alert').textContent).toBe('No se pudo ejecutar la orden: sin conexión');
       await fireEvent.click(reintentar);
 
       await waitFor(() => expect(screen.queryByText('Ejecutar Orden de Trabajo')).toBeNull());

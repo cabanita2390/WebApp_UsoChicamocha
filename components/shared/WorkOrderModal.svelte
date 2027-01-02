@@ -15,6 +15,8 @@
 
   /** Aviso del servidor: esa área ya tiene una orden sin ejecutar. Con él, se puede «Crear de todas formas». */
   export let avisoDuplicada = '';
+  /** Por qué no se pudo crear: se lee aquí, porque la campana queda tapada por la ventana. */
+  export let error = '';
 
   const dispatch = createEventDispatcher();
 
@@ -234,6 +236,7 @@
         <button type="button" class="btn-cancel" on:click={crearDeTodasFormas}>Crear de todas formas</button>
       </div>
     {/if}
+    {#if error}<div class="duplicada" role="alert"><span>{error}</span></div>{/if}
     <div class="modal-footer">
       <button class="btn-cancel" on:click={onCancel}>Cancelar</button>
       <button class="btn-create" on:click={handleSubmit}>Crear Orden de Trabajo</button>
@@ -265,7 +268,5 @@
 {/if}
 
 <style>
-  .duplicada { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 22px 14px; padding: 10px 14px; border-radius: 10px; background: #fff7e6; color: #7a4b00; }
-  .duplicada button { flex-shrink: 0; }
   .falta { font-size: 12px; color: #b42318; }
 </style>

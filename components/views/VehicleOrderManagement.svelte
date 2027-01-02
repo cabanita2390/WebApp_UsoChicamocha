@@ -13,6 +13,7 @@
 
   let selectedWorkOrder = null;
   let isExecuting = false;
+  let errorEjecutar = '';
 
   function pedir({ detail: { pagina = 0, tam = 20, silencioso } }) {
     if (silencioso) data.fetchVehicleWorkOrders(pagina, tam, soloMotos, true);
@@ -22,18 +23,20 @@
   function handleAction(event) {
     const { type, data: rowData } = event.detail;
     if (type === 'execute') {
+      errorEjecutar = '';
       selectedWorkOrder = rowData;
     }
   }
 
   async function handleExecute(event) {
+    errorEjecutar = '';
     try {
       await data.executeVehicleWorkOrder(event.detail, soloMotos);
       const orderNumber = selectedWorkOrder?.order?.consecutive || '?????';
       addNotification({ id: Date.now(), text: `Orden ${orderNumber} ejecutada con éxito.` });
       selectedWorkOrder = null;
     } catch (e) {
-      addNotification({ id: Date.now(), text: 'Error al ejecutar orden: ' + (e.message || 'Desconocido') });
+      errorEjecutar = `No se pudo ejecutar la orden: ${e.message || 'error desconocido'}`;
     } finally {
       isExecuting = false;
     }
@@ -53,6 +56,7 @@
   <ExecuteOrderModal
     workOrder={selectedWorkOrder}
     bind:isSubmitting={isExecuting}
+    error={errorEjecutar}
     on:execute={handleExecute}
     on:cancel={handleCancelExecute}
   />
