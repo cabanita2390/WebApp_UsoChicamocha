@@ -261,7 +261,7 @@ describe('FuelPerformanceHistory', () => {
     render(FuelPerformanceHistory, { props: { params: { tipoElemento: 'MAQUINARIA', id: '8' } } });
     await fireEvent.click(screen.getByRole('button', { name: '1M' }));
 
-    expect(screen.getByText(/sin tanqueos en el rango seleccionado/i)).toBeTruthy();
+    expect(screen.getByText(/sin mediciones en el rango seleccionado/i)).toBeTruthy();
   });
 
   it('el botón Volver llama pop() del router', async () => {

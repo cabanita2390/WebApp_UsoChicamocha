@@ -1,9 +1,10 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { onMount } from 'svelte';
   import { reportMotoColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
-  import { ui, addNotification } from '../../stores/ui.js';
-  import { download } from '../../stores/api.js';
+  import { busquedaDe, busquedaTablas, cambiarBusqueda } from '../../stores/busquedaTablas.js';
+  import { ui } from '../../stores/ui.js';
   import DataGrid from '../shared/DataGrid.svelte';
   import Loader from '../shared/Loader.svelte';
 
@@ -12,16 +13,23 @@
   $: currentPage = $data.motoInspections.currentPage;
   $: pageSize = $data.motoInspections.pageSize;
   $: totalElements = $data.motoInspections.totalElements;
-  $: isLoading = $data.isLoading;
-  $: errorMessage = $data.error;
+  $: isLoading = $data.isLoadingMotoInspections;
+  $: busqueda = busquedaDe($busquedaTablas, "motoInspections");
+  // El cargador grande solo mientras no hay nada que mostrar: quitar la tabla haría perder el cuadro donde se está escribiendo.
+  $: hayTabla = inspections?.length > 0 || !!busqueda.buscar;
+  $: errorMessage = $data.errorMotoInspections;
 
-  let isExporting = false;
 
   onMount(() => {
     if (!$data.motoInspections || !$data.motoInspections.data || $data.motoInspections.data.length === 0) {
       data.fetchMotoInspections(0, 20);
     }
   });
+
+  function consultar(cambio) {
+    cambiarBusqueda("motoInspections", cambio);
+    data.fetchMotoInspections(0, pageSize);
+  }
 
   async function handleRefresh() {
     await data.fetchMotoInspections(currentPage, pageSize, { reload: true });
@@ -35,17 +43,6 @@
     await data.fetchMotoInspections(0, event.detail, { reload: false });
   }
 
-  async function handleExport() {
-    isExporting = true;
-    try {
-      await download('moto/inspections/export', 'inspecciones_motos.xlsx');
-      addNotification({ id: Date.now(), text: 'Inspecciones de motos descargadas.' });
-    } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al descargar: ${e.message}` });
-    } finally {
-      isExporting = false;
-    }
-  }
 
   function handleCellContextMenu(event) {
     const { row, columnDef } = event.detail;
@@ -59,12 +56,10 @@
   <div class="vehicle-module-inner">
     <div class="vehicle-toolbar">
       <button type="button" class="vehicle-btn" on:click={handleRefresh}>Refrescar</button>
-      <button type="button" class="vehicle-btn vehicle-btn--export" on:click={handleExport} disabled={isExporting}>
-        {isExporting ? 'Descargando...' : 'Exportar Excel'}
-      </button>
+      <BotonExcel claves="inspecciones-motos" />
     </div>
 
-    {#if isLoading}
+    {#if isLoading && !hayTabla}
       <div class="vehicle-loader">
         <Loader />
         <p>Cargando inspecciones de motos...</p>
@@ -83,6 +78,14 @@
           totalPages={totalPages}
           currentPage={currentPage}
           pageSize={pageSize}
+          recargando={isLoading}
+          mensajeVacio={isLoading ? null : busqueda.buscar ? `Ninguna inspección con «${busqueda.buscar}».` : "No hay inspecciones para mostrar."}
+          manualFiltering
+          busqueda={busqueda.buscar}
+          on:searchChange={(e) => consultar({ buscar: e.detail })}
+          manualSorting
+          sorting={busqueda.sorting}
+          on:sortChange={(e) => consultar({ sorting: e.detail })}
           on:pageChange={handlePageChange}
           on:sizeChange={handleSizeChange}
           on:cellContextMenu={handleCellContextMenu}
@@ -91,3 +94,4 @@
     {/if}
   </div>
 </div>
+

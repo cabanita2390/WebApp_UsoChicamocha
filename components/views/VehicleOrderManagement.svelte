@@ -1,44 +1,44 @@
 <script>
-  import DataGrid from '../shared/DataGrid.svelte';
-  import Loader from '../shared/Loader.svelte';
+  import ListaOrdenesFlota from './ListaOrdenesFlota.svelte';
   import ExecuteOrderModal from '../shared/ExecuteOrderModal.svelte';
   import { vehicleWorkOrderColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
   import { addNotification } from '../../stores/ui.js';
-  import { download } from '../../stores/api.js';
 
   export let overrideData = null;
   export let soloMotos = false;
 
-  $: workOrderInfo = overrideData ?? $data.vehicleWorkOrders;
+  $: workOrderInfo = overrideData ?? (soloMotos ? $data.motoWorkOrders : $data.vehicleWorkOrders);
   $: isLoading = $data.isLoading;
 
   let selectedWorkOrder = null;
-  let isExporting = false;
+  let isExecuting = false;
+  let errorEjecutar = '';
 
-  function handlePageChange(event) {
-    data.fetchVehicleWorkOrders(event.detail, workOrderInfo.pageSize);
-  }
-
-  function handleSizeChange(event) {
-    data.fetchVehicleWorkOrders(0, event.detail);
+  function pedir({ detail: { pagina = 0, tam = 20, silencioso } }) {
+    if (silencioso) data.fetchVehicleWorkOrders(pagina, tam, soloMotos, true);
+    else data.fetchVehicleWorkOrders(pagina, tam, soloMotos);
   }
 
   function handleAction(event) {
     const { type, data: rowData } = event.detail;
     if (type === 'execute') {
+      errorEjecutar = '';
       selectedWorkOrder = rowData;
     }
   }
 
   async function handleExecute(event) {
+    errorEjecutar = '';
     try {
-      await data.executeVehicleWorkOrder(event.detail);
+      await data.executeVehicleWorkOrder(event.detail, soloMotos);
       const orderNumber = selectedWorkOrder?.order?.consecutive || '?????';
       addNotification({ id: Date.now(), text: `Orden ${orderNumber} ejecutada con éxito.` });
       selectedWorkOrder = null;
     } catch (e) {
-      addNotification({ id: Date.now(), text: 'Error al ejecutar orden: ' + (e.message || 'Desconocido') });
+      errorEjecutar = `No se pudo ejecutar la orden: ${e.message || 'error desconocido'}`;
+    } finally {
+      isExecuting = false;
     }
   }
 
@@ -46,58 +46,17 @@
     selectedWorkOrder = null;
   }
 
-  async function handleExport() {
-    isExporting = true;
-    try {
-      const endpoint = soloMotos ? 'order/vehicle/export?soloMotos=true' : 'order/vehicle/export';
-      const filename = soloMotos ? 'ordenes_motos.xlsx' : 'ordenes_vehiculos.xlsx';
-      await download(endpoint, filename);
-      addNotification({ id: Date.now(), text: soloMotos ? 'Órdenes de motos descargadas.' : 'Órdenes de vehículos descargadas.' });
-    } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al descargar: ${e.message}` });
-    } finally {
-      isExporting = false;
-    }
-  }
 </script>
 
-<div class="vehicle-module">
-  <div class="vehicle-module-inner">
-    {#if isLoading}
-      <div class="vehicle-loader">
-        <Loader />
-        <p>Cargando órdenes de trabajo...</p>
-      </div>
-    {:else}
-      <div class="vehicle-toolbar">
-        <button type="button" class="vehicle-btn" on:click={() => data.fetchVehicleWorkOrders()}>
-          Refrescar
-        </button>
-        <button type="button" class="vehicle-btn vehicle-btn--export" on:click={handleExport} disabled={isExporting}>
-          {isExporting ? 'Descargando...' : 'Exportar Excel'}
-        </button>
-      </div>
-      <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-        <DataGrid
-          columns={vehicleWorkOrderColumns}
-          data={workOrderInfo.data}
-          totalElements={workOrderInfo.totalElements}
-          totalPages={workOrderInfo.totalPages}
-          currentPage={workOrderInfo.currentPage}
-          pageSize={workOrderInfo.pageSize}
-          fixedLayout={false}
-          on:pageChange={handlePageChange}
-          on:sizeChange={handleSizeChange}
-          on:action={handleAction}
-        />
-      </div>
-    {/if}
-  </div>
-</div>
+<ListaOrdenesFlota titulo={soloMotos ? "Órdenes de motos" : "Órdenes de vehículos"} clave={soloMotos ? "motoWorkOrders" : "vehicleWorkOrders"}
+  modulo={soloMotos ? "MOTO" : "VEHICULO"} excel={soloMotos ? "ordenes-motos" : "ordenes-vehiculos"}
+  columns={vehicleWorkOrderColumns} info={workOrderInfo} cargando={isLoading} on:pedir={pedir} on:action={handleAction} />
 
 {#if selectedWorkOrder}
   <ExecuteOrderModal
     workOrder={selectedWorkOrder}
+    bind:isSubmitting={isExecuting}
+    error={errorEjecutar}
     on:execute={handleExecute}
     on:cancel={handleCancelExecute}
   />

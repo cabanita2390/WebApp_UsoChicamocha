@@ -1,8 +1,11 @@
 <script>
   import { onMount, onDestroy } from "svelte";
   import { get } from "svelte/store";
-  import Router, { location } from "svelte-spa-router";
+  import Router, { location, replace } from "svelte-spa-router";
+  import { wrap } from "svelte-spa-router/wrap";
   import { getPageTitle } from "./config/page-titles.js";
+  import { puedeVerRuta } from "./config/route-access.js";
+  import { guardarUltimaRuta, rutaParaRestaurar } from "./utils/preferencias.js";
   import MainLayout from "./components/layouts/MainLayout.svelte";
   import WorkOrderModal from "./components/shared/WorkOrderModal.svelte";
   import Login from "./components/views/Login.svelte";
@@ -18,6 +21,14 @@
   import MotoCambioAceiteForm from "./components/views/MotoCambioAceiteForm.svelte";
   import InventoryTabbed from "./components/views/InventoryTabbed.svelte";
   import FuelTabbed from "./components/views/FuelTabbed.svelte";
+  import SubestacionesTabbed from "./components/views/SubestacionesTabbed.svelte";
+  import SubestacionesConfiguracion from "./components/views/subestaciones/SubestacionesConfiguracion.svelte";
+  import ConjuntoPagina from "./components/views/subestaciones/config/ConjuntoPagina.svelte";
+  import DisciplinaPagina from "./components/views/subestaciones/config/DisciplinaPagina.svelte";
+  import EstacionPagina from "./components/views/subestaciones/config/EstacionPagina.svelte";
+  import EquipoPagina from "./components/views/subestaciones/config/EquipoPagina.svelte";
+  import TipoEquipoPagina from "./components/views/subestaciones/config/TipoEquipoPagina.svelte";
+  import PorRevisarPagina from "./components/views/subestaciones/config/PorRevisarPagina.svelte";
   import FuelHistory from "./components/views/FuelHistory.svelte";
   import FuelPerformanceHistory from "./components/views/FuelPerformanceHistory.svelte";
   import DocumentErrorModal from "./components/shared/DocumentErrorModal.svelte";
@@ -52,9 +63,17 @@
   import ImageCarouselModal from "./components/shared/ImageCarouselModal.svelte";
 
   // --- ROUTES DEFINITION ---
+  // Las rutas de RUTAS_SOLO_ADMIN se protegen aquí, no solo en el Sidebar: la URL abre la
+  // página aunque el enlace esté oculto (ver handleConditionsFailed).
+  const soloSiPuedeVer = (component) =>
+    wrap({
+      component,
+      conditions: [(detail) => puedeVerRuta(detail.location, get(auth).currentUser?.role)],
+    });
+
   const routes = {
     "/": DashboardTabbed,
-    "/users": UserManagement,
+    "/users": soloSiPuedeVer(UserManagement),
     "/inventory": InventoryTabbed,
     "/work-orders": WorkOrdersTabbed,
     "/consolidado": ConsolidadoTabbed,
@@ -66,6 +85,14 @@
     "/fuel": FuelTabbed,
     "/fuel-history/:tipoElemento/:id": FuelHistory,
     "/fuel-performance-history/:tipoElemento/:id": FuelPerformanceHistory,
+    "/subestaciones": SubestacionesTabbed,
+    "/subestaciones/configuracion": soloSiPuedeVer(SubestacionesConfiguracion),
+    "/subestaciones/configuracion/conjunto/:id": soloSiPuedeVer(ConjuntoPagina),
+    "/subestaciones/configuracion/disciplina/:codigo": soloSiPuedeVer(DisciplinaPagina),
+    "/subestaciones/configuracion/estacion/:id": soloSiPuedeVer(EstacionPagina),
+    "/subestaciones/configuracion/equipo/:id": soloSiPuedeVer(EquipoPagina),
+    "/subestaciones/configuracion/tipo-equipo/:id": soloSiPuedeVer(TipoEquipoPagina),
+    "/subestaciones/configuracion/por-revisar": soloSiPuedeVer(PorRevisarPagina),
   };
 
   function handleActivateSound() {
@@ -97,6 +124,8 @@
 
   let unsubscribeAuth;
   let wsInitialized = false;
+  let rutaRestaurada = false;
+  let gestoPendiente = false;
 
   // --- LIFECYCLE HOOKS ---
   onMount(async () => {
@@ -124,6 +153,26 @@
       if (value.isAuthenticated) {
         console.log("🚀 [APP] Usuario autenticado - Verificando servicios...");
 
+        // Reabre la última sección usada (solo si se entró por la raíz y el rol puede verla).
+        if (!rutaRestaurada) {
+          rutaRestaurada = true;
+          const destino = rutaParaRestaurar(localStorage, get(location), value.currentUser?.role, puedeVerRuta);
+          if (destino) replace(destino);
+        }
+
+        // Sonido ya activado en otra sesión: no se pregunta; el navegador exige un gesto, y el primero vale.
+        if (!get(soundNeedsActivation) && !gestoPendiente) {
+          gestoPendiente = true;
+          const alPrimerGesto = () => {
+            gestoPendiente = false;
+            activateWebSocketSound();
+            window.removeEventListener("pointerdown", alPrimerGesto);
+            window.removeEventListener("keydown", alPrimerGesto);
+          };
+          window.addEventListener("pointerdown", alPrimerGesto);
+          window.addEventListener("keydown", alPrimerGesto);
+        }
+
         // ✅ ALERTAS HABILITADAS
         loadInitialAlerts().catch(err => console.error("Error en loadInitialAlerts:", err));
 
@@ -143,6 +192,7 @@
       } else {
         console.log("🚀 [APP] Usuario desconectado - cerrando streams WebSocket");
         wsInitialized = false;
+        rutaRestaurada = false;
         disconnectFromWebSocket();
         stopAutoRefresh();
 
@@ -164,44 +214,63 @@
 
   // --- EVENT HANDLERS ---
 
+  /** Lo que dijo el servidor cuando el área ya tiene una orden sin ejecutar (409): la ventana pide confirmar. */
+  let avisoOrdenDuplicada = '';
+  let errorOrden = '';
+
   async function handleCreateWorkOrder(event) {
+    avisoOrdenDuplicada = '';
+    errorOrden = '';
     ui.setSaving(true);
     try {
       await data.createWorkOrder(event.detail);
       ui.closeWorkOrderModal();
     } catch (err) {
+      if (err.status === 409) {
+        avisoOrdenDuplicada = err.message;
+        return;
+      }
       console.error("Error creating work order:", err);
-      addNotification({
-        id: Date.now(),
-        text: `Error al crear orden: ${err.message}`,
-      });
+      errorOrden = `No se pudo crear la orden: ${err.message}`;
     } finally {
       ui.setSaving(false);
     }
   }
 
+  function handleConditionsFailed() {
+    addNotification({ id: Date.now(), text: "No tienes permiso para ver esa página." });
+    replace("/");
+  }
+
   function handleCancelWorkOrder() {
+    avisoOrdenDuplicada = '';
+    errorOrden = '';
     ui.closeWorkOrderModal();
   }
 
   async function handleCreateVehicleWorkOrder(event) {
+    avisoOrdenDuplicada = '';
+    errorOrden = '';
     ui.setSaving(true);
     try {
       await data.createVehicleWorkOrder(event.detail);
       ui.closeVehicleWorkOrderModal();
       addNotification({ id: Date.now(), text: 'Orden de trabajo de vehículo creada.' });
     } catch (err) {
+      if (err.status === 409) {
+        avisoOrdenDuplicada = err.message;
+        return;
+      }
       console.error("Error creating vehicle work order:", err);
-      addNotification({
-        id: Date.now(),
-        text: `Error al crear orden de vehículo: ${err.message}`,
-      });
+      errorOrden = `No se pudo crear la orden: ${err.message}`;
     } finally {
       ui.setSaving(false);
     }
   }
 
   function handleCancelVehicleWorkOrder() {
+    avisoOrdenDuplicada = '';
+    errorOrden = '';
     ui.closeVehicleWorkOrderModal();
   }
 
@@ -211,6 +280,7 @@
   function routeLoaded(event) {
     console.log("Route loaded:", event.detail.location);
     const location = event.detail.location;
+    if (get(auth).isAuthenticated) guardarUltimaRuta(localStorage, location);
 
     // Fetch data based on route and update current view
     if (location === "/" || location === "") {
@@ -226,8 +296,12 @@
       data.fetchMotos();
     } else if (location.includes("/work-orders")) {
       ui.setCurrentView("work-orders");
+      // Solo se precarga la pestaña por defecto (Maquinaria). Vehículos/Motos
+      // los pide WorkOrdersTabbed.svelte al cambiar de pestaña, ya filtrados
+      // por soloMotos — precargar aquí sin filtro corría en carrera contra ese
+      // fetch filtrado y, según el timing de red, terminaba pisándolo con datos
+      // sin filtrar (bug real detectado probando en navegador).
       data.fetchWorkOrders();
-      data.fetchVehicleWorkOrders();
     } else if (location.includes("/consolidado")) {
       ui.setCurrentView("consolidado");
       data.fetchConsolidadoData();
@@ -305,7 +379,7 @@
     isAutoRefreshActive={$isAutoRefreshActive}
     on:toggleAutoRefresh={toggleAutoRefresh}
   >
-    <Router {routes} on:routeLoaded={routeLoaded} />
+    <Router {routes} on:routeLoaded={routeLoaded} on:conditionsFailed={handleConditionsFailed} />
   </MainLayout>
 
   {#if $ui.showWorkOrderModal}
@@ -313,6 +387,8 @@
       rowData={$ui.selectedRowData}
       columnDef={$ui.selectedColumnDef}
       currentUser={$auth.currentUser?.name}
+      avisoDuplicada={avisoOrdenDuplicada}
+      error={errorOrden}
       on:createWorkOrder={handleCreateWorkOrder}
       on:cancel={handleCancelWorkOrder}
     />
@@ -324,6 +400,8 @@
       rowData={$ui.selectedVehicleRowData}
       columnDef={$ui.selectedVehicleColumnDef}
       currentUser={$auth.currentUser?.name}
+      avisoDuplicada={avisoOrdenDuplicada}
+      error={errorOrden}
       on:createVehicleOrder={handleCreateVehicleWorkOrder}
       on:cancel={handleCancelVehicleWorkOrder}
     />

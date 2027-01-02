@@ -1,4 +1,5 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { push } from 'svelte-spa-router';
   import { createConsolidadoColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
@@ -6,7 +7,6 @@
   import DataGrid from '../shared/DataGrid.svelte';
   import Loader from '../shared/Loader.svelte';
   import { addNotification } from '../../stores/ui.js';
-  import { download } from '../../stores/api.js';
 
   $: isAdmin = $auth?.currentUser?.role === 'ADMIN';
   $: isSupervisorOperativo = $auth?.currentUser?.role === 'SUPERVISOR_OPERATIVO';
@@ -16,19 +16,20 @@
 
   $: distritoMachines = $data.consolidated.distrito;
   $: asociacionMachines = $data.consolidated.asociacion;
-  $: isLoading = $data.isLoading;
-  $: errorMessage = $data.error;
-  let isExporting = false;
+  $: isLoading = $data.isLoadingConsolidado;
+  $: errorMessage = $data.errorConsolidado;
 
   // --- modal corregir horómetro ---
   let hourmeterModalOpen = false;
   let hourmeterRow = null;
   let hourmeterValue = '';
   let hourmeterSubmitting = false;
+  let hourmeterError = '';
 
   function openHourmeterModal(row) {
     hourmeterRow = row;
     hourmeterValue = String(row.currentData?.currentHourMeter ?? '');
+    hourmeterError = '';
     hourmeterModalOpen = true;
   }
 
@@ -45,10 +46,11 @@
 
   async function submitHourmeter() {
     const val = parseFloat(hourmeterValue);
-    if (isNaN(val) || val < 0) {
-      addNotification({ id: Date.now(), text: 'Ingrese un valor de horómetro válido.' });
+    if (isNaN(val) || val <= 0) {
+      hourmeterError = 'Ingrese un horómetro mayor a 0.';
       return;
     }
+    hourmeterError = '';
     hourmeterSubmitting = true;
     try {
       await data.updateInspectionHourMeter(hourmeterRow.machine.id, val);
@@ -56,7 +58,7 @@
       closeHourmeterModal();
       await data.fetchConsolidadoData();
     } catch (e) {
-      addNotification({ id: Date.now(), text: e.message || 'Error al actualizar el horómetro.' });
+      hourmeterError = e.message || 'Error al actualizar el horómetro.';
       hourmeterSubmitting = false;
     }
   }
@@ -74,17 +76,6 @@
     push(`/machine-oil-history/${row.machine.id}/${tipo}`);
   }
 
-  async function handleExportConsolidated() {
-    isExporting = true;
-    try {
-      await download('oil-changes/consolidated/excel', 'consolidado.xlsx', { version: null });
-      addNotification({ id: Date.now(), text: 'Archivo consolidado descargado con éxito.' });
-    } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al descargar el archivo: ${e.message}` });
-    } finally {
-      isExporting = false;
-    }
-  }
 </script>
 
 <div class="vehicle-module">
@@ -93,10 +84,7 @@
       <button type="button" class="vehicle-btn" on:click={() => data.fetchConsolidadoData()}>
         Refrescar
       </button>
-      <button class="vehicle-btn vehicle-btn--export" on:click={handleExportConsolidated} disabled={isExporting}>
-        {#if isExporting}<span class="spin">⟳</span>{/if}
-        {isExporting ? 'Descargando...' : 'Exportar Excel'}
-      </button>
+      <BotonExcel claves="consolidado-aceites-maquinaria" />
     </div>
 
     {#if isLoading}
@@ -116,12 +104,28 @@
     {:else}
       {#if distritoMachines.length > 0}
         <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-          <DataGrid columns={distritoColumns} data={distritoMachines} fixedLayout={false} on:action={handleGridAction} showDeleteButton={isAdmin} />
+          <DataGrid
+            columns={distritoColumns}
+            data={distritoMachines}
+            totalElements={distritoMachines.length}
+            totalPages={1}
+            currentPage={0}
+            pageSize={Math.max(distritoMachines.length, 1)}
+            showPagination={false}
+            fixedLayout={false} on:action={handleGridAction} showDeleteButton={isAdmin} />
         </div>
       {/if}
       {#if asociacionMachines.length > 0}
         <div class="vehicle-table-wrap vehicle-table-wrap--inset">
-          <DataGrid columns={asociacionColumns} data={asociacionMachines} fixedLayout={false} on:action={handleGridAction} showDeleteButton={isAdmin} />
+          <DataGrid
+            columns={asociacionColumns}
+            data={asociacionMachines}
+            totalElements={asociacionMachines.length}
+            totalPages={1}
+            currentPage={0}
+            pageSize={Math.max(asociacionMachines.length, 1)}
+            showPagination={false}
+            fixedLayout={false} on:action={handleGridAction} showDeleteButton={isAdmin} />
         </div>
       {/if}
     {/if}
@@ -151,7 +155,7 @@
         <div class="empty-state hm-info">
           <p>
             Valor actual: <strong>{hourmeterRow.currentData?.currentHourMeter ?? 'N/A'}</strong>
-            &nbsp;·&nbsp; Última inspección:
+            &nbsp;·&nbsp; Fecha de la lectura:
             {hourmeterRow.currentData?.lastUpdate
               ? (() => { const d = new Date(hourmeterRow.currentData.lastUpdate); const day = String(d.getDate()).padStart(2, '0'); const month = String(d.getMonth() + 1).padStart(2, '0'); const year = d.getFullYear(); return `${day}/${month}/${year}`; })()
               : 'N/A'}
@@ -168,6 +172,9 @@
             disabled={hourmeterSubmitting}
           />
         </label>
+        {#if hourmeterError}
+          <p class="hm-error" role="alert">{hourmeterError}</p>
+        {/if}
         <div class="vehicle-toolbar hm-dialog-foot">
           <button type="button" class="vehicle-btn" on:click={closeHourmeterModal} disabled={hourmeterSubmitting}>
             Cancelar
@@ -240,6 +247,14 @@
   }
   .hm-info p {
     margin: 0;
+  }
+  .hm-error {
+    background: #ffcccc;
+    border: 1px solid #c00;
+    color: #800000;
+    padding: 6px 8px;
+    margin: 0 0 10px;
+    font-size: 12px;
   }
   .hm-field {
     display: flex;

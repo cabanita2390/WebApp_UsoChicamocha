@@ -14,13 +14,14 @@ export const dashboardColumns = [
 
     },
     {
-        accessorFn: (row) => new Date(row.dateStamp + 'Z').toLocaleTimeString('en-GB', { timeZone: 'America/Bogota' }), // Formato 24h
+        // El servidor guarda la hora local de Colombia (igual que «Fecha»): se lee tal cual, sin restar 5 horas.
+        accessorFn: (row) => new Date(row.dateStamp + 'Z').toLocaleTimeString('en-GB', { timeZone: 'UTC' }),
         id: "hora",
         header: "Hora",
 
     },
     {
-        accessorFn: (row) => `${row.machine.name} ${row.machine.model} ${row.machine.numInterIdentification}`,
+        accessorFn: (row) => [row.machine?.name, row.machine?.model, row.machine?.numInterIdentification].filter(Boolean).join(' '),
         id: "maquina",
         header: "MÁQUINA",
 
@@ -49,6 +50,15 @@ export const dashboardColumns = [
         header: "Llantas/ Carriles",
 
         meta: { isStatus: true },
+    },
+    {
+        accessorKey: "presionLlantasEstado",
+        id: "presionLlantas",
+        header: "Presión Llantas (PSI)",
+        meta: {
+            isTirePressure: true,
+            getTirePressureTitle: (row) => `Presión de llantas — ${row.machine?.name ?? ""} ${row.machine?.model ?? ""}`.trim(),
+        },
     },
     {
         accessorKey: "carIgnitionStatus",
@@ -122,7 +132,7 @@ export const dashboardColumns = [
         meta: { isMultiline: true },
     },
     {
-        accessorFn: (row) => row.user.fullName,
+        accessorFn: (row) => row.user?.fullName ?? 'N/A', // un registro viejo sin usuario no puede tumbar la tabla
         id: "responsable",
         header: "Responsable",
 

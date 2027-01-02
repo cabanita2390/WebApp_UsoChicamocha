@@ -90,9 +90,16 @@
   }
 
   let form = buildInitialForm(initialRow);
+  const formInicial = JSON.stringify(form);
   let facturaFile = null;
   let isSubmitting = false;
   let errorMessage = "";
+  // Lectura rara pero posible (salto grande, igual a la anterior, en 0…): el servidor responde 409 con el
+  // motivo y solo la guarda si la persona confirma. Una menor que la anterior no se guarda (400).
+  let avisoLectura = "";
+  let datosDelAviso = "";
+  $: datosLectura = JSON.stringify([form.tipoElemento, form.elementoId, form.horometroKm, form.fecha, form.fuelTypeId]);
+  $: if (avisoLectura && datosLectura !== datosDelAviso) avisoLectura = "";
 
   // Buscador de elemento (Máquina/Vehículo/Motocicleta) — mismo patrón que el
   // modal "Configurar rendimiento del activo": un solo input, se despliega la
@@ -196,17 +203,29 @@
   // se deja como decorativo (role="presentation"): el "equivalente de teclado"
   // real es este atajo + el botón "Cancelar"/"×", ya accesibles.
   function handleKeydown(event) {
-    if (event.key === "Escape") handleClose();
+    if (event.key === "Escape") cierreAccidental();
+  }
+
+  // H-29: Escape o un clic afuera ya no borran lo escrito; con cambios solo cierran «Cancelar» o «×».
+  $: sucio = JSON.stringify(form) !== formInicial || !!facturaFile;
+  function cierreAccidental() {
+    if (!sucio) handleClose();
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
+    // Con el aviso a la vista, este botón (o Enter) vuelve a revisar; confirmar es solo «Sí, guardar así».
+    await enviar(false);
+  }
+
+  async function enviar(confirmarLectura) {
     if (assetEditable && !form.elementoId) {
       errorMessage = `Seleccione ${elementoLabel.toLowerCase()} de la lista.`;
       return;
     }
     isSubmitting = true;
     errorMessage = "";
+    avisoLectura = "";
     try {
       const fd = new FormData();
       if (assetEditable) {
@@ -233,10 +252,16 @@
         if (facturaFile) fd.append("factura", facturaFile);
       }
       if (form.origen) fd.append("origen", form.origen);
+      if (confirmarLectura) fd.append("confirmarLectura", "true");
 
       await onSubmit(fd);
       dispatch("success");
     } catch (e) {
+      if (e.status === 409) {
+        datosDelAviso = datosLectura;
+        avisoLectura = e.message;
+        return;
+      }
       errorMessage = e.message || `Error al ${isEdit ? "actualizar" : "registrar"} el tanqueo.`;
     } finally {
       isSubmitting = false;
@@ -248,7 +273,7 @@
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <!-- svelte-ignore a11y-click-events-have-key-events -->
-<div class="modal-overlay" role="presentation" on:click={handleClose}>
+<div class="modal-overlay" role="presentation" on:click={cierreAccidental}>
   <div
     class="modal-content"
     role="dialog"
@@ -348,7 +373,7 @@
         </label>
         <label class="field field--checkbox" for="esFull">
           <input id="esFull" type="checkbox" bind:checked={form.esFull} disabled={isSubmitting} />
-          <span class="field-lab">¿Tanque lleno?</span>
+          <span class="field-lab">¿Tanque lleno? El rendimiento se mide de un tanque lleno al siguiente</span>
         </label>
       </div>
       {#if form.lugar === "BOMBA"}
@@ -415,6 +440,13 @@
           <option value={o} />
         {/each}
       </datalist>
+      {#if avisoLectura}
+        <div class="aviso-lectura" role="alert">
+          <strong>Revise el horómetro/km</strong>
+          <p>{avisoLectura} ¿La lectura es correcta?</p>
+          <button type="button" class="btn-confirmar" on:click={() => enviar(true)} disabled={isSubmitting}>Sí, guardar así</button>
+        </div>
+      {/if}
       <div class="create-actions">
         <button type="button" class="btn-cancel" on:click={handleClose} disabled={isSubmitting}>Cancelar</button>
         <button type="submit" class="btn-create" disabled={isSubmitting}>
@@ -667,6 +699,31 @@
   }
   .btn-create:disabled,
   .btn-cancel:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  .aviso-lectura {
+    background: #fff6e0;
+    border: 1px solid #e0a100;
+    border-radius: 10px;
+    color: #5c4300;
+    font-size: 13px;
+    padding: 12px 14px;
+    margin-top: 12px;
+  }
+  .aviso-lectura p {
+    margin: 4px 0 10px;
+  }
+  .btn-confirmar {
+    background: #fff;
+    border: 1px solid #b98500;
+    border-radius: 8px;
+    color: #5c4300;
+    cursor: pointer;
+    font-weight: 600;
+    padding: 6px 12px;
+  }
+  .btn-confirmar:disabled {
     opacity: 0.6;
     cursor: not-allowed;
   }

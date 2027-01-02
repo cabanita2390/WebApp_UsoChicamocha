@@ -1,0 +1,276 @@
+/*
+ * Ventanas de las órdenes de flota (WorkOrderModal «Crear» y ExecuteOrderModal «Ejecutar»), con el mismo aspecto que
+ * «Crear orden» de Estaciones. Todo bajo `.ventana-orden` para no tocar las demás ventanas.
+ */
+.ventana-orden {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  background: rgba(11, 11, 11, 0.4);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13px;
+  color: #0b0b0b;
+}
+.ventana-orden.confirmation-overlay {
+  z-index: 3000;
+}
+.ventana-orden,
+.ventana-orden * {
+  box-sizing: border-box;
+}
+.ventana-orden .modal-content,
+.ventana-orden .confirmation-modal {
+  display: flex;
+  flex-direction: column;
+  width: 760px;
+  max-width: 100%;
+  max-height: calc(100vh - 40px);
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(11, 11, 11, 0.2);
+}
+.ventana-orden .confirmation-modal {
+  width: 440px;
+  padding: 20px 22px;
+  overflow-y: auto;
+}
+.ventana-orden .modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 22px;
+  border-bottom: 1px solid #f0f0ef;
+}
+.ventana-orden h2,
+.ventana-orden h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.ventana-orden .close-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f5f6f8;
+  color: #52514e;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ventana-orden .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 22px;
+  overflow-y: auto;
+}
+.ventana-orden p {
+  margin: 0;
+}
+.ventana-orden .nota {
+  font-size: 12.5px;
+  color: #5f5e5a;
+}
+
+/* Lo que ya se sabe de la orden */
+.ventana-orden .info-panel,
+.ventana-orden .confirmation-details {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f7f7f6;
+}
+.ventana-orden .info-panel-header {
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #52514e;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.ventana-orden .info-panel-body,
+.ventana-orden .confirmation-details {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.ventana-orden .confirmation-details {
+  margin: 14px 0 18px;
+}
+.ventana-orden .confirmation-modal h3 + p {
+  margin-top: 6px;
+  color: #52514e;
+}
+.ventana-orden .status-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #f0f0ee;
+  color: #52514e;
+}
+.ventana-orden .status-badge.status-optimo {
+  background: #e8f1e8;
+  color: #006300;
+}
+.ventana-orden .status-badge.status-regular {
+  background: #faf1de;
+  color: #8a5b00;
+}
+.ventana-orden .status-badge.status-malo {
+  background: #fbeaea;
+  color: #a12b2b;
+}
+
+/* Formulario */
+.ventana-orden form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ventana-orden .form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+.ventana-orden fieldset.form-section {
+  padding: 14px;
+  border: 1px solid rgba(11, 11, 11, 0.1);
+  border-radius: 10px;
+}
+.ventana-orden legend {
+  padding: 0 6px;
+  font-weight: 650;
+}
+.ventana-orden .form-grid,
+.ventana-orden .form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.ventana-orden label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ventana-orden .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ventana-orden .checkbox-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.ventana-orden input:not([type="checkbox"]),
+.ventana-orden select,
+.ventana-orden textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(11, 11, 11, 0.16);
+  border-radius: 8px;
+  background: #fff;
+  color: #0b0b0b;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+.ventana-orden textarea {
+  resize: vertical;
+}
+.ventana-orden input:disabled {
+  background: #f5f5f4;
+}
+.ventana-orden input:focus-visible,
+.ventana-orden select:focus-visible,
+.ventana-orden textarea:focus-visible,
+.ventana-orden button:focus-visible {
+  outline: 2px solid #2a78d6;
+  outline-offset: 1px;
+}
+.ventana-orden .spare-part-card {
+  padding: 12px;
+  border-radius: 10px;
+  background: #f7f7f6;
+}
+.ventana-orden .card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-weight: 650;
+}
+
+/* Botones */
+.ventana-orden .modal-footer,
+.ventana-orden .confirmation-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ventana-orden .modal-footer {
+  padding: 14px 22px;
+  border-top: 1px solid #f0f0ef;
+}
+.ventana-orden .btn-cancel,
+.ventana-orden .btn-create,
+.ventana-orden .btn-confirm,
+.ventana-orden .btn-add,
+.ventana-orden .btn-remove {
+  padding: 9px 18px;
+  border: 1px solid rgba(11, 11, 11, 0.14);
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ventana-orden .btn-create,
+.ventana-orden .btn-confirm {
+  border-color: transparent;
+  background: #2a78d6;
+  color: #fff;
+}
+.ventana-orden .btn-create:disabled {
+  background: #a9c6ea;
+  cursor: not-allowed;
+}
+.ventana-orden .btn-add {
+  align-self: flex-start;
+}
+.ventana-orden .btn-remove {
+  padding: 2px 10px;
+  color: #a12b2b;
+}
+/* Lo que respondió el servidor: una orden repetida o por qué no se pudo guardar. */
+.ventana-orden .duplicada {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 22px 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fff7e6;
+  color: #7a4b00;
+}
+.ventana-orden .duplicada button {
+  flex-shrink: 0;
+}

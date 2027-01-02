@@ -1,68 +1,37 @@
 <script>
-  import { link } from "svelte-spa-router";
-  import active from "svelte-spa-router/active";
+  import { link, location } from "svelte-spa-router";
   import { auth } from "../../stores/auth.js";
+  import { SECCIONES, moduloDeRuta } from "../../config/navegacion.js";
+  import { puedeVerRuta } from "../../config/route-access.js";
 
-  $: isAdmin = $auth?.currentUser?.role === 'ADMIN';
+  $: rol = $auth?.currentUser?.role;
+  // Una sección sin nada que este rol pueda abrir no se muestra.
+  $: secciones = SECCIONES
+    .map((s) => ({ ...s, items: s.items.filter((i) => puedeVerRuta(i.href, rol)) }))
+    .filter((s) => s.items.length);
+  $: actual = moduloDeRuta($location);
 </script>
 
-<nav class="sidebar">
-
-  <!-- ── General ── -->
-  <div class="section-header"><span>General</span></div>
-
-  <a class="nav-item" href="/" use:link use:active={{ path: "/", className: "active" }} title="Panel principal — inspecciones pre-operativas">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z" /></svg>
-    <span class="nav-text">Dashboard</span>
-  </a>
-
-  {#if isAdmin}
-  <a class="nav-item" href="/users" use:link use:active={{ path: "/users", className: "active" }} title="Usuarios del sistema">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z" /></svg>
-    <span class="nav-text">Usuarios</span>
-  </a>
-  {/if}
-
-  <!-- ── Activos ── -->
-  <div class="section-header"><span>Activos</span></div>
-
-  <a class="nav-item" href="/inventory" use:link use:active={{ path: "/inventory", className: "active" }} title="Inventario: Maquinaria · Vehículos · Motos">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3,4H7V8H3V4M9,5V7H21V5H9M3,10H7V14H3V10M9,11V13H21V11H9M3,16H7V20H3V16M9,17V19H21V17H9Z" /></svg>
-    <span class="nav-text">Inventario</span>
-  </a>
-
-  <a class="nav-item" href="/work-orders" use:link use:active={{ path: "/work-orders", className: "active" }} title="Órdenes de trabajo: Maquinaria · Vehículos · Motos">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1m0 14h-5v-2h5v2m3-4h-8v-2h8v2m0-4h-8V7h8v2z" /></svg>
-    <span class="nav-text">Órdenes de Trabajo</span>
-  </a>
-
-  <a class="nav-item" href="/consolidado" use:link use:active={{ path: "/consolidado", className: "active" }} title="Consolidado de aceites y estado: Maquinaria · Vehículos · Motos">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="nav-icon-consolidado" aria-hidden="true">
-      <path d="M6 2H14L20 8V20C20 21.1 19.1 22 18 22H6C4.9 22 4 21.1 4 20V4C4 2.9 4.9 2 6 2Z" fill="none" stroke="currentColor" stroke-width="2" />
-      <path d="M18 2C18 2 15 6 15 9A3 3 0 0 0 21 9C21 6 18 2 18 2Z" fill="currentColor" />
-      <path d="M8 11L12 9L16 11V15L12 17L8 15Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-      <circle cx="12" cy="13" r="1.5" fill="none" stroke="currentColor" stroke-width="1.4" />
-    </svg>
-    <span class="nav-text">Consolidado</span>
-  </a>
-
-
-  <!-- ── Aceites ── -->
-  <div class="section-header"><span>Aceites</span></div>
-
-  <a class="nav-item" href="/oil-management" use:link use:active={{ path: "/oil-management", className: "active" }} title="Marcas de aceite del catálogo compartido">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2C12 2 7 9 7 13A5 5 0 0 0 17 13C17 9 12 2 12 2Z" fill="currentColor" /></svg>
-    <span class="nav-text">Marcas (catálogo)</span>
-  </a>
-
-  <!-- ── Combustibles ── -->
-  <div class="section-header"><span>Combustibles</span></div>
-
-  <a class="nav-item" href="/fuel" use:link use:active={{ path: "/fuel", className: "active" }} title="Tanqueo, suministro, dashboard financiero, almacén, rendimiento y distribución">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19.77,7.23L19.78,7.22L16.06,3.5L15,4.56L17.11,6.67C16.17,7 15.5,7.93 15.5,9A2.5,2.5 0 0,0 18,11.5C18.36,11.5 18.69,11.42 19,11.29V18.5A1,1 0 0,1 18,19.5A1,1 0 0,1 17,18.5V14A2,2 0 0,0 15,12H14V4A2,2 0 0,0 12,2H6A2,2 0 0,0 4,4V20H14V13.5H15.5V18.5A2.5,2.5 0 0,0 18,21A2.5,2.5 0 0,0 20.5,18.5V9C20.5,8.31 20.22,7.68 19.77,7.23M12,10H6V4H12V10Z" /></svg>
-    <span class="nav-text">Combustibles</span>
-  </a>
-
+<nav class="sidebar" aria-label="Módulos">
+  {#each secciones as s (s.id)}
+    <div class="section-header" class:actual={actual?.seccion.id === s.id}><span>{s.label}</span></div>
+    {#each s.items as i (i.href)}
+      <a class="nav-item" class:active={actual?.item.href === i.href} aria-current={actual?.item.href === i.href ? "page" : undefined}
+        href={i.href} use:link title={i.titulo}>
+        {#if i.icono}
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d={i.icono} /></svg>
+        {:else}
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="nav-icon-consolidado" aria-hidden="true">
+          <path d="M6 2H14L20 8V20C20 21.1 19.1 22 18 22H6C4.9 22 4 21.1 4 20V4C4 2.9 4.9 2 6 2Z" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M18 2C18 2 15 6 15 9A3 3 0 0 0 21 9C21 6 18 2 18 2Z" fill="currentColor" />
+          <path d="M8 11L12 9L16 11V15L12 17L8 15Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          <circle cx="12" cy="13" r="1.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+        </svg>
+        {/if}
+        <span class="nav-text">{i.label}</span>
+      </a>
+    {/each}
+  {/each}
 </nav>
 
 <style>
@@ -81,31 +50,51 @@
     overflow-x: hidden;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   }
-  .sidebar:hover {
+  .sidebar:hover,
+  .sidebar:has(:focus-visible) {
     width: 220px;
   }
 
+  /* Contraído no hay texto: queda una línea fina entre secciones, con la misma altura para que los íconos no se muevan. */
   .section-header {
+    position: relative;
     width: 100%;
-    padding: 6px 16px;
-    font-size: 10px;
-    color: #5a6069;
+    height: 30px;
+    padding: 11px 16px 0;
+    font-size: 10.5px;
+    line-height: 14px;
+    color: #6b6964;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    background: #e4e5e7;
     white-space: nowrap;
     box-sizing: border-box;
-    margin-top: 0;
+    flex-shrink: 0;
   }
-  .sidebar:not(:hover) .section-header {
-    justify-content: center;
-    font-size: 0;
-    height: 2px;
-    padding: 4px 0;
+  .section-header::before {
+    content: "";
+    position: absolute;
+    top: 5px;
+    left: 12px;
+    right: 12px;
+    border-top: 1px solid #e4e4e2;
+  }
+  .section-header:first-child::before {
+    display: none;
+  }
+  .section-header.actual {
+    color: #1f5fae;
+  }
+  .section-header span {
+    transition: opacity 0.2s ease;
+  }
+  .sidebar:not(:hover):not(:has(:focus-visible)) .section-header span {
+    opacity: 0;
   }
 
   .nav-item {
+    position: relative;
+    flex-shrink: 0;
     width: 100%;
     height: 40px;
     background: #ffffff;
@@ -123,10 +112,25 @@
   .nav-item:hover {
     background: #f5f6f8;
   }
+  .nav-item:focus-visible {
+    outline: 2px solid #2a78d6;
+    outline-offset: -2px;
+  }
+  /* El módulo en el que se está: fondo azul claro y barra, visible también con el menú contraído. */
   .nav-item:active,
-  :global(.nav-item.active) {
-    background: #eef2f7;
-    color: #2a78d6;
+  .nav-item.active {
+    background: #e8f1fb;
+    color: #1f5fae;
+  }
+  .nav-item.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: #2a78d6;
   }
   .nav-item svg {
     width: 22px;
@@ -163,11 +167,12 @@
     opacity: 0;
     transition: opacity 0.2s ease;
   }
-  .sidebar:hover .nav-text {
+  .sidebar:hover .nav-text,
+  .sidebar:has(:focus-visible) .nav-text {
     opacity: 1;
     transition-delay: 0.15s;
   }
-  :global(.nav-item.active) .nav-text {
+  .nav-item.active .nav-text {
     font-weight: 700;
   }
 </style>

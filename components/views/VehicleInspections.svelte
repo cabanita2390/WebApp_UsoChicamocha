@@ -1,8 +1,9 @@
 <script>
+  import BotonExcel from "../shared/BotonExcel.svelte";
   import { vehicleInspectionReportColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
-  import { ui, addNotification } from '../../stores/ui.js';
-  import { download } from '../../stores/api.js';
+  import { busquedaDe, busquedaTablas, cambiarBusqueda } from '../../stores/busquedaTablas.js';
+  import { ui } from '../../stores/ui.js';
   import DataGrid from '../shared/DataGrid.svelte';
   import Loader from '../shared/Loader.svelte';
 
@@ -11,26 +12,22 @@
   $: currentPage = $data.vehicleInspections.currentPage;
   $: pageSize = $data.vehicleInspections.pageSize;
   $: totalElements = $data.vehicleInspections.totalElements;
-  $: isLoading = $data.isLoading;
-  $: errorMessage = $data.error;
+  $: isLoading = $data.isLoadingVehicleInspections;
+  $: busqueda = busquedaDe($busquedaTablas, "vehicleInspections");
+  // El cargador grande solo mientras no hay nada que mostrar: quitar la tabla haría perder el cuadro donde se está escribiendo.
+  $: hayTabla = inspections?.length > 0 || !!busqueda.buscar;
+  $: errorMessage = $data.errorVehicleInspections;
 
-  let isExporting = false;
+
+  function consultar(cambio) {
+    cambiarBusqueda("vehicleInspections", cambio);
+    data.fetchVehicleInspections(0, pageSize, { reload: false });
+  }
 
   async function handleRefresh() {
     await data.fetchVehicleInspections(currentPage, pageSize, { reload: true });
   }
 
-  async function handleExport() {
-    isExporting = true;
-    try {
-      await download('vehicle-inspection/export', 'inspecciones_vehiculos.xlsx');
-      addNotification({ id: Date.now(), text: 'Inspecciones de vehículos descargadas.' });
-    } catch (e) {
-      addNotification({ id: Date.now(), text: `Error al descargar: ${e.message}` });
-    } finally {
-      isExporting = false;
-    }
-  }
 
   async function handlePageChange(event) {
     await data.fetchVehicleInspections(event.detail, pageSize, { reload: false });
@@ -53,12 +50,10 @@
   <div class="vehicle-module-inner">
     <div class="vehicle-toolbar">
       <button type="button" class="vehicle-btn" on:click={handleRefresh}>Refrescar</button>
-      <button type="button" class="vehicle-btn vehicle-btn--export" on:click={handleExport} disabled={isExporting}>
-        {isExporting ? 'Descargando...' : 'Exportar Excel'}
-      </button>
+      <BotonExcel claves="inspecciones-vehiculos" />
     </div>
 
-    {#if isLoading}
+    {#if isLoading && !hayTabla}
       <div class="vehicle-loader">
         <Loader />
         <p>Cargando inspecciones...</p>
@@ -77,6 +72,14 @@
           {currentPage}
           {pageSize}
           {totalElements}
+          recargando={isLoading}
+          mensajeVacio={isLoading ? null : busqueda.buscar ? `Ninguna inspección con «${busqueda.buscar}».` : "No hay inspecciones para mostrar."}
+          manualFiltering
+          busqueda={busqueda.buscar}
+          on:searchChange={(e) => consultar({ buscar: e.detail })}
+          manualSorting
+          sorting={busqueda.sorting}
+          on:sortChange={(e) => consultar({ sorting: e.detail })}
           on:pageChange={handlePageChange}
           on:sizeChange={handleSizeChange}
           on:cellContextMenu={handleCellContextMenu}
@@ -85,3 +88,4 @@
     {/if}
   </div>
 </div>
+

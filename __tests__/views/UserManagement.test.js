@@ -77,7 +77,7 @@ describe('UserManagement', () => {
     // Configurar store de datos simulado
     mockDataStore = {
       users: [],
-      isLoading: false,
+      isLoadingUsers: false,
       error: null,
     };
 
@@ -92,7 +92,7 @@ describe('UserManagement', () => {
   });
 
   it('renders loading state when loading and no users', async () => {
-    mockDataStore.isLoading = true;
+    mockDataStore.isLoadingUsers = true;
     mockDataStore.users = [];
 
     render(UserManagement);
@@ -104,7 +104,7 @@ describe('UserManagement', () => {
   });
 
   it('renders user management interface when not loading', async () => {
-    mockDataStore.isLoading = false;
+    mockDataStore.isLoadingUsers = false;
     mockDataStore.users = [{ id: 1, username: 'user1' }];
 
     render(UserManagement);
@@ -117,7 +117,7 @@ describe('UserManagement', () => {
 
   it('initializes with empty users array', async () => {
     mockDataStore.users = [];
-    mockDataStore.isLoading = false;
+    mockDataStore.isLoadingUsers = false;
 
     render(UserManagement);
 
@@ -173,6 +173,24 @@ describe('UserManagement', () => {
         licenseExpiry: '',
       });
     });
+  });
+
+  it('no envía una contraseña de menos de 8 caracteres y lo dice', async () => {
+    mockDataStore.users = [];
+    data.createUser.mockResolvedValue();
+
+    render(UserManagement);
+    await tick();
+
+    await fireEvent.input(screen.getByPlaceholderText('jdoe'), { target: { value: 'newuser' } });
+    await fireEvent.input(screen.getByPlaceholderText('correo@gmail.com'), { target: { value: 'newuser@example.com' } });
+    await fireEvent.input(screen.getByPlaceholderText('Juan Doe'), { target: { value: 'New User' } });
+    await fireEvent.input(screen.getByPlaceholderText('Contraseña'), { target: { value: 'corta' } });
+    // submit directo: en jsdom el minlength del input no bloquea el envío, la comprobación propia sí
+    await fireEvent.submit(screen.getByText('Crear usuario').closest('form'));
+
+    expect(await screen.findByText(/al menos 8 caracteres/)).toBeTruthy();
+    expect(data.createUser).not.toHaveBeenCalled();
   });
 
   it('handles user creation failure', async () => {

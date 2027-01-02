@@ -202,11 +202,11 @@
   <div class="tables-container">
     <div class="table-section">
       <h3 class="table-title">Aceites Hidráulicos</h3>
-      <DataGrid {columns} data={oilHydraulic} on:action={handleGridAction} showDeleteButton={isAdmin} />
+      <DataGrid mensajeVacio="No hay registros para mostrar." {columns} data={oilHydraulic} on:action={handleGridAction} showDeleteButton={isAdmin} />
     </div>
     <div class="table-section">
       <h3 class="table-title">Aceites de Motor</h3>
-      <DataGrid {columns} data={oilMotor} on:action={handleGridAction} showDeleteButton={isAdmin} />
+      <DataGrid mensajeVacio="No hay registros para mostrar." {columns} data={oilMotor} on:action={handleGridAction} showDeleteButton={isAdmin} />
     </div>
   </div>
 {/if}
