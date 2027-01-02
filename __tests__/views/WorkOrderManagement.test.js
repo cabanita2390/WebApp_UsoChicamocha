@@ -22,6 +22,7 @@ import { data } from '../../stores/data.js';
 import { addNotification } from '../../stores/ui.js';
 import { get } from 'svelte/store';
 import { ordenesVista } from '../../stores/ordenesVista.js';
+import { busquedaTablas, cambiarBusqueda } from '../../stores/busquedaTablas.js';
 import { workOrderColumns } from '../../config/table-definitions.js';
 
 const ORDEN = {
@@ -164,6 +165,22 @@ describe('WorkOrderManagement', () => {
     expect(get(ordenesVista).workOrders).toBe('true');
     expect(data.fetchWorkOrders).toHaveBeenCalledTimes(1);
     ordenesVista.update((v) => ({ ...v, workOrders: 'false' }));
+  });
+
+  it('con una búsqueda sin resultados la tabla sigue a la vista, para poder corregirla', async () => {
+    cambiarBusqueda('workOrders', { buscar: 'nada' });
+    mockDataStore.isLoadingWorkOrders = true;
+    const { unmount } = render(WorkOrderManagement);
+    expect(screen.getByLabelText('Filtrar:').value).toBe('nada');
+    unmount();
+    mockDataStore.isLoadingWorkOrders = false;
+    render(WorkOrderManagement);
+    expect(screen.getByText('Ninguna orden con «nada» en esta vista.')).toBeTruthy();
+
+    await fireEvent.input(screen.getByLabelText('Filtrar:'), { target: { value: '' } });
+    await fireEvent.keyDown(screen.getByLabelText('Filtrar:'), { key: 'Enter' });
+    expect(data.fetchWorkOrders).toHaveBeenCalledWith(0, 20);
+    expect(get(busquedaTablas).workOrders.buscar).toBe('');
   });
 
   it('las columnas dicen lo mismo que en Estaciones: estado, condición y fecha', () => {

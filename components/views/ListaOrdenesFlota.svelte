@@ -8,6 +8,7 @@
   import Loader from "../shared/Loader.svelte";
   import { data } from "../../stores/data.js";
   import { alCambiarOrdenesFlota } from "../../stores/flotaEventos.js";
+  import { busquedaDe, busquedaTablas, cambiarBusqueda } from "../../stores/busquedaTablas.js";
   import { ordenesVista } from "../../stores/ordenesVista.js";
 
   export let titulo;
@@ -35,6 +36,9 @@
   };
 
   $: vista = $ordenesVista[clave] ?? "";
+  $: busqueda = busquedaDe($busquedaTablas, clave);
+  // El cargador grande solo mientras no hay nada que mostrar: quitar la tabla haría perder el cuadro donde se está escribiendo.
+  $: hayTabla = info?.data?.length > 0 || !!busqueda.buscar;
   let detalle = null;
   let conteo = {};
   // Cada vez que llega la lista (también después de ejecutar una orden) se vuelven a contar.
@@ -58,6 +62,11 @@
   function elegir(id) {
     ordenesVista.update((v) => ({ ...v, [clave]: id }));
     dispatch("pedir", {});
+  }
+
+  function consultar(cambio) {
+    cambiarBusqueda(clave, cambio);
+    dispatch("pedir", { pagina: 0, tam: info?.pageSize ?? 20 });
   }
 </script>
 
@@ -86,19 +95,27 @@
     {#if !cargando}<button type="button" class="sub-btn" on:click={() => dispatch("pedir", {})}>Refrescar</button>{/if}
   </div>
 
-  {#if cargando}
+  {#if cargando && !hayTabla}
     <div class="centro"><Loader /></div>
   {:else}
     <div class="sub-card tarjeta">
-      {#if info?.data?.length}
+      {#if hayTabla}
         <DataGrid
           {columns}
-          data={info.data}
+          data={info?.data ?? []}
           totalElements={info.totalElements}
           totalPages={info.totalPages}
           currentPage={info.currentPage}
           pageSize={info.pageSize}
           variant="modern"
+          recargando={cargando}
+          mensajeVacio={cargando ? null : `Ninguna orden con «${busqueda.buscar}» en esta vista.`}
+          manualFiltering
+          busqueda={busqueda.buscar}
+          on:searchChange={(e) => consultar({ buscar: e.detail })}
+          manualSorting
+          sorting={busqueda.sorting}
+          on:sortChange={(e) => consultar({ sorting: e.detail })}
           on:pageChange={(e) => dispatch("pedir", { pagina: e.detail, tam: info.pageSize })}
           on:sizeChange={(e) => dispatch("pedir", { pagina: 0, tam: e.detail })}
           on:action={(e) => (e.detail.type === "verDetalle" ? (detalle = e.detail.data) : dispatch("action", e.detail))}

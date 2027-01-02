@@ -1,4 +1,11 @@
+import { get as leer } from 'svelte/store';
+import { busquedaDe, busquedaTablas, parametrosBusqueda } from '../busquedaTablas.js';
+import { filtrarFilas } from '../../utils/filtrarFilas.js';
+import { vehicleInspectionReportColumns } from '../../config/table-definitions/vehicle-inspections.js';
 import { normalizePlaca } from '../../lib/textFormat.js';
+
+/** Columnas cuyo texto no sirve para ordenar: la fecha dd/mm/aaaa y el kilometraje con puntos. */
+const ORDEN_VEHICULOS = { vi_fecha: (f) => f.fechaRegistro, vi_km: (f) => f.kilometraje };
 
 export function createMonitoringActions({ update, get, subscribe, setLoading, setError, fetchAll, fetchPaginated, fetchWithAuth }) {
     return {
@@ -25,11 +32,13 @@ export function createMonitoringActions({ update, get, subscribe, setLoading, se
                         return tb - ta;
                     });
                 }
-                const totalElements = list.length;
+                // La lista completa ya está aquí: se busca y se ordena toda antes de cortar la página.
+                const filas = filtrarFilas(list, vehicleInspectionReportColumns, busquedaDe(leer(busquedaTablas), 'vehicleInspections'), ORDEN_VEHICULOS);
+                const totalElements = filas.length;
                 const totalPages = Math.max(1, Math.ceil(totalElements / size) || 1);
                 const safePage = Math.min(Math.max(0, page), totalPages - 1);
                 const start = safePage * size;
-                const slice = list.slice(start, start + size);
+                const slice = filas.slice(start, start + size);
                 update((s) => ({
                     ...s,
                     vehicleInspectionsFull: list,
@@ -58,6 +67,6 @@ export function createMonitoringActions({ update, get, subscribe, setLoading, se
             return fetchWithAuth(`vehicle-inspection/validar-kilometraje?${q.toString()}`);
         },
         /** Última inspección por placa (API deduplica por moto). */
-        fetchMotoInspections: (page = 0, size = 20) => fetchPaginated('motoInspections', 'moto/inspections/reports', page, size, { loadingKey: 'isLoadingMotoInspections', errorKey: 'errorMotoInspections' }),
+        fetchMotoInspections: (page = 0, size = 20) => fetchPaginated('motoInspections', 'moto/inspections/reports', page, size, { extraQuery: parametrosBusqueda('motoInspections', 'moto_'), loadingKey: 'isLoadingMotoInspections', errorKey: 'errorMotoInspections' }),
     };
 }

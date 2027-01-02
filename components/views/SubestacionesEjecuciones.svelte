@@ -81,6 +81,9 @@
   /** Orden de la tabla (SortingState de TanStack); se aplica en el servidor. Por defecto, lo más reciente. */
   let sorting = [{ id: "ej_fecha", desc: true }];
 
+  /** Texto del cuadro «Filtrar»: se busca en el servidor, en todas las páginas. */
+  let buscar = "";
+
   $: isLoading = $data.isLoading;
   $: estaciones = $data.substationEstaciones ?? [];
   $: actividades = ($data.substationActividades ?? []).filter((a) => !$disciplinaFiltro || a.disciplina === $disciplinaFiltro);
@@ -119,6 +122,7 @@
       // La disciplina es la misma de las otras pestañas (Dashboard, Resumen, Cronograma).
       disciplina: $disciplinaFiltro || undefined,
       sort: ejecucionesSortParams(sorting),
+      buscar: buscar || undefined,
     };
   }
 
@@ -136,6 +140,11 @@
 
   function handleSortChange(e) {
     sorting = e.detail;
+    cargar(0);
+  }
+
+  function handleSearchChange(e) {
+    buscar = e.detail;
     cargar(0);
   }
 
@@ -381,11 +390,11 @@
     </PanelFiltros>
   {/if}
 
-  {#if isLoading && !pagina.data.length}
+  {#if isLoading && !pagina.data.length && !buscar}
     <div class="loader-wrap"><Loader /></div>
   {:else}
     <div class="table-card">
-      {#if !pagina.data.length}
+      {#if !pagina.data.length && !buscar}
         <p class="no-data">Sin ejecuciones para los filtros seleccionados.</p>
       {:else}
         <DataGrid
@@ -401,6 +410,11 @@
           manualSorting
           {sorting}
           on:sortChange={handleSortChange}
+          manualFiltering
+          busqueda={buscar}
+          on:searchChange={handleSearchChange}
+          recargando={isLoading}
+          mensajeVacio={isLoading ? null : `Ninguna ejecución con «${buscar}» para estos filtros.`}
           variant="modern"
           filaAccion="verDetalle"
           rowClass={claseFila}

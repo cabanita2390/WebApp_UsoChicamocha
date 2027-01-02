@@ -1,6 +1,6 @@
 <script>
   import { claseEstado } from "../../utils/claseEstado.js";
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, onDestroy } from "svelte";
   import { writable } from "svelte/store";
   import {
     createSvelteTable,
@@ -64,6 +64,14 @@
   export let manualSorting = false;
   export let sorting = [];
   /**
+   * Búsqueda en el servidor (opt-in, para listas paginadas): el grid no filtra la página, solo emite
+   * "searchChange" con el texto cuando se deja de escribir. `busqueda` es lo que ya está buscado.
+   */
+  export let manualFiltering = false;
+  export let busqueda = "";
+  /** Se está pidiendo otra página, búsqueda u orden: la tabla sigue a la vista, atenuada. */
+  export let recargando = false;
+  /**
    * Opcional: tipo de acción que dispara un clic en la fila (p. ej. "verDetalle"), igual que su botón.
    * Así nadie depende de un botón que puede quedar fuera de la vista en tablas anchas. Los clics en
    * botones, enlaces o campos de la fila siguen haciendo lo suyo.
@@ -74,7 +82,27 @@
 
   const dispatch = createEventDispatcher();
 
-  const globalFilter = writable("");
+  const globalFilter = writable(manualFiltering ? busqueda : "");
+
+  // Si la búsqueda cambia desde afuera (p. ej. «Limpiar»), el cuadro la sigue; lo que se está escribiendo no se toca.
+  let espera;
+  let buscada = busqueda;
+  $: if (manualFiltering && busqueda !== buscada) {
+    buscada = busqueda;
+    globalFilter.set(busqueda);
+  }
+  function buscar(ahora = false) {
+    if (!manualFiltering) return;
+    clearTimeout(espera);
+    const emitir = () => {
+      if ($globalFilter.trim() === buscada.trim()) return;
+      buscada = $globalFilter;
+      dispatch("searchChange", buscada);
+    };
+    if (ahora) emitir();
+    else espera = setTimeout(emitir, 400);
+  }
+  onDestroy(() => clearTimeout(espera));
 
   /** Evita fallos de TanStack / Svelte si el padre pasa un objeto o undefined. */
   $: tableData = Array.isArray(data) ? data : [];
@@ -84,12 +112,13 @@
     columns,
     state: {
       get globalFilter() {
-        return $globalFilter;
+        return manualFiltering ? "" : $globalFilter;
       },
       sorting,
     },
     onGlobalFilterChange: globalFilter.set,
     manualSorting,
+    manualFiltering,
     onSortingChange: (updater) => {
       sorting = typeof updater === "function" ? updater(sorting) : updater;
       if (manualSorting) dispatch("sortChange", sorting);
@@ -289,13 +318,15 @@
         id="search-input"
         type="text"
         bind:value={$globalFilter}
+        on:input={() => buscar()}
+        on:keydown={(e) => e.key === "Enter" && buscar(true)}
         placeholder="Buscar en toda la tabla..."
         class="search-input"
       />
     </div>
   </div>
 
-  <div class="table-container">
+  <div class="table-container" class:recargando aria-busy={recargando}>
     <table class="data-grid" class:fixed={fixedLayout}>
       <thead>
         {#each $table.getHeaderGroups() as headerGroup}
@@ -714,6 +745,11 @@
     align-items: center;
     gap: 8px;
   }
+  .table-container.recargando {
+    opacity: 0.55;
+    transition: opacity 0.15s 0.15s;
+  }
+
   .search-input {
     padding: 4px 6px;
     border: 1px inset #c0c0c0;

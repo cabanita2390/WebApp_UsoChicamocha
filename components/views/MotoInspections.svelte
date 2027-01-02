@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { reportMotoColumns } from '../../config/table-definitions.js';
   import { data } from '../../stores/data.js';
+  import { busquedaDe, busquedaTablas, cambiarBusqueda } from '../../stores/busquedaTablas.js';
   import { ui } from '../../stores/ui.js';
   import DataGrid from '../shared/DataGrid.svelte';
   import Loader from '../shared/Loader.svelte';
@@ -13,6 +14,9 @@
   $: pageSize = $data.motoInspections.pageSize;
   $: totalElements = $data.motoInspections.totalElements;
   $: isLoading = $data.isLoadingMotoInspections;
+  $: busqueda = busquedaDe($busquedaTablas, "motoInspections");
+  // El cargador grande solo mientras no hay nada que mostrar: quitar la tabla haría perder el cuadro donde se está escribiendo.
+  $: hayTabla = inspections?.length > 0 || !!busqueda.buscar;
   $: errorMessage = $data.errorMotoInspections;
 
 
@@ -21,6 +25,11 @@
       data.fetchMotoInspections(0, 20);
     }
   });
+
+  function consultar(cambio) {
+    cambiarBusqueda("motoInspections", cambio);
+    data.fetchMotoInspections(0, pageSize);
+  }
 
   async function handleRefresh() {
     await data.fetchMotoInspections(currentPage, pageSize, { reload: true });
@@ -50,7 +59,7 @@
       <BotonExcel claves="inspecciones-motos" />
     </div>
 
-    {#if isLoading}
+    {#if isLoading && !hayTabla}
       <div class="vehicle-loader">
         <Loader />
         <p>Cargando inspecciones de motos...</p>
@@ -69,6 +78,14 @@
           totalPages={totalPages}
           currentPage={currentPage}
           pageSize={pageSize}
+          recargando={isLoading}
+          mensajeVacio={isLoading ? null : busqueda.buscar ? `Ninguna inspección con «${busqueda.buscar}».` : "No hay inspecciones para mostrar."}
+          manualFiltering
+          busqueda={busqueda.buscar}
+          on:searchChange={(e) => consultar({ buscar: e.detail })}
+          manualSorting
+          sorting={busqueda.sorting}
+          on:sortChange={(e) => consultar({ sorting: e.detail })}
           on:pageChange={handlePageChange}
           on:sizeChange={handleSizeChange}
           on:cellContextMenu={handleCellContextMenu}

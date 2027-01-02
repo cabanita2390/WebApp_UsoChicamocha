@@ -646,7 +646,7 @@ function handleDataUpdate(currentView, message) {
       break;
     case 'moto-inspections-updated':
       if (currentView === 'dashboard') {
-        data.fetchMotoInspections();
+        data.fetchMotoInspections(dataState.motoInspections?.currentPage, dataState.motoInspections?.pageSize);
         data.fetchMotos();
       } else if (currentView === 'inventory') {
         data.fetchMotos();
